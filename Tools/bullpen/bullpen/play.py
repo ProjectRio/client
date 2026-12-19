@@ -11,7 +11,8 @@ A plan is a list of steps, one per pitch, for the batter on controller 1 (port 0
   {"do": "pickoff"}                       the CPU pitcher throws over while the runners break
   {"do": "pickoff", "lead": false}        ... with the runners staying on base
 Any step can add "middle": true, so the CPU pitcher throws straight down the middle (the game's
-batting-practice pitch: no curve, no charge, no pickoff), which makes swing timing repeatable.
+batting-practice pitch: no curve, no charge, no pickoff), which makes swing timing repeatable,
+and "pause": true, to open and close the pause menu before the pitch ("pause_frames" long).
 
 When the human's team is in the field the step pitches instead: A on controller 1, aimed with
 "pitch_stick" if given.
@@ -72,6 +73,22 @@ def game_over(pen: Bullpen) -> bool:
     return state in (msb.END_OF_GAME, msb.MVP) or (pen.read(A.EndOfGameFlag) == 1 and state == msb.TRANSITION)
 
 
+def pause(pen: Bullpen, port: int = 0, frames: int = 60) -> None:
+    """Open the pause menu before the pitch, stay in it, and close it (START both times)."""
+    for _ in range(10):
+        pen.press(port, ["START"], frames=3)
+        if pen.run(until=[cond(A.IsPaused, 0, "!=")], frames=30).get("matched"):
+            break
+    else:
+        raise BullpenError("START didn't pause the game")
+    pen.run(frames=frames)
+    for _ in range(10):
+        pen.press(port, ["START"], frames=3)
+        if pen.run(until=[cond(A.IsPaused, 0)], frames=60).get("matched"):
+            return
+    raise BullpenError("START didn't unpause the game")
+
+
 def play_step(pen: Bullpen, step: dict, port: int = 0) -> dict:
     """Play one pitch and return what happened: the state before and after, and a trace."""
     ready = msb.wait_for_pitch_ready(pen)
@@ -80,6 +97,10 @@ def play_step(pen: Bullpen, step: dict, port: int = 0) -> dict:
     before = msb.read_state(pen)
     do = step.get("do", "take")
     trace: list = []
+    if step.get("pause"):
+        pause(pen, port, frames=int(step.get("pause_frames", 60)))
+        if not msb.wait_for_pitch_ready(pen)["matched"]:
+            raise BullpenError("the pitcher never got ready after the pause")
     human_pitches = pen.read(A.PitcherAIInd_Current) == 0
     if human_pitches:
         if do not in ("take", "swing"):
