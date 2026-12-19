@@ -11,6 +11,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -28,6 +29,9 @@ def _default_binary() -> Path:
     env = os.environ.get("BULLPEN_BINARY")
     if env:
         return Path(env)
+    if sys.platform == "win32":
+        # The Visual Studio build (Source/dolphin-emu.sln) puts every binary in Binary/x64
+        return REPO / "Binary" / "x64" / "DolphinNoGUI.exe"
     for build in ("build-bullpen", "build"):
         p = REPO / build / "Binaries" / "dolphin-emu-nogui"
         if p.exists():
@@ -39,8 +43,11 @@ def _default_iso() -> Path:
     env = os.environ.get("BULLPEN_ISO")
     if env:
         return Path(env)
-    for p in (WORKSPACE / "game").glob("*.iso"):
-        return p
+    # The game folder can hold other games' images too
+    isos = sorted((WORKSPACE / "game").glob("*.iso"))
+    for p in isos:
+        if "superstar baseball" in p.name.lower():
+            return p
     return WORKSPACE / "game" / "Mario Superstar Baseball (USA).iso"
 
 
@@ -70,7 +77,7 @@ PermissionAsked = True
 
 def _ensure_sys_dir(binary: Path) -> None:
     """On macOS a bare executable looks for Sys at <exe dir>/Contents/Resources/Sys."""
-    if os.uname().sysname != "Darwin":
+    if sys.platform != "darwin":
         return
     sys_link = binary.parent / "Contents" / "Resources" / "Sys"
     if sys_link.exists():
