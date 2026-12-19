@@ -44,10 +44,10 @@ void UI::Error(const std::string& text)
   run_on_main([&] {
     NSAlert* alert = [[[NSAlert alloc] init] autorelease];
 
-    [alert setMessageText:@"Fatal error"];
+    [alert setMessageText:@"Project Rio couldn't be updated"];
     [alert setInformativeText:[NSString stringWithCString:text.c_str()
                                                  encoding:NSUTF8StringEncoding]];
-    [alert setAlertStyle:NSAlertStyleCritical];
+    [alert setAlertStyle:NSAlertStyleWarning];
 
     [alert beginSheetModalForWindow:GetWindow()
                   completionHandler:^(NSModalResponse) {
@@ -131,7 +131,13 @@ void UI::LaunchApplication(std::string path)
 
 void UI::Stop()
 {
-  run_on_main([] { [NSApp performSelector:@selector(terminate:) withObject:nil afterDelay:0.0]; });
+  run_on_main([] {
+    // While an error alert is up, it quits the updater itself once the player dismisses it.
+    // Quitting now would close it before it can be read.
+    if (GetWindow().attachedSheet)
+      return;
+    [NSApp performSelector:@selector(terminate:) withObject:nil afterDelay:0.0];
+  });
 }
 
 // Stub. Only needed on Windows
