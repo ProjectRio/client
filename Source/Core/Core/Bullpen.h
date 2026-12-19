@@ -16,6 +16,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "Common/CommonTypes.h"
 
@@ -37,6 +38,10 @@ struct Options
   bool start_paused = false;
   // Turn on the client's Disable Replays option (its built-in gecko code), as players can
   bool no_replays = false;
+  // Keep a copy of everything the stat tracker outputs in this folder, in the order it's
+  // written: each stat file and HUD write, and each payload it would send to Rio Web (see
+  // CaptureOutput). index.jsonl lists them, one line per write.
+  std::string capture_dir;
 };
 
 // Host thread, before boot. Returns false (with a message on stderr) if the HUD can't be loaded
@@ -51,4 +56,13 @@ void OnFrame(const Core::CPUThreadGuard& guard);
 // SI thread (CPU thread), on every controller poll: replaces the pad's state with the one the
 // client set, if any
 void ApplyPadOverride(int port, GCPadStatus* status);
+
+// True when started with a capture folder. The stat tracker then builds the payloads it would
+// send to Rio Web even for games it doesn't submit, so CaptureOutput can keep them.
+bool IsCapturing();
+
+// The stat tracker hands Bullpen each payload it sends, or would send, to Rio Web (kind is
+// populate_db, ongoing_post or ongoing_update). Does nothing unless capturing. Stat files and
+// HUDs need no call: Bullpen sees them through File::WriteStringToFile.
+void CaptureOutput(const char* kind, std::string_view payload);
 }  // namespace Bullpen

@@ -111,6 +111,9 @@ class Bullpen:
     log_dir: Path | None = None
     # "Null" runs fastest but draws nothing; "Metal" (macOS) or "OGL" can take screenshots
     video: str = "Null"
+    # A folder for a copy of every stat file, HUD and Rio Web payload the tracker writes, in
+    # order (see capture.py). The emulator makes it.
+    capture: Path | None = None
 
     proc: subprocess.Popen | None = None
     _sock: socket.socket | None = None
@@ -143,6 +146,8 @@ class Bullpen:
             args += ["--bullpen-paused"]
         if self.no_replays:
             args += ["--bullpen-no-replays"]
+        if self.capture:
+            args += ["--bullpen-capture", str(Path(self.capture).resolve())]
         self.stdout_path = self.log_dir / "emulator_stdout.log"
         self.stderr_path = self.log_dir / "emulator_stderr.log"
         self.proc = subprocess.Popen(args, stdout=open(self.stdout_path, "w"),
