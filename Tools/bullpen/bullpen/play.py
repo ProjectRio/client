@@ -110,6 +110,9 @@ def play_step(pen: Bullpen, step: dict, port: int = 0) -> dict:
             pen.press(port, ["A"], frames=3, stick=step.get("pitch_stick"))
             if pen.run(until=[cond(A.PitchThrown, 1)], frames=30, watch=_WATCH).get("matched"):
                 break
+        else:
+            raise BullpenError(f"the human's pitch never started after 40 presses of A "
+                               f"({msb.read_state(pen).short()})")
         do = "take"
     elif step.get("middle"):
         pen.write(A.AIPitchDownTheMiddle, 1)

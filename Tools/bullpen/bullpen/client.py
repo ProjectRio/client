@@ -69,6 +69,7 @@ Backend = No Audio Output
 [Interface]
 ConfirmStop = False
 PauseOnFocusLost = False
+UsePanicHandlers = False
 [Analytics]
 Enabled = False
 PermissionAsked = True
@@ -114,6 +115,9 @@ class Bullpen:
     # A folder for a copy of every stat file, HUD and Rio Web payload the tracker writes, in
     # order (see capture.py). The emulator makes it.
     capture: Path | None = None
+    # Seconds to wait for any one reply. A long run is ~10 s at Null video speed, so a reply this
+    # late means the emulator is stuck (e.g. on an alert), not busy
+    reply_timeout: float = 300
 
     proc: subprocess.Popen | None = None
     _sock: socket.socket | None = None
@@ -165,7 +169,7 @@ class Bullpen:
                     self.close()
                     raise BullpenError("the emulator never opened its Bullpen port")
                 time.sleep(0.05)
-        self._sock.settimeout(None)
+        self._sock.settimeout(self.reply_timeout)
         self._file = self._sock.makefile("rw", encoding="utf-8")
         while not self.call("status").get("started"):
             if time.time() > deadline:
@@ -192,7 +196,11 @@ class Bullpen:
         params = {k: v for k, v in params.items() if v is not None}
         self._file.write(json.dumps({"id": self._next_id, "cmd": cmd, **params}) + "\n")
         self._file.flush()
-        line = self._file.readline()
+        try:
+            line = self._file.readline()
+        except TimeoutError:
+            raise BullpenError(f"{cmd}: no reply in {self.reply_timeout:.0f} s, so the emulator is "
+                               "stuck:\n" + self.stdout_tail(15)) from None
         if not line:
             raise BullpenError("the emulator closed the connection:\n" + self.stderr_tail())
         reply = json.loads(line)
