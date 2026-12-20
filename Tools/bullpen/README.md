@@ -16,6 +16,7 @@ There are two halves:
   - the per-frame Rio hook (`RunRioFunctions`)
   - the GameCube controller poll (`SI_DeviceGCController::GetPadStatus`)
   - the NoGUI command line
+  - with `--bullpen-capture`, every `File::WriteStringToFile` (to keep each stat file and HUD the tracker writes) and the stat tracker's three Rio Web sends (to keep their payloads)
 - **In Python** ([bullpen/](bullpen/)): the game knowledge.
 
 | Module | What it does |
@@ -29,6 +30,13 @@ There are two halves:
 | `mcp_server.py` | The MCP server: one emulator kept between calls, for agents |
 | `pr181.py` | Tests for ProjectRio PR #181's stat tracker fixes, on any number of builds |
 | `boot_check.py` | Checks Fast Reset boots against their HUD: who controls each side, the batter, the pitcher and every fielder |
+| `compare.py` | Plays the kept games on two builds and reports every difference in the stat tracker's output |
+| `capture.py` | Reads what `--bullpen-capture` kept: each stat file, HUD and Rio Web write, in order |
+| `jsondiff.py` | Compares two JSON outputs, key order included, with the fields that change every run masked |
+| `games.py` | The kept games in [games/](games/): their HUDs, plans and expectations |
+| `scenarios.py` | Makes the kept games: finds each scenario's plan and checks it from a fresh boot |
+| `coverage.py` | Which stat file values the kept games reach, and which none does |
+| `inventory.py` | The testing inventory ([inventory.json](inventory.json), [inventory.md](inventory.md)): every edge case, state machine path and coded value a game should reach |
 
 ## Build
 
@@ -44,6 +52,14 @@ ninja -C build-bullpen dolphin-nogui
 
 Run both from the repository root. The binary is `build-bullpen/Binaries/dolphin-emu-nogui`. Bullpen links `Data/Sys` next to it the first time it runs.
 
+On Windows, build the NoGUI project of the Visual Studio solution (with Visual Studio 2022's MSBuild):
+
+```powershell
+MSBuild.exe Source\Core\DolphinNoGUI\DolphinNoGUI.vcxproj /p:SolutionDir=$PWD\Source\ /p:Configuration=Release /p:Platform=x64 /m
+```
+
+Run it from the repository root. The binary is `Binary\x64\DolphinNoGUI.exe`, next to the `Sys` folder it needs, so keep copies of other builds in that folder too.
+
 ## Install
 
 ```bash
@@ -54,7 +70,7 @@ python3 -m venv Tools/bullpen/.venv
 Tools/bullpen/.venv/bin/pip install -e "Tools/bullpen[mcp]"
 ```
 
-Run both from the repository root. Bullpen's one dependency is [pyrio](https://github.com/ProjectRio/pyrio) 1.1 or later (`projectrio` on PyPI), which makes the HUD files; the `mcp` extra is only for the MCP server.
+Run both from the repository root. On Windows the venv's programs are in `Tools\bullpen\.venv\Scripts`. Bullpen's one dependency is [pyrio](https://github.com/ProjectRio/pyrio) 1.1 or later (`projectrio` on PyPI), which makes the HUD files; the `mcp` extra is only for the MCP server.
 
 ## Use it from Python
 
@@ -86,8 +102,8 @@ Settings come from environment variables, each with a default:
 
 | Variable | What it sets | Default |
 |---|---|---|
-| `BULLPEN_BINARY` | The emulator binary | `build-bullpen/Binaries/dolphin-emu-nogui` |
-| `BULLPEN_ISO` | The game image | `../game/*.iso` in the Rio workspace |
+| `BULLPEN_BINARY` | The emulator binary | `build-bullpen/Binaries/dolphin-emu-nogui`, or `Binary/x64/DolphinNoGUI.exe` on Windows |
+| `BULLPEN_ISO` | The game image | the Mario Superstar Baseball `.iso` in `../game` in the Rio workspace |
 | `BULLPEN_DTK` | Your mssb-dtk checkout | `../mssb-dtk` |
 
 ## Use it from an agent (MCP)
@@ -109,6 +125,63 @@ The tools:
 - `bullpen_make_hud`, `bullpen_symbol` and `bullpen_logs`
 
 The server's instructions describe the workflow.
+
+## Compare the stat tracker's output between builds
+
+Run this on any change to the stat tracker that shouldn't change what it writes, such as the Stats Level Up foundation steps (the split, the JSON writer, the module interface and the core record port):
+
+```bash
+Tools/bullpen/.venv/bin/python -m bullpen.compare --binary base=<build before the change> --binary new=<build with it> --out bullpen-compare
+```
+
+It plays every game in [games/](games/) on both builds, at the same time, and compares everything the tracker wrote:
+- the stat files and quit files
+- every write of `hud.json` and `decoded.hud.json` (two per event)
+- the payloads for Rio Web: `populate_db`, `ongoing_post` and `ongoing_update`. Bullpen games are never submitted, so the tracker builds these only because Bullpen asks for them
+
+Each output is compared write by write, in order:
+- every value, and the order of every object's keys
+- how many times each output was written, the order of the writes, and the frame each landed on
+
+Only the fields that differ on every run are masked: `GameID`, `Date - Start`, `Date - End` and `Version`. Each is still checked for its form, and every output of a game must carry the same game id. Whitespace changes are listed as notes; `--strict` makes them failures.
+
+It exits 1 on any difference. It also exits 1 on a game whose expectations fail, which means the game no longer makes the play it was kept for. The report is in `--out`/`report.json`, and each build's captured outputs are in `--out`/`<game>/<label>/capture`.
+
+- **Intended changes.** `--allow "<output>:<path>"` accepts a change, e.g. `--allow "*:Format Version"` for a key added at the top of every output, or `--allow "stat/decoded.*:Events/*/Pitch/Spin"`.
+- **Check the check.** `--binary base=<build> --repeat 2` plays each game twice on one build: any difference means the runs aren't deterministic. A build with a deliberate change (a reordered key, a changed value) must fail.
+- `--only <game>` plays just that game. `--recheck` compares the captures already in `--out` again, without playing.
+- **The base build.** Build the commit before the change and copy the binary aside (on Windows, next to `Sys` in `Binary\x64`), then build the change. Both builds need this capture code, so the base must include Bullpen.
+
+### The kept games
+
+Each folder in [games/](games/) is a HUD to boot from, the inputs for each pitch, and what the decoded stat file must show (`game.json`), then the game is played out. Nothing is searched for when they run, so a run takes a few minutes.
+
+To add a game, add a `Scenario` to `scenarios.py`. It needs a situation, a way to find its plan (a fixed plan, a search over swings or steals, or a search over whole games) and its expectations. Then make it:
+
+```bash
+Tools/bullpen/.venv/bin/python -m bullpen.scenarios --binary <build> make <name>
+```
+
+`make` finds the plan in throwaway emulators, then plays the game once from a fresh boot. It keeps the game only if the expectations hold. `scenarios list` shows which scenarios have a kept game. Make the games again (`make --again`) if a game code or Boot To Match change stops a plan making its play.
+
+`python -m bullpen.coverage bullpen-compare` reads a compare run and lists, for each coded stat file field, the values the games reach and the ones none does, then how many of the testing inventory's targets some game reaches. The ones none does are where new games are needed. Each new module adds games for what it tracks.
+
+### The testing inventory
+
+[inventory.json](inventory.json) lists what a game should reach: every value of every coded field the tracker writes, the values of the enums it branches on, and (from the sweep of the tracker's code) its edge cases and state machine paths. Each item has a class (`target`, `internal`, or `unreasonable` with the reason), categories, and a detector that tells from a run's stat file, HUD writes or emulator output that the game reached it.
+
+```bash
+Tools/bullpen/.venv/bin/python -m bullpen.inventory --from-tracker   # after changing MSB_StatTracker
+```
+
+`--from-tracker` reads the enums and decode tables from `MSB_StatTracker.h`, finds where `getStatJSON` and `getHUDJSON` write each one, and regenerates its items, so a value added to a table shows up as a new item to reach. It also checks the tables against pyrio's enums, since pyrio reads these files. To change a generated item's class, reason or categories, put them in its `override`: regenerating keeps that, and `gap` and `notes`. Items written by hand are left alone. [inventory.md](inventory.md) is made from the JSON; don't edit it.
+
+### What the games don't cover
+
+- **Quits.** The pause menu's Return to Main Menu can't be selected in Bullpen games, so no game writes a quit file.
+- **Netplay.** Bullpen runs one client, so nothing covers the netplay game id handoff, netplay player names, `Netplay: 1`, or the HUD writes skipped on a desync.
+- **Games started from the menus.** Every game boots from a HUD, so `Loaded from HUD` is always 1 and the pregame isn't tracked. Draft tracking will need games that start at the draft.
+- **Submitted games.** The Rio Web payloads are captured but never sent, and Bullpen's games have a CPU player and no tag set.
 
 ## Test PR #181
 
