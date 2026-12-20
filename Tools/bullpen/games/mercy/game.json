@@ -1,0 +1,15 @@
+{
+  "about": "the game ending early on the mercy rule",
+  "plan": [],
+  "pen": {},
+  "expect": [
+    {
+      "check": "ended_early"
+    }
+  ],
+  "tracks": [
+    "mercy",
+    "Innings Played"
+  ],
+  "made_by": {}
+}

@@ -1,0 +1,1106 @@
+{
+  "GameID": "7916c5d468fc2d6",
+  "TagSetID": -1,
+  "Loaded from HUD": 0,
+  "StadiumID": 3,
+  "Innings Selected": 3,
+  "First Batting Team": 0,
+  "Star Skills On": 1,
+  "Mercy On": 1,
+  "Away Logo": 23,
+  "Home Logo": 11,
+  "Event Num": "56a",
+  "Away Player": "Bullpen",
+  "Home Player": "CPU",
+  "Away Port": 0,
+  "Home Port": 4,
+  "Inning": 3,
+  "Half Inning": 0,
+  "Away Score": 1,
+  "Home Score": 5,
+  "Away Hits": 3,
+  "Home Hits": 7,
+  "Away Inning Scores": [
+    0,
+    0,
+    1
+  ],
+  "Home Inning Scores": [
+    2,
+    3,
+    0
+  ],
+  "Balls": 0,
+  "Strikes": 0,
+  "Outs": 2,
+  "Star Chance": 0,
+  "Away Stars": 0,
+  "Home Stars": 0,
+  "Pitcher Stamina": 9,
+  "Chemistry Links on Base": 0,
+  "Num Outs During Play": 0,
+  "Pitcher Roster Loc": 2,
+  "Batter Roster Loc": 1,
+  "Away Batter Roster Loc": 1,
+  "Home Batter Roster Loc": 4,
+  "Away Roster 0": {
+    "Team": "0",
+    "RosterID": 0,
+    "CharID": 28,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 0,
+    "Fielding Position": 2,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "1B": 13
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "1B": 6
+        }
+      ],
+      "Outs Per Position": [
+        {
+          "1B": 2
+        }
+      ]
+    },
+    "Offensive Stats": {
+      "At Bats": 2,
+      "Hits": 2,
+      "Singles": 2,
+      "Doubles": 0,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 0,
+      "Bases Stolen": 1,
+      "Star Hits": 0
+    }
+  },
+  "Away Roster 1": {
+    "Team": "0",
+    "RosterID": 1,
+    "CharID": 38,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 1,
+    "Batting Hand": 1,
+    "Fielding Position": 8,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "RF": 13
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "RF": 6
+        }
+      ],
+      "Outs Per Position": [
+        {
+          "RF": 1
+        }
+      ]
+    },
+    "Offensive Stats": {
+      "At Bats": 1,
+      "Hits": 0,
+      "Singles": 0,
+      "Doubles": 0,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 1,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 0,
+      "Bases Stolen": 0,
+      "Star Hits": 0
+    }
+  },
+  "Away Roster 2": {
+    "Team": "0",
+    "RosterID": 2,
+    "CharID": 17,
+    "Superstar": 0,
+    "Captain": 1,
+    "Fielding Hand": 0,
+    "Batting Hand": 0,
+    "Fielding Position": 6,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "LF": 13
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "LF": 6
+        }
+      ],
+      "Outs Per Position": []
+    },
+    "Offensive Stats": {
+      "At Bats": 1,
+      "Hits": 0,
+      "Singles": 0,
+      "Doubles": 0,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 0,
+      "Bases Stolen": 0,
+      "Star Hits": 0
+    }
+  },
+  "Away Roster 3": {
+    "Team": "0",
+    "RosterID": 3,
+    "CharID": 2,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 1,
+    "Fielding Position": 4,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "3B": 13
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "3B": 6
+        }
+      ],
+      "Outs Per Position": []
+    },
+    "Offensive Stats": {
+      "At Bats": 1,
+      "Hits": 0,
+      "Singles": 0,
+      "Doubles": 0,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 0,
+      "Bases Stolen": 0,
+      "Star Hits": 0
+    }
+  },
+  "Away Roster 4": {
+    "Team": "0",
+    "RosterID": 4,
+    "CharID": 1,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 1,
+    "Fielding Position": 5,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "SS": 13
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "SS": 6
+        }
+      ],
+      "Outs Per Position": []
+    },
+    "Offensive Stats": {
+      "At Bats": 1,
+      "Hits": 0,
+      "Singles": 0,
+      "Doubles": 0,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 0,
+      "Bases Stolen": 0,
+      "Star Hits": 0
+    }
+  },
+  "Away Roster 5": {
+    "Team": "0",
+    "RosterID": 5,
+    "CharID": 22,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 0,
+    "Fielding Position": 3,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "2B": 13
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "2B": 6
+        }
+      ],
+      "Outs Per Position": [
+        {
+          "2B": 2
+        }
+      ]
+    },
+    "Offensive Stats": {
+      "At Bats": 1,
+      "Hits": 0,
+      "Singles": 0,
+      "Doubles": 0,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 0,
+      "Bases Stolen": 0,
+      "Star Hits": 0
+    }
+  },
+  "Away Roster 6": {
+    "Team": "0",
+    "RosterID": 6,
+    "CharID": 9,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 1,
+    "Fielding Position": 1,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "C": 13
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "C": 6
+        }
+      ],
+      "Outs Per Position": [
+        {
+          "C": 1
+        }
+      ]
+    },
+    "Offensive Stats": {
+      "At Bats": 1,
+      "Hits": 0,
+      "Singles": 0,
+      "Doubles": 0,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 0,
+      "Bases Stolen": 0,
+      "Star Hits": 0
+    }
+  },
+  "Away Roster 7": {
+    "Team": "0",
+    "RosterID": 7,
+    "CharID": 26,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 1,
+    "Fielding Position": 0,
+    "Defensive Stats": {
+      "Batters Faced": 13,
+      "Runs Allowed": 5,
+      "Earned Runs": 5,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 7,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 32,
+      "Stamina": 5,
+      "Was Pitcher": 1,
+      "Strikeouts": 1,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 6,
+      "Batters Per Position": [
+        {
+          "P": 13
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "P": 6
+        }
+      ],
+      "Outs Per Position": []
+    },
+    "Offensive Stats": {
+      "At Bats": 1,
+      "Hits": 0,
+      "Singles": 0,
+      "Doubles": 0,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 0,
+      "Bases Stolen": 0,
+      "Star Hits": 0
+    }
+  },
+  "Away Roster 8": {
+    "Team": "0",
+    "RosterID": 8,
+    "CharID": 49,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 1,
+    "Batting Hand": 1,
+    "Fielding Position": 7,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "CF": 13
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "CF": 6
+        }
+      ],
+      "Outs Per Position": []
+    },
+    "Offensive Stats": {
+      "At Bats": 1,
+      "Hits": 1,
+      "Singles": 1,
+      "Doubles": 0,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 0,
+      "Bases Stolen": 0,
+      "Star Hits": 1
+    }
+  },
+  "Home Roster 0": {
+    "Team": "1",
+    "RosterID": 0,
+    "CharID": 14,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 1,
+    "Batting Hand": 1,
+    "Fielding Position": 2,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "1B": 10
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "1B": 8
+        }
+      ],
+      "Outs Per Position": [
+        {
+          "1B": 2
+        }
+      ]
+    },
+    "Offensive Stats": {
+      "At Bats": 2,
+      "Hits": 2,
+      "Singles": 0,
+      "Doubles": 2,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 1,
+      "Bases Stolen": 0,
+      "Star Hits": 1
+    }
+  },
+  "Home Roster 1": {
+    "Team": "1",
+    "RosterID": 1,
+    "CharID": 10,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 0,
+    "Fielding Position": 5,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "SS": 10
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "SS": 8
+        }
+      ],
+      "Outs Per Position": []
+    },
+    "Offensive Stats": {
+      "At Bats": 2,
+      "Hits": 1,
+      "Singles": 1,
+      "Doubles": 0,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 2,
+      "Bases Stolen": 0,
+      "Star Hits": 0
+    }
+  },
+  "Home Roster 2": {
+    "Team": "1",
+    "RosterID": 2,
+    "CharID": 4,
+    "Superstar": 0,
+    "Captain": 1,
+    "Fielding Hand": 0,
+    "Batting Hand": 0,
+    "Fielding Position": 0,
+    "Defensive Stats": {
+      "Batters Faced": 10,
+      "Runs Allowed": 1,
+      "Earned Runs": 1,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 3,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 24,
+      "Stamina": 9,
+      "Was Pitcher": 1,
+      "Strikeouts": 1,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 8,
+      "Batters Per Position": [
+        {
+          "P": 10
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "P": 8
+        }
+      ],
+      "Outs Per Position": []
+    },
+    "Offensive Stats": {
+      "At Bats": 2,
+      "Hits": 0,
+      "Singles": 0,
+      "Doubles": 0,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 1,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 0,
+      "Bases Stolen": 0,
+      "Star Hits": 0
+    }
+  },
+  "Home Roster 3": {
+    "Team": "1",
+    "RosterID": 3,
+    "CharID": 0,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 0,
+    "Fielding Position": 6,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 1,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "LF": 10
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "LF": 8
+        }
+      ],
+      "Outs Per Position": [
+        {
+          "LF": 3
+        }
+      ]
+    },
+    "Offensive Stats": {
+      "At Bats": 2,
+      "Hits": 1,
+      "Singles": 0,
+      "Doubles": 1,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 1,
+      "Bases Stolen": 0,
+      "Star Hits": 1
+    }
+  },
+  "Home Roster 4": {
+    "Team": "1",
+    "RosterID": 4,
+    "CharID": 19,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 1,
+    "Batting Hand": 0,
+    "Fielding Position": 3,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "2B": 10
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "2B": 8
+        }
+      ],
+      "Outs Per Position": []
+    },
+    "Offensive Stats": {
+      "At Bats": 1,
+      "Hits": 1,
+      "Singles": 0,
+      "Doubles": 1,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 1,
+      "Bases Stolen": 0,
+      "Star Hits": 1
+    }
+  },
+  "Home Roster 5": {
+    "Team": "1",
+    "RosterID": 5,
+    "CharID": 16,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 1,
+    "Batting Hand": 1,
+    "Fielding Position": 8,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "RF": 10
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "RF": 8
+        }
+      ],
+      "Outs Per Position": [
+        {
+          "RF": 1
+        }
+      ]
+    },
+    "Offensive Stats": {
+      "At Bats": 1,
+      "Hits": 0,
+      "Singles": 0,
+      "Doubles": 0,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 0,
+      "Bases Stolen": 0,
+      "Star Hits": 0
+    }
+  },
+  "Home Roster 6": {
+    "Team": "1",
+    "RosterID": 6,
+    "CharID": 27,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 0,
+    "Fielding Position": 1,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "C": 10
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "C": 8
+        }
+      ],
+      "Outs Per Position": [
+        {
+          "C": 1
+        }
+      ]
+    },
+    "Offensive Stats": {
+      "At Bats": 1,
+      "Hits": 1,
+      "Singles": 1,
+      "Doubles": 0,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 0,
+      "Bases Stolen": 0,
+      "Star Hits": 0
+    }
+  },
+  "Home Roster 7": {
+    "Team": "1",
+    "RosterID": 7,
+    "CharID": 43,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 1,
+    "Fielding Position": 4,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "3B": 10
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "3B": 8
+        }
+      ],
+      "Outs Per Position": [
+        {
+          "3B": 1
+        }
+      ]
+    },
+    "Offensive Stats": {
+      "At Bats": 1,
+      "Hits": 0,
+      "Singles": 0,
+      "Doubles": 0,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 0,
+      "Bases Stolen": 0,
+      "Star Hits": 0
+    }
+  },
+  "Home Roster 8": {
+    "Team": "1",
+    "RosterID": 8,
+    "CharID": 3,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 1,
+    "Fielding Position": 7,
+    "Defensive Stats": {
+      "Batters Faced": 0,
+      "Runs Allowed": 0,
+      "Earned Runs": 0,
+      "Batters Walked": 0,
+      "Batters Hit": 0,
+      "Hits Allowed": 0,
+      "HRs Allowed": 0,
+      "Pitches Thrown": 0,
+      "Stamina": 10,
+      "Was Pitcher": 0,
+      "Strikeouts": 0,
+      "Star Pitches Thrown": 0,
+      "Big Plays": 0,
+      "Outs Pitched": 0,
+      "Batters Per Position": [
+        {
+          "CF": 10
+        }
+      ],
+      "Batter Outs Per Position": [
+        {
+          "CF": 8
+        }
+      ],
+      "Outs Per Position": []
+    },
+    "Offensive Stats": {
+      "At Bats": 1,
+      "Hits": 1,
+      "Singles": 1,
+      "Doubles": 0,
+      "Triples": 0,
+      "Homeruns": 0,
+      "Successful Bunts": 0,
+      "Sac Flys": 0,
+      "Strikeouts": 0,
+      "Walks (4 Balls)": 0,
+      "Walks (Hit)": 0,
+      "RBI": 0,
+      "Bases Stolen": 0,
+      "Star Hits": 1
+    }
+  },
+  "Runner Batter": {
+    "Runner Roster Loc": 1,
+    "Runner Char Id": 38,
+    "Runner Initial Base": 0,
+    "Out Type": 0,
+    "Out Location": 0,
+    "Steal": 0,
+    "Runner Result Base": 0
+  },
+  "Previous Event": {
+    "RBI": 0,
+    "Dead Ball Reason": 0,
+    "Result of AB": 7,
+    "Pitch": {
+      "Pitcher Team Id": 1,
+      "Pitcher Char Id": 4,
+      "Pitch Type": 0,
+      "Charge Type": 0,
+      "Star Pitch": 0,
+      "Pitch Speed": 125,
+      "Ball Position - Strikezone": 0.0,
+      "In Strikezone": 1,
+      "Bat Contact Pos - X": -0.322917,
+      "Bat Contact Pos - Z": 0.385417,
+      "DB": 0,
+      "Type of Swing": 1,
+      "Contact": {
+        "Type of Contact": 1,
+        "Charge Power Up": 0.0,
+        "Charge Power Down": 0.0,
+        "Star Swing Five-Star": 0,
+        "Input Direction - Push/Pull": 0,
+        "Input Direction - Stick": 0,
+        "Frame of Swing Upon Contact": "8",
+        "Ball Power": "126",
+        "Vert Angle": "187",
+        "Horiz Angle": "1378",
+        "Contact Absolute": 70.521077,
+        "Contact Quality": 0.62988,
+        "RNG1": "14654",
+        "RNG2": "11487",
+        "RNG3": "292",
+        "Ball Velocity - X": -0.312239,
+        "Ball Velocity - Y": 0.17825,
+        "Ball Velocity - Z": 0.517333,
+        "Ball Contact Pos - X": -0.51453,
+        "Ball Contact Pos - Z": 0.385417,
+        "Ball Landing Position - X": -26.0301,
+        "Ball Landing Position - Y": 0.3137,
+        "Ball Landing Position - Z": 38.8139,
+        "Ball Hang Time": 95,
+        "Ball Max Height": 4.4296,
+        "Contact Result - Primary": 2,
+        "Contact Result - Secondary": 7,
+        "First Fielder": {
+          "Fielder Roster Location": 8,
+          "Fielder Position": 7,
+          "Fielder Character": 3,
+          "Fielder Action": 0,
+          "Fielder Jump": 0,
+          "Fielder Swap": 0,
+          "Fielder Manual Selected": 0,
+          "Fielder Position - X": 1.7504,
+          "Fielder Position - Y": 0.0,
+          "Fielder Position - Z": 78.2758,
+          "Fielder Bobble": 0
+        }
+      }
+    }
+  }
+}

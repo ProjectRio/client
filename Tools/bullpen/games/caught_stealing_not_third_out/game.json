@@ -1,0 +1,38 @@
+{
+  "about": "a runner caught stealing for the second out; the at bat goes on (fix 4)",
+  "plan": [
+    {
+      "do": "steal",
+      "when": "release",
+      "delay": 0,
+      "middle": true
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Runner 1B/Out Type": {
+          "not": "None"
+        }
+      }
+    }
+  ],
+  "tracks": [
+    "caught stealing"
+  ],
+  "made_by": {
+    "from": "pr181.caught_stealing_not_third_out",
+    "hud_args": {
+      "lead": 4,
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "outs": 1,
+      "balls": 0,
+      "strikes": 0,
+      "runners": "1"
+    },
+    "boot": false
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "about": "a single",
+  "plan": [
+    {
+      "do": "swing",
+      "delay": 36,
+      "middle": true
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Single"
+      }
+    }
+  ],
+  "tracks": [
+    "Single",
+    "hit"
+  ],
+  "made_by": {}
+}

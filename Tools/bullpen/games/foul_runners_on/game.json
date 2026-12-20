@@ -1,0 +1,37 @@
+{
+  "about": "a foul with the bases loaded and 2 outs (fix 2)",
+  "plan": [
+    {
+      "do": "swing",
+      "delay": 34,
+      "middle": true,
+      "steal": true
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Pitch/Contact/Contact Result - Primary": "Foul"
+      }
+    }
+  ],
+  "tracks": [
+    "foul",
+    "runners on a foul"
+  ],
+  "made_by": {
+    "from": "pr181.foul_runners_on",
+    "hud_args": {
+      "lead": 4,
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "outs": 2,
+      "balls": 0,
+      "strikes": 0,
+      "runners": "loaded"
+    },
+    "boot": false
+  }
+}

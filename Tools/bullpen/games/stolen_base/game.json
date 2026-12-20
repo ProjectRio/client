@@ -1,0 +1,29 @@
+{
+  "about": "a runner on first steals second safely",
+  "plan": [
+    {
+      "do": "steal",
+      "when": "pre",
+      "middle": true
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Runner 1B/Steal": {
+          "not": "None"
+        },
+        "Runner 1B/Out Type": "None",
+        "Runner 1B/Runner Result Base": {
+          ">=": 2
+        }
+      }
+    }
+  ],
+  "tracks": [
+    "steal",
+    "Steal"
+  ],
+  "made_by": {}
+}
