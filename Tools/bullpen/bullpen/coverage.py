@@ -1,6 +1,7 @@
-"""What the kept games cover, from the stat files of a compare run: for each coded field of the
-stat file, the values some game reaches and the ones none does, plus the kinds of game played.
-The values no game reaches are the to-do list for new scenarios (scenarios.py).
+"""What the kept games cover, from a compare run: how many of the testing inventory's targets
+(inventory.json) some game reaches, and the ones none does, each with how a game would get it
+(search or record); the values each coded stat file field takes; and the kinds of game played.
+The targets no game reaches are the to-do list for new scenarios (scenarios.py) and recordings.
 
     python -m bullpen.coverage <compare --out folder> [--label base]
 """
@@ -12,50 +13,43 @@ import json
 import sys
 from pathlib import Path
 
-import pyrio
-
 from . import capture, games, inventory, jsondiff
 
-# Decoded stat file fields and the pyrio enum that lists every value they can take. A path is
-# keys joined with /, * matching any key (each runner, each fielder).
-FIELDS: dict[str, type] = {
-    "Events/*/Result of AB": pyrio.AtBatResult,
-    "Events/*/Dead Ball Reason": pyrio.DeadBallReason,
-    "Events/*/Runner */Out Type": pyrio.OutType,
-    "Events/*/Runner */Steal": pyrio.StealType,
-    "Events/*/Pitch/Pitch Type": pyrio.PitchType,
-    "Events/*/Pitch/Charge Type": pyrio.ChargeType,
-    "Events/*/Pitch/Type of Swing": pyrio.SwingType,
-    "Events/*/Pitch/Contact/Type of Contact": pyrio.ContactType,
-    "Events/*/Pitch/Contact/Star Swing Five-Star": pyrio.MoonshotStatus,
-    "Events/*/Pitch/Contact/Input Direction - Push/Pull": pyrio.PushPull,
-    "Events/*/Pitch/Contact/Contact Result - Primary": pyrio.PrimaryContactResult,
-    "Events/*/Pitch/Contact/Contact Result - Secondary": pyrio.SecondaryContactResult,
-    "Events/*/Pitch/Contact/* Fielder/Fielder Action": pyrio.FielderAction,
-    "Events/*/Pitch/Contact/* Fielder/Fielder Bobble": pyrio.FielderBobble,
-    "Events/*/Pitch/Contact/* Fielder/Fielder Manual Selected": pyrio.ManualSelect,
-}
-
-# Fields with no enum: just list the values seen
-SEEN_ONLY = [
-    "StadiumID", "Innings Selected", "Netplay", "Quitter Team", "TagSetID",
-    "Events/*/Pitch/Star Pitch", "Events/*/Star Chance", "Events/*/Num Outs During Play",
-    "Events/*/Pitch/Contact/* Fielder/Fielder Jump", "Events/*/Pitch/Contact/* Fielder/Fielder Swap",
+# Decoded stat file fields whose values are listed, as lists of keys ("*" matching any key: each
+# event, runner or fielder). Which values they should take is the inventory's job: it reads them
+# from the tracker, so this is only what the games did.
+FIELDS: list[list[str]] = [
+    ["Events", "*", "Result of AB"],
+    ["Events", "*", "Dead Ball Reason"],
+    ["Events", "*", "Runner *", "Out Type"],
+    ["Events", "*", "Runner *", "Steal"],
+    ["Events", "*", "Pitch", "Pitch Type"],
+    ["Events", "*", "Pitch", "Charge Type"],
+    ["Events", "*", "Pitch", "Type of Swing"],
+    ["Events", "*", "Pitch", "Contact", "Type of Contact"],
+    ["Events", "*", "Pitch", "Contact", "Star Swing Five-Star"],
+    ["Events", "*", "Pitch", "Contact", "Input Direction - Push/Pull"],
+    ["Events", "*", "Pitch", "Contact", "Contact Result - Primary"],
+    ["Events", "*", "Pitch", "Contact", "Contact Result - Secondary"],
+    ["Events", "*", "Pitch", "Contact", "* Fielder", "Fielder Action"],
+    ["Events", "*", "Pitch", "Contact", "* Fielder", "Fielder Bobble"],
+    ["Events", "*", "Pitch", "Contact", "* Fielder", "Fielder Manual Selected"],
+    ["StadiumID"], ["Innings Selected"], ["Netplay"], ["Quitter Team"], ["TagSetID"],
+    ["Events", "*", "Pitch", "Star Pitch"], ["Events", "*", "Star Chance"],
+    ["Events", "*", "Num Outs During Play"],
+    ["Events", "*", "Pitch", "Contact", "* Fielder", "Fielder Jump"],
+    ["Events", "*", "Pitch", "Contact", "* Fielder", "Fielder Swap"],
 ]
 
 
-def _labels(enum: type) -> list[str]:
-    return [getattr(m, "label", m.name) for m in enum]
-
-
-def _values(obj, path: list[str]) -> list:
-    return games._values(obj, path)
+def _name(path: list[str]) -> str:
+    return " > ".join(path)
 
 
 def collect(run_dir: Path, label: str | None = None) -> dict:
     """{path: {value: [games]}} over the decoded stat files of a compare run, plus game kinds."""
     run_dir = Path(run_dir)
-    seen: dict[str, dict[str, list[str]]] = {p: {} for p in list(FIELDS) + SEEN_ONLY}
+    seen: dict[str, dict[str, list[str]]] = {_name(p): {} for p in FIELDS}
     kinds: dict[str, list[str]] = {}
     played = []
     items = inventory.load()
@@ -70,10 +64,10 @@ def collect(run_dir: Path, label: str | None = None) -> dict:
         if stat is None:
             continue
         played.append(game_dir.name)
-        for path in seen:
-            for v in _values(stat, path.split("/")):
+        for path in FIELDS:
+            for v in games._values(stat, path):
                 if not isinstance(v, (jsondiff.Obj, list)):
-                    seen[path].setdefault(str(v), []).append(game_dir.name)
+                    seen[_name(path)].setdefault(str(v), []).append(game_dir.name)
         for name, check in games.CHECKS.items():
             if check(stat):
                 kinds.setdefault(name, []).append(game_dir.name)
@@ -83,29 +77,50 @@ def collect(run_dir: Path, label: str | None = None) -> dict:
         log_path = game_dir / use / "emulator_stdout.log"
         log = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
         for item in items:
-            if inventory.reached(item, stat, huds, log):
+            if inventory.reached(item, stat, huds, log, writes):
                 reached.setdefault(item["id"], []).append(game_dir.name)
     return {"games": played, "seen": seen, "kinds": kinds, "inventory": reached}
 
 
+def _reach(item: dict) -> str:
+    return "gap" if item.get("gap") else (item.get("reach") or "search")
+
+
+def missing_by_reach(reached: dict[str, list[str]], items: list[dict] | None = None) -> dict[str, list[str]]:
+    """The ids of the targets no game reaches, by how a game would get them: "search" (a
+    scripted game), "record" (a person plays it) or "gap" (a known gap, such as quits)."""
+    items = inventory.load() if items is None else items
+    out: dict[str, list[str]] = {"search": [], "record": [], "gap": []}
+    for i in items:
+        if i["class"] == "target" and i["id"] not in reached:
+            out[_reach(i)].append(i["id"])
+    return out
+
+
 def inventory_report(reached: dict[str, list[str]], items: list[dict] | None = None) -> tuple[list[str], dict]:
-    """Lines on the inventory's targets: how many some game reaches, and the rest by table."""
+    """Lines on the inventory's targets: how many some game reaches, and the rest by table, each
+    marked with how a game would get it. Also returns the missing abouts by table."""
     items = inventory.load() if items is None else items
     targets = [i for i in items if i["class"] == "target"]
     missing: dict[str, list[str]] = {}
+    by_reach = missing_by_reach(reached, items)
     no_detector = 0
     for i in targets:
         if i["id"] in reached:
             continue
         if not i.get("detector"):
             no_detector += 1
-        group = i["id"].rsplit(".", 2 if i["id"].count(".") >= 3 else 1)[0]
-        missing.setdefault(group, []).append(i["about"])
+        missing.setdefault(inventory.group_of(i), []).append(i["about"])
     hit = sum(1 for i in targets if i["id"] in reached)
     lines = [f"\nInventory: {hit} of {len(targets)} targets reached"
-             + (f" ({no_detector} have no detector yet)" if no_detector else "")]
+             + (f" ({no_detector} of the rest have no detector yet)" if no_detector else ""),
+             f"  missing by how a game would get them: {len(by_reach['search'])} search, "
+             f"{len(by_reach['record'])} record, {len(by_reach['gap'])} known gap"]
+    reach_of = {i["id"]: f"gap: {i['gap']}" if i.get("gap") else _reach(i) for i in targets}
+    ids_by_about = {(inventory.group_of(i), i["about"]): i["id"] for i in targets}
     for group, abouts in sorted(missing.items()):
-        shown = ", ".join(abouts[:8]) + (f", and {len(abouts) - 8} more" if len(abouts) > 8 else "")
+        marked = [f"{a} [{reach_of[ids_by_about[(group, a)]]}]" for a in abouts]
+        shown = ", ".join(marked[:8]) + (f", and {len(marked) - 8} more" if len(marked) > 8 else "")
         lines.append(f"  {group}: {len(abouts)} missing: {shown}")
     return lines, missing
 
@@ -114,15 +129,11 @@ def report(data: dict) -> tuple[str, dict]:
     lines = [f"{len(data['games'])} games read"]
     missing: dict[str, list[str]] = {}
     for path, values in data["seen"].items():
-        enum = FIELDS.get(path)
         lines.append(f"\n{path}")
         for v, gs in sorted(values.items(), key=lambda kv: -len(kv[1])):
             lines.append(f"  {v}: {len(set(gs))} game(s)")
-        if enum is not None:
-            miss = [label for label in _labels(enum) if label not in values]
-            if miss:
-                missing[path] = miss
-                lines.append(f"  NOT REACHED: {', '.join(miss)}")
+        if not values:
+            lines.append("  (no game reaches this field)")
     lines.append("\nKinds of game")
     for kind, gs in sorted(data["kinds"].items()):
         lines.append(f"  {kind}: {', '.join(sorted(set(gs)))}")
@@ -132,6 +143,7 @@ def report(data: dict) -> tuple[str, dict]:
     inv_lines, inv_missing = inventory_report(data.get("inventory", {}))
     lines += inv_lines
     missing["inventory"] = inv_missing
+    missing["inventory_by_reach"] = missing_by_reach(data.get("inventory", {}))
     return "\n".join(lines), missing
 
 

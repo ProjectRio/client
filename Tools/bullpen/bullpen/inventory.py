@@ -5,29 +5,48 @@ that a game should reach, kept in Tools/bullpen/inventory.json, with inventory.m
     python -m bullpen.inventory --markdown       write inventory.md from inventory.json
 
 Each item:
-    id          stable name, e.g. "value.AtBatResult.Walk (BB)"
+    id          stable name, e.g. "value.AtBatResult.Walk (BB)" or "path.event.WAITING_FOR_EVENT.pause"
+    source      "tracker" (made by --from-tracker), "sweep" (a state machine path or branch,
+                written by hand from reading the tracker) or "bug" (a fixed bug, kept fixed by a game)
     kind        "value" (one value of a coded field), "internal" (a value of an enum the tracker
-                branches on but doesn't write) or "path" (an edge case or state machine path,
-                written by hand in the sweep)
+                branches on but doesn't write) or "path" (an edge case, branch or state machine
+                path; sweep and bug items)
     about       what it is
     where       where it is in the code, by file and function or table, not line
+    how         (path items) how a game reaches it
     class       "target" (a game should reach it), "internal" (reached through the tracker's
                 state, not the stat file) or "unreasonable" (left out, with the reason)
     reason      why it's internal or unreasonable
     categories  what kind of game reaches it (at-bat, baserunning, fielding, game-flow, pause,
                 hud, web, roster); compare --category uses these
-    detector    how a run shows it was reached: {"value": {"stream": "stat"|"hud", "paths": [keys, ...],
-                "equals": label}} (each path a list of keys, "*" matching any) on the decoded stat file or any decoded HUD write, {"log": regex} on the emulator's output, or null until
-                one is written
+    reach       for a target: how a game gets it, "search" (a scripted game whose inputs
+                scenarios.py can search for) or "record" (needs a person to play it, as a .dtm)
+    games       (bug items) the kept games that keep it fixed
+    detector    how a run shows it was reached, one of
+                  {"value": {"stream": "stat"|"hud", "paths": [keys, ...], "equals": label}}
+                      some value at a path (a list of keys, "*" matching any) of the decoded stat
+                      file, or of any decoded HUD write, equals the label ("matches": regex instead
+                      of "equals" for a pattern)
+                  {"log": regex}          the emulator's output, where the tracker logs its steps
+                  {"event": {path: want}} some event of the decoded stat file matches, as a game's
+                                          expectations do (games.py: paths joined with /)
+                  {"check": "pr181.<function>"}  one of pr181's stat file checks passes
+                  {"write": {"stream": glob, "text": regex}}  some captured write of a stream
+                                          (e.g. "web/ongoing_update"), optionally with text matching
+                  {"all": [detector, ...]} every one of them
+                or null until one is written. A sweep item with no detector and a note in
+                "needs" is one the tracker gives no sign of: it needs a Bullpen-only trace.
     gap         set for a known gap no game can reach yet (e.g. "quit", "netplay")
 
 --from-tracker rewrites only the items it made ("source": "tracker"). To change one's class,
-reason or categories, set them in its "override", which regenerating keeps, with "gap" and "notes". Items written by hand are left alone.
+reason, categories or reach, set them in its "override", which regenerating keeps, with "gap"
+and "notes". Items written by hand (sweep and bug) are left alone: edit them in inventory.json.
 """
 
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import re
 import sys
@@ -85,9 +104,14 @@ _PYRIO = {
     "Position": "Position", "PitchResult": "PitchResult",
 }
 
-# The enums the tracker branches on but never writes
-_INTERNAL_ENUMS = ("GAME_STATE", "EVENT_STATE", "SPECIAL_LIVE_BALL_REASON", "BALL_RESULT_TYPE",
-                   "GAME_CONTROL_STATE")
+# The enums the tracker branches on but never writes, with the kind of game that reaches them
+_INTERNAL_ENUMS = {"GAME_STATE": ["game-flow"], "EVENT_STATE": ["at-bat"],
+                   "SPECIAL_LIVE_BALL_REASON": ["baserunning"], "BALL_RESULT_TYPE": ["at-bat"],
+                   "GAME_CONTROL_STATE": ["game-flow"]}
+
+# The categories an item can have: a game's (games.CATEGORIES), and "roster" for characters,
+# stadiums and logos, which every game has some of
+ITEM_CATEGORIES = ("at-bat", "baserunning", "fielding", "game-flow", "pause", "hud", "web", "roster")
 
 # Enum classes that mirror a decode table, whose codes should match it
 _MIRRORS = {
@@ -98,6 +122,27 @@ _MIRRORS = {
 
 _PLACEHOLDERS = {"Unknown": "the tracker's placeholder for a value it can't read",
                  "Inv": "the tracker's placeholder for a fielder with no position"}
+
+# Values a scripted game can't be expected to find by searching, because they take a person's
+# skill, timing or menu input: a person records them. Everything else is "search": swing timing,
+# stick, HUD situations and seeded rosters (hud.boot_hud(seed=...)) can reach it.
+_RECORD = {
+    "AtBatResult": {"Error", "Walk (HBP)", "Foul catch"},
+    "DeadBallReason": {"Ground Rule Double", "Ball Dead"},
+    "ChargePitch": {"Charged Captain Star", "Perfect", "Slider"},
+    "Swing": {"Star"},
+    "MoonShot": {"Moonshot", "Failed Moonshot"},
+    "Action": {"Sliding", "Walljump"},
+    "Bobble": {"Bobble", "Fireball", "Fumble", "Garlic knockout", "Slide/stun lock"},
+    "ManualSelect": {"Catcher", "Closest to Ball", "Closest to Drop", "Pitcher"},
+    "Steal": {"Perfect"},
+    "Out": {"Force Back"},
+    "SecondaryContactResult": {"Error"},
+}
+
+
+def _reach_for(dtype: str, label: str) -> str:
+    return "record" if label in _RECORD.get(dtype, ()) else "search"
 
 
 def _int(text: str) -> int:
@@ -210,6 +255,7 @@ def generate(header: str, cpp: str) -> tuple[list[dict], list[str]]:
                     "source": "tracker", "kind": "value", "about": about,
                     "where": f"MSB_StatTracker.h {table}", "codes": codes,
                     "class": cls, "reason": reason, "categories": list(_CATEGORIES.get(dtype, [])),
+                    "reach": _reach_for(dtype, label) if cls == "target" else "",
                     "detector": {"value": {"stream": stream, "paths": role_paths, "equals": label}}
                     if role_paths else None,
                 })
@@ -221,16 +267,20 @@ def generate(header: str, cpp: str) -> tuple[list[dict], list[str]]:
             "id": f"value.QuitterTeam.{label}", "source": "tracker", "kind": "value",
             "about": f"Quitter Team {label!r}", "where": "MSB_StatTracker.cpp decode QuitterTeam",
             "codes": [], "class": "target", "reason": "", "categories": ["game-flow"],
+            "reach": "search" if label == "None" else "record",
+            **({} if label == "None" else {"gap": "quit"}),
             "detector": {"value": {"stream": "stat", "paths": paths.get("QuitterTeam", [["Quitter Team"]]),
                                    "equals": label}},
         })
-    for enum in _INTERNAL_ENUMS:
+    for enum, enum_categories in _INTERNAL_ENUMS.items():
         for member, value in enums.get(enum, []):
             cls, reason = _internal_class(enum, member)
             items.append({
                 "id": f"internal.{enum}.{member}", "source": "tracker", "kind": "internal",
                 "about": f"{enum}::{member}", "where": f"MSB_StatTracker.h enum class {enum}",
-                "codes": [value], "class": cls, "reason": reason, "categories": [], "detector": None,
+                "codes": [value], "class": cls, "reason": reason, "categories": list(enum_categories),
+                "reach": "",
+                "detector": None,
             })
     for enum, table in _MIRRORS.items():
         if enum not in enums or table not in tables:
@@ -264,19 +314,72 @@ def check_pyrio(header: str, cpp: str) -> list[str]:
     return out
 
 
-def reached(item: dict, stat, huds: list, log: str = "") -> bool:
+def reached(item: dict, stat, huds: list, log: str = "", writes: list | None = None) -> bool:
     """Whether one game's run meets the item's detector: its decoded stat file, decoded HUD
-    writes and emulator output."""
-    det = item.get("detector") or {}
+    writes, emulator output and captured writes (capture.Write)."""
+    return detect(item.get("detector"), stat, huds, log, writes or [])
+
+
+def detect(det: dict | None, stat, huds: list, log: str, writes: list) -> bool:
+    if not det:
+        return False
+    from . import games  # games imports nothing from here, so no cycle
+    if "all" in det:
+        return all(detect(d, stat, huds, log, writes) for d in det["all"])
     if "value" in det:
-        from . import games  # games imports nothing from here, so no cycle
         v = det["value"]
         docs = [stat] if v.get("stream", "stat") == "stat" else huds
-        return any(str(x) == v["equals"] for doc in docs if doc is not None
-                   for path in v["paths"] for x in games._values(doc, list(path)))
+        values = [x for doc in docs if doc is not None for path in v["paths"]
+                  for x in games._values(doc, list(path))]
+        if "matches" in v:
+            return any(re.search(v["matches"], str(x)) for x in values)
+        return any(str(x) == v["equals"] for x in values)
     if "log" in det:
         return re.search(det["log"], log) is not None
-    return False
+    if "event" in det:
+        return stat is not None and any(games._matches(e, det["event"]) for e in games._events(stat))
+    if "check" in det:
+        return stat is not None and _check(det["check"])(_plain(stat)) == []
+    if "write" in det:
+        w = det["write"]
+        return any(fnmatch.fnmatchcase(x.stream, w["stream"]) and
+                   ("text" not in w or re.search(w["text"], x.text) is not None) for x in writes)
+    raise ValueError(f"unknown detector {det}")
+
+
+def _check(name: str):
+    """A stat file check by name, e.g. "pr181.check_walks_force_runners"."""
+    module, _, func = name.partition(".")
+    import importlib
+    return getattr(importlib.import_module(f".{module}", __package__), func)
+
+
+def _plain(stat):
+    from . import jsondiff
+    return jsondiff.plain(stat)
+
+
+def problems_in(items: list[dict]) -> list[str]:
+    """Mistakes in the inventory: repeated ids, unknown categories or reach, detectors of no kind."""
+    out, seen = [], set()
+    kinds = ("value", "log", "event", "check", "write", "all")
+    for i in items:
+        if i["id"] in seen:
+            out.append(f"{i['id']} is listed twice")
+        seen.add(i["id"])
+        for c in i.get("categories", []):
+            if c not in ITEM_CATEGORIES:
+                out.append(f"{i['id']} has an unknown category {c!r}")
+        if i.get("reach", "") not in ("", "search", "record"):
+            out.append(f"{i['id']} has an unknown reach {i['reach']!r}")
+        det = i.get("detector")
+        stack = [det] if det else []
+        while stack:
+            d = stack.pop()
+            if not any(k in d for k in kinds):
+                out.append(f"{i['id']} has a detector of no known kind: {d}")
+            stack += d.get("all", [])
+    return out
 
 
 def load(path: Path = INVENTORY) -> list[dict]:
@@ -307,26 +410,66 @@ def merge(old: list[dict], new: list[dict]) -> tuple[list[dict], list[str], list
     return merged + [i for i in old if i.get("source") != "tracker"], added, gone
 
 
+def group_of(item: dict) -> str:
+    """The table an item is listed under: a decode type, an enum, or a sweep or bug group."""
+    if item["kind"] == "path":
+        return item["id"].rsplit(".", 1)[0]
+    return item["id"].rsplit(".", 2 if item["id"].count(".") >= 3 else 1)[0]
+
+
+def _detector_kind(det: dict | None) -> str:
+    if not det:
+        return "none yet"
+    if "all" in det:
+        return " + ".join(_detector_kind(d) for d in det["all"])
+    return next(iter(det))
+
+
+def _class_text(i: dict) -> str:
+    cls = i["class"] + (f": {i['reason']}" if i.get("reason") and i["class"] != "internal" else "")
+    if i.get("gap"):
+        cls += f" (known gap: {i['gap']})"
+    return cls
+
+
+def _cell(text: str) -> str:
+    return str(text).replace("|", "\\|").replace("\n", " ")
+
+
 def markdown(items: list[dict]) -> str:
     lines = ["# Stat tracker testing inventory", "",
              "Made from `inventory.json` by `python -m bullpen.inventory --markdown`; don't edit it by hand.",
-             "Whether a game covers an item depends on the games and the build, so a run's coverage report says that.", ""]
+             "Whether a game covers an item depends on the games and the build, so a run's coverage report says that.",
+             "Reach says how a target gets a game: *search* (a scripted game, scenarios.py) or *record* (a person plays it).", ""]
     counts: dict[str, int] = {}
     for i in items:
         counts[i["class"]] = counts.get(i["class"], 0) + 1
     lines.append(" · ".join(f"{n} {c}" for c, n in sorted(counts.items())))
+    by_source: dict[str, int] = {}
+    for i in items:
+        by_source[i.get("source", "?")] = by_source.get(i.get("source", "?"), 0) + 1
+    lines.append("")
+    lines.append("By source: " + " · ".join(f"{n} {s}" for s, n in sorted(by_source.items())))
     groups: dict[str, list[dict]] = {}
     for i in items:
-        groups.setdefault(i["id"].rsplit(".", 2)[0] if i["kind"] != "path" else "path", []).append(i)
+        groups.setdefault(group_of(i), []).append(i)
     for name, group in groups.items():
-        lines += ["", f"## {name}", "", "| Item | Class | Categories | Detector |", "|---|---|---|---|"]
-        for i in group:
-            cls = i["class"] + (f": {i['reason']}" if i.get("reason") and i["class"] != "internal" else "")
-            if i.get("gap"):
-                cls += f" (known gap: {i['gap']})"
-            det = "value" if (i.get("detector") or {}).get("value") else \
-                  "log" if (i.get("detector") or {}).get("log") else "none yet"
-            lines.append(f"| {i['about']} | {cls} | {', '.join(i.get('categories', []))} | {det} |")
+        lines += ["", f"## {name}", ""]
+        if group[0]["kind"] == "path":
+            lines += ["| Item | Where | How a game reaches it | Class | Reach | Categories | Detector |",
+                      "|---|---|---|---|---|---|---|"]
+            for i in group:
+                det = _detector_kind(i.get("detector"))
+                if not i.get("detector") and i.get("needs"):
+                    det += f" ({i['needs']})"
+                games = f" Kept fixed by: {', '.join(i['games'])}." if i.get("games") else ""
+                lines.append(f"| {_cell(i['about'])} | {_cell(i.get('where', ''))} | {_cell(i.get('how', ''))}{games} "
+                             f"| {_cell(_class_text(i))} | {i.get('reach', '')} | {', '.join(i.get('categories', []))} | {_cell(det)} |")
+        else:
+            lines += ["| Item | Class | Reach | Categories | Detector |", "|---|---|---|---|---|"]
+            for i in group:
+                lines.append(f"| {_cell(i['about'])} | {_cell(_class_text(i))} | {i.get('reach', '')} "
+                             f"| {', '.join(i.get('categories', []))} | {_detector_kind(i.get('detector'))} |")
     return "\n".join(lines) + "\n"
 
 
@@ -348,6 +491,9 @@ def main(argv=None) -> int:
             print(f"  gone: {i}")
         for p in problems + check_pyrio(header, cpp):
             print(f"  check: {p}")
+    for p in problems_in(items):
+        print(f"  check: {p}")
+        status = 1
     if a.markdown or a.from_tracker:
         MARKDOWN.write_text(markdown(items), encoding="utf-8")
     if not (a.from_tracker or a.markdown):
