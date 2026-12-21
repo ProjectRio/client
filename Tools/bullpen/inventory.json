@@ -15,6 +15,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -44,6 +45,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -85,6 +87,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -114,6 +117,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -145,6 +149,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -174,6 +179,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -215,6 +221,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -244,6 +251,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -275,6 +283,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -304,6 +313,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -345,6 +355,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -374,6 +385,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -405,6 +417,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -434,6 +447,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -475,6 +489,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -504,6 +519,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -535,6 +551,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -564,6 +581,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -605,6 +623,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -634,6 +653,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -665,6 +685,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -694,6 +715,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -735,6 +757,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -764,6 +787,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -795,6 +819,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -824,6 +849,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -865,6 +891,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -894,6 +921,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -925,6 +953,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -954,6 +983,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -995,6 +1025,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1024,6 +1055,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1055,6 +1087,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1084,6 +1117,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1125,6 +1159,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1154,6 +1189,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1185,6 +1221,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1214,6 +1251,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1255,6 +1293,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1284,6 +1323,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1315,6 +1355,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1344,6 +1385,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1385,6 +1427,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1414,6 +1457,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1445,6 +1489,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1474,6 +1519,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1515,6 +1561,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1544,6 +1591,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1575,6 +1623,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1604,6 +1653,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1645,6 +1695,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1674,6 +1725,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1705,6 +1757,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1734,6 +1787,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1775,6 +1829,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1804,6 +1859,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1835,6 +1891,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1864,6 +1921,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1905,6 +1963,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1934,6 +1993,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1965,6 +2025,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -1994,6 +2055,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2035,6 +2097,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2064,6 +2127,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2095,6 +2159,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2124,6 +2189,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2165,6 +2231,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2194,6 +2261,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2225,6 +2293,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2254,6 +2323,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2295,6 +2365,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2324,6 +2395,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2355,6 +2427,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2384,6 +2457,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2425,6 +2499,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2454,6 +2529,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2485,6 +2561,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2514,6 +2591,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2555,6 +2633,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2584,6 +2663,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2615,6 +2695,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2644,6 +2725,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2685,6 +2767,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2714,6 +2797,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2745,6 +2829,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2774,6 +2859,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2815,6 +2901,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2844,6 +2931,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2875,6 +2963,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2904,6 +2993,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2945,6 +3035,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -2974,6 +3065,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3005,6 +3097,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3034,6 +3127,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3075,6 +3169,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3104,6 +3199,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3135,6 +3231,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3164,6 +3261,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3205,6 +3303,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3234,6 +3333,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3265,6 +3365,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3294,6 +3395,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3335,6 +3437,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3364,6 +3467,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3395,6 +3499,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3424,6 +3529,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3465,6 +3571,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3494,6 +3601,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3525,6 +3633,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3554,6 +3663,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3595,6 +3705,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3624,6 +3735,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3655,6 +3767,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3684,6 +3797,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3725,6 +3839,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3754,6 +3869,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3785,6 +3901,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3814,6 +3931,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3855,6 +3973,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3884,6 +4003,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3915,6 +4035,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3944,6 +4065,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -3985,6 +4107,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4014,6 +4137,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4045,6 +4169,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4074,6 +4199,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4115,6 +4241,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4144,6 +4271,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4175,6 +4303,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4204,6 +4333,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4245,6 +4375,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4274,6 +4405,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4305,6 +4437,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4334,6 +4467,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4375,6 +4509,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4404,6 +4539,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4435,6 +4571,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4464,6 +4601,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4505,6 +4643,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4534,6 +4673,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4565,6 +4705,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4594,6 +4735,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4635,6 +4777,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4664,6 +4807,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4695,6 +4839,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4724,6 +4869,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4765,6 +4911,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4794,6 +4941,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4825,6 +4973,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4854,6 +5003,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4895,6 +5045,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4924,6 +5075,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4955,6 +5107,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -4984,6 +5137,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5025,6 +5179,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5054,6 +5209,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5085,6 +5241,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5114,6 +5271,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5155,6 +5313,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5184,6 +5343,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5215,6 +5375,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5244,6 +5405,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5285,6 +5447,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5314,6 +5477,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5345,6 +5509,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5374,6 +5539,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5415,6 +5581,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5444,6 +5611,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5475,6 +5643,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5504,6 +5673,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5545,6 +5715,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5574,6 +5745,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5605,6 +5777,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5634,6 +5807,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5675,6 +5849,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5704,6 +5879,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5735,6 +5911,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5764,6 +5941,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5805,6 +5983,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5834,6 +6013,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5865,6 +6045,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5894,6 +6075,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5935,6 +6117,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5964,6 +6147,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -5995,6 +6179,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6024,6 +6209,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6065,6 +6251,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6094,6 +6281,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6125,6 +6313,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6154,6 +6343,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6195,6 +6385,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6224,6 +6415,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6255,6 +6447,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6284,6 +6477,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6325,6 +6519,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6354,6 +6549,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6385,6 +6581,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6414,6 +6611,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6455,6 +6653,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6484,6 +6683,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6515,6 +6715,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6544,6 +6745,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6585,6 +6787,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6614,6 +6817,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6645,6 +6849,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6674,6 +6879,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6715,6 +6921,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6744,6 +6951,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6775,6 +6983,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6804,6 +7013,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6845,6 +7055,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6874,6 +7085,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6905,6 +7117,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6934,6 +7147,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -6975,6 +7189,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -7004,6 +7219,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -7035,6 +7251,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -7061,6 +7278,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -7087,6 +7305,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -7113,6 +7332,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -7139,6 +7359,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -7165,6 +7386,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -7191,6 +7413,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "",
       "detector": {
         "value": {
           "stream": "stat",
@@ -7217,6 +7440,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7246,6 +7470,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7275,6 +7500,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7304,6 +7530,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7333,6 +7560,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7362,6 +7590,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7391,6 +7620,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7420,6 +7650,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7449,6 +7680,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7478,6 +7710,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7507,6 +7740,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7536,6 +7770,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7565,6 +7800,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7594,6 +7830,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7623,6 +7860,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7652,6 +7890,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7681,6 +7920,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7710,6 +7950,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7739,6 +7980,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7768,6 +8010,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7797,6 +8040,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7826,6 +8070,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7855,6 +8100,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7884,6 +8130,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7913,6 +8160,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7942,6 +8190,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -7971,6 +8220,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8000,6 +8250,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8029,6 +8280,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8058,6 +8310,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8087,6 +8340,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8116,6 +8370,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8145,6 +8400,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8174,6 +8430,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8203,6 +8460,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8232,6 +8490,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8261,6 +8520,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8290,6 +8550,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8319,6 +8580,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8348,6 +8610,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8377,6 +8640,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8406,6 +8670,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8435,6 +8700,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8464,6 +8730,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8493,6 +8760,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8522,6 +8790,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8551,6 +8820,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8580,6 +8850,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "hud",
@@ -8609,6 +8880,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -8639,6 +8911,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -8669,6 +8942,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -8699,6 +8973,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -8729,6 +9004,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -8759,6 +9035,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -8789,6 +9066,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -8822,6 +9100,7 @@
       "categories": [
         "roster"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -8855,6 +9134,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -8885,6 +9165,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -8915,6 +9196,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -8945,6 +9227,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -8974,6 +9257,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9003,6 +9287,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9032,6 +9317,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9061,6 +9347,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9090,6 +9377,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9119,6 +9407,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9148,6 +9437,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9177,6 +9467,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9206,6 +9497,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9235,6 +9527,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9264,6 +9557,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9293,6 +9587,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9323,6 +9618,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9353,6 +9649,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9383,6 +9680,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9414,6 +9712,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9445,6 +9744,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9476,6 +9776,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9507,6 +9808,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9538,6 +9840,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9569,6 +9872,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9600,6 +9904,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9631,6 +9936,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9662,6 +9968,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9693,6 +10000,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9724,6 +10032,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9755,6 +10064,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9787,6 +10097,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9818,6 +10129,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9849,6 +10161,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9880,6 +10193,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9911,6 +10225,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9942,6 +10257,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -9973,6 +10289,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10004,6 +10321,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10035,6 +10353,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10066,6 +10385,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10097,6 +10417,7 @@
       "categories": [
         "fielding"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10129,6 +10450,7 @@
       "categories": [
         "baserunning"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10158,6 +10480,7 @@
       "categories": [
         "baserunning"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10187,6 +10510,7 @@
       "categories": [
         "baserunning"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10216,6 +10540,7 @@
       "categories": [
         "baserunning"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10245,6 +10570,7 @@
       "categories": [
         "baserunning"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10274,6 +10600,7 @@
       "categories": [
         "baserunning"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10303,6 +10630,7 @@
       "categories": [
         "baserunning"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10332,6 +10660,7 @@
       "categories": [
         "baserunning"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10361,6 +10690,7 @@
       "categories": [
         "baserunning"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10390,6 +10720,7 @@
       "categories": [
         "baserunning"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10419,6 +10750,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10449,6 +10781,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10479,6 +10812,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10509,6 +10843,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10539,6 +10874,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10569,6 +10905,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10599,6 +10936,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10629,6 +10967,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10659,6 +10998,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10689,6 +11029,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10719,6 +11060,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10749,6 +11091,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10779,6 +11122,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10809,6 +11153,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10839,6 +11184,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10869,6 +11215,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10899,6 +11246,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10929,6 +11277,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10959,6 +11308,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -10989,6 +11339,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11019,6 +11370,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11035,6 +11387,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11051,6 +11404,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11067,6 +11421,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11083,6 +11438,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11099,6 +11455,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11115,6 +11472,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11131,6 +11489,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11147,6 +11506,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11175,6 +11535,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11203,6 +11564,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11231,6 +11593,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11259,6 +11622,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11287,6 +11651,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11315,6 +11680,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11343,6 +11709,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11371,6 +11738,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11399,6 +11767,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11427,6 +11796,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11455,6 +11825,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11483,6 +11854,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11511,6 +11883,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11539,6 +11912,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11567,6 +11941,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11595,6 +11970,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11623,6 +11999,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11651,6 +12028,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11679,6 +12057,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11707,6 +12086,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11735,6 +12115,7 @@
       "categories": [
         "at-bat"
       ],
+      "reach": "record",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11761,6 +12142,8 @@
       "categories": [
         "game-flow"
       ],
+      "reach": "record",
+      "gap": "quit",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11785,6 +12168,8 @@
       "categories": [
         "game-flow"
       ],
+      "reach": "record",
+      "gap": "quit",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11809,6 +12194,8 @@
       "categories": [
         "game-flow"
       ],
+      "reach": "record",
+      "gap": "quit",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11833,6 +12220,7 @@
       "categories": [
         "game-flow"
       ],
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -11856,7 +12244,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11870,7 +12261,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11884,7 +12278,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11898,7 +12295,10 @@
       ],
       "class": "unreasonable",
       "reason": "the tracker's own not-set value",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11912,7 +12312,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11926,7 +12329,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11940,7 +12346,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11954,7 +12363,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11968,7 +12380,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11982,7 +12397,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -11996,7 +12414,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12010,7 +12431,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12024,7 +12448,10 @@
       ],
       "class": "unreasonable",
       "reason": "the tracker's own not-set value",
-      "categories": [],
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12038,7 +12465,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "baserunning"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12052,7 +12482,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "baserunning"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12066,7 +12499,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "baserunning"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12080,7 +12516,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12094,7 +12533,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12108,7 +12550,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12122,7 +12567,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12136,7 +12584,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12150,7 +12601,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12164,7 +12618,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12178,7 +12635,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12192,7 +12652,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12206,7 +12669,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12220,7 +12686,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12234,7 +12703,10 @@
       ],
       "class": "unreasonable",
       "reason": "a minigame or menu screen, outside the games the tracker records",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12248,7 +12720,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12262,7 +12737,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12276,7 +12754,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12290,7 +12771,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12304,7 +12788,10 @@
       ],
       "class": "unreasonable",
       "reason": "a minigame or menu screen, outside the games the tracker records",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12318,7 +12805,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12332,7 +12822,10 @@
       ],
       "class": "unreasonable",
       "reason": "a minigame or menu screen, outside the games the tracker records",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12346,7 +12839,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12360,7 +12856,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12374,7 +12873,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12388,7 +12890,10 @@
       ],
       "class": "internal",
       "reason": "the tracker branches on it but doesn't write it; reached through its state",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12402,7 +12907,10 @@
       ],
       "class": "unreasonable",
       "reason": "a minigame or menu screen, outside the games the tracker records",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12416,7 +12924,10 @@
       ],
       "class": "unreasonable",
       "reason": "a minigame or menu screen, outside the games the tracker records",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12430,7 +12941,10 @@
       ],
       "class": "unreasonable",
       "reason": "a minigame or menu screen, outside the games the tracker records",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12444,7 +12958,10 @@
       ],
       "class": "unreasonable",
       "reason": "a minigame or menu screen, outside the games the tracker records",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12458,7 +12975,10 @@
       ],
       "class": "unreasonable",
       "reason": "a minigame or menu screen, outside the games the tracker records",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12472,7 +12992,10 @@
       ],
       "class": "unreasonable",
       "reason": "a minigame or menu screen, outside the games the tracker records",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12486,7 +13009,10 @@
       ],
       "class": "unreasonable",
       "reason": "a minigame or menu screen, outside the games the tracker records",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
     },
     {
@@ -12500,8 +13026,1608 @@
       ],
       "class": "unreasonable",
       "reason": "a minigame or menu screen, outside the games the tracker records",
-      "categories": [],
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
       "detector": null
+    },
+    {
+      "id": "path.game.PREGAME_to_INGAME",
+      "source": "sweep",
+      "kind": "path",
+      "about": "PREGAME to INGAME: a match starts recording",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, before the at bat state machine",
+      "how": "any match: the game rel is loaded, the game start movie played, and the game flags the match started",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "PREGAME->INGAME"
+      }
+    },
+    {
+      "id": "path.game.not_a_match",
+      "source": "sweep",
+      "kind": "path",
+      "about": "No recording for practice, minigames or the title screen demo",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, m_saw_game_start_movie and aGameTypeSelected != 4",
+      "how": "boot practice or a minigame and check no stat file, HUD or web payload is written",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "search",
+      "detector": null,
+      "needs": "a run that isn't a match, checking nothing is written; Bullpen only boots matches"
+    },
+    {
+      "id": "path.game.INGAME_to_ENDGAME",
+      "source": "sweep",
+      "kind": "path",
+      "about": "INGAME to ENDGAME: the stat files and the populate_db payload are written",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, game state machine, INGAME with event state GAME_OVER",
+      "how": "any game that ends",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow",
+        "web"
+      ],
+      "reach": "search",
+      "detector": {
+        "all": [
+          {
+            "log": "INGAME->ENDGAME"
+          },
+          {
+            "write": {
+              "stream": "web/populate_db"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "path.game.ENDGAME_to_PREGAME",
+      "source": "sweep",
+      "kind": "path",
+      "about": "ENDGAME to PREGAME: init() resets the tracker for the next game",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, game state machine, ENDGAME_LOGGED",
+      "how": "any game that ends",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "ENDGAME->PREGAME"
+      }
+    },
+    {
+      "id": "path.game.UNDEFINED",
+      "source": "sweep",
+      "kind": "path",
+      "about": "GAME_STATE::UNDEFINED or an unknown game state",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, game state machine, UNDEFINED and default",
+      "how": "",
+      "class": "unreasonable",
+      "reason": "nothing sets it: init() starts in PREGAME",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
+      "detector": {
+        "log": "UNDEFINED GAME STATE|Unknown Game State"
+      }
+    },
+    {
+      "id": "path.game.loaded_from_hud",
+      "source": "sweep",
+      "kind": "path",
+      "about": "Loaded from HUD 1: a game booted from a HUD file",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, Gecko::isLoadingFromHUD at PREGAME to INGAME",
+      "how": "any game Bullpen boots from a HUD",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "search",
+      "detector": {
+        "value": {
+          "stream": "stat",
+          "paths": [
+            [
+              "Loaded from HUD"
+            ]
+          ],
+          "equals": "1"
+        }
+      }
+    },
+    {
+      "id": "path.game.booted_normally",
+      "source": "sweep",
+      "kind": "path",
+      "about": "Loaded from HUD 0: a game started from the menus",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, Gecko::isLoadingFromHUD at PREGAME to INGAME",
+      "how": "a game booted to the menus and started there (the one_inning_game scenario boots that way)",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "search",
+      "detector": {
+        "value": {
+          "stream": "stat",
+          "paths": [
+            [
+              "Loaded from HUD"
+            ]
+          ],
+          "equals": "0"
+        }
+      }
+    },
+    {
+      "id": "path.game.hud_flag_cleared",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A fast reset after a HUD-loaded game records the next game as not loaded from a HUD",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, Gecko::setFastResetFromHUD(false)",
+      "how": "two games in one emulator: a HUD game, then a fast reset into a normal one",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "search",
+      "detector": null,
+      "needs": "two games in one emulator (back-to-back games, a next step)"
+    },
+    {
+      "id": "path.event.INIT_EVENT.at_bat_starts",
+      "source": "sweep",
+      "kind": "path",
+      "about": "INIT_EVENT to WAITING_FOR_EVENT: the at bat scene starts, so a new event is made",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, INIT_EVENT, rising edge of GAME_CONTROL_STATE::AT_BAT",
+      "how": "every at bat",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Init event \\d+"
+      }
+    },
+    {
+      "id": "path.event.INIT_EVENT.quit",
+      "source": "sweep",
+      "kind": "path",
+      "about": "INIT_EVENT to GAME_OVER: a quit before the at bat scene starts",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, INIT_EVENT, hasLeftGame",
+      "how": "quit from the pause menu between at bats",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "record",
+      "detector": null,
+      "needs": "a Bullpen-only trace of state changes: the tracker logs nothing that tells this path apart",
+      "gap": "quit"
+    },
+    {
+      "id": "path.event.WAITING_FOR_EVENT.quit",
+      "source": "sweep",
+      "kind": "path",
+      "about": "WAITING_FOR_EVENT to GAME_OVER: a quit before the pitch",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, WAITING_FOR_EVENT, hasLeftGame",
+      "how": "pause before a pitch and quit",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "record",
+      "detector": null,
+      "needs": "a Bullpen-only trace of state changes: the tracker logs nothing that tells this path apart",
+      "gap": "quit"
+    },
+    {
+      "id": "path.event.WAITING_FOR_EVENT.ongoing_update",
+      "source": "sweep",
+      "kind": "path",
+      "about": "The ongoing game update sent for the event after a finished at bat",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, WAITING_FOR_EVENT, update_ongoing_game",
+      "how": "any game with a second at bat",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "web"
+      ],
+      "reach": "search",
+      "detector": {
+        "all": [
+          {
+            "log": "Logging Final Result\\r?\\nStarting next AB"
+          },
+          {
+            "write": {
+              "stream": "web/ongoing_update"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "path.event.WAITING_FOR_EVENT.pause",
+      "source": "sweep",
+      "kind": "path",
+      "about": "WAITING_FOR_EVENT to INIT_EVENT: a pause, so the event is made again",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, WAITING_FOR_EVENT, GAME_CONTROL_STATE::PAUSED",
+      "how": "pause before a pitch",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "pause"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Game paused, need to re-init event"
+      }
+    },
+    {
+      "id": "path.event.WAITING_FOR_EVENT.pause_after_post",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A pause after the first post sends an ongoing game update",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, WAITING_FOR_EVENT, paused with post_ongoing_game false",
+      "how": "pause after the first at bat's play",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "pause",
+        "web"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "postOngoingGame\\(\\)[\\s\\S]*Game paused, need to re-init event"
+      }
+    },
+    {
+      "id": "path.event.WAITING_FOR_EVENT.pause_before_post",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A pause before the first post sends no update",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, WAITING_FOR_EVENT, paused with post_ongoing_game true",
+      "how": "pause before the game's first play is over",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "pause",
+        "web"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "^(?:(?!postOngoingGame\\(\\))[\\s\\S])*?Game paused, need to re-init event"
+      }
+    },
+    {
+      "id": "path.event.WAITING_FOR_EVENT.hud_a",
+      "source": "sweep",
+      "kind": "path",
+      "about": "HUD 'a' written as the pitch or pickoff starts",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, WAITING_FOR_EVENT, write_hud_ab.first",
+      "how": "every pitch",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "hud"
+      ],
+      "reach": "search",
+      "detector": {
+        "value": {
+          "stream": "hud",
+          "paths": [
+            [
+              "Event Num"
+            ]
+          ],
+          "matches": "^\\d+a$"
+        }
+      }
+    },
+    {
+      "id": "path.event.WAITING_FOR_EVENT.pitch",
+      "source": "sweep",
+      "kind": "path",
+      "about": "WAITING_FOR_EVENT to PITCH_RESULT: a pitch",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, WAITING_FOR_EVENT, aAB_PitchThrown",
+      "how": "every pitch",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Pitch detected!"
+      }
+    },
+    {
+      "id": "path.event.WAITING_FOR_EVENT.pickoff",
+      "source": "sweep",
+      "kind": "path",
+      "about": "WAITING_FOR_EVENT to MONITOR_RUNNERS: a pickoff attempt, with no pitch",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, WAITING_FOR_EVENT, SPECIAL_LIVE_BALL_REASON::PICKOFF",
+      "how": "the pitcher throws to a base",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "baserunning"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Pick off attempt detected!"
+      }
+    },
+    {
+      "id": "path.event.WAITING_FOR_EVENT.potential_db",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A pitch from the center of the mound is a potential DB",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, WAITING_FOR_EVENT, aFielder_Pos_X == 0",
+      "how": "a pitch without moving the pitcher",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Potential DB!"
+      }
+    },
+    {
+      "id": "path.event.PITCH_RESULT.db_cleared",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A pitch that curves is no longer a potential DB",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, PITCH_RESULT, aAB_PitchCurveInput != 0 while the pitcher controls the pitch",
+      "how": "a pitch from the center of the mound that the pitcher curves",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "No longer potential DB!"
+      }
+    },
+    {
+      "id": "path.event.PITCH_RESULT.contact",
+      "source": "sweep",
+      "kind": "path",
+      "about": "PITCH_RESULT to CONTACT_RESULT: the batter makes contact",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, PITCH_RESULT, aAB_ContactMade",
+      "how": "a swing that hits the ball",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Logging Contact\\r?\\n"
+      }
+    },
+    {
+      "id": "path.event.PITCH_RESULT.miss",
+      "source": "sweep",
+      "kind": "path",
+      "about": "PITCH_RESULT to MONITOR_RUNNERS: the ball gets past the batter",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, PITCH_RESULT, aAB_MissedBall",
+      "how": "a take or a swing and a miss",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "SWING: Swing Type=[^\\n]*\\n(?!Logging Contact\\r?\\n)"
+      },
+      "needs": "the detector also matches an HBP's logPitch; a trace would tell them apart"
+    },
+    {
+      "id": "path.event.PITCH_RESULT.hbp",
+      "source": "sweep",
+      "kind": "path",
+      "about": "PITCH_RESULT to PLAY_OVER: a hit by pitch",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, PITCH_RESULT, aAB_HitByPitch",
+      "how": "the pitch hits the batter",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "record",
+      "detector": {
+        "event": {
+          "Result of AB": "Walk (HBP)"
+        }
+      }
+    },
+    {
+      "id": "path.event.CONTACT_RESULT.ball_result",
+      "source": "sweep",
+      "kind": "path",
+      "about": "CONTACT_RESULT to MONITOR_RUNNERS: the ball lands, is caught, fielded or goes foul",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, CONTACT_RESULT, aAB_ContactResult != IN_AIR",
+      "how": "any contact",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Logging Contact Result"
+      }
+    },
+    {
+      "id": "path.event.CONTACT_RESULT.bobble_in_air",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A bobble while the ball is still in the air",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, CONTACT_RESULT, logFielderBobble",
+      "how": "a fielder bobbles or is knocked off a fly ball",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "fielding"
+      ],
+      "reach": "record",
+      "detector": {
+        "event": {
+          "Pitch/Contact/* Fielder/Fielder Bobble": {
+            "not": "None"
+          }
+        }
+      },
+      "needs": "the detector matches any bobble; a trace would show it came before the ball landed"
+    },
+    {
+      "id": "path.event.MONITOR_RUNNERS.play_ends",
+      "source": "sweep",
+      "kind": "path",
+      "about": "MONITOR_RUNNERS to PLAY_OVER: the play ends",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, MONITOR_RUNNERS, aAB_PitchThrown clears and no pickoff",
+      "how": "every pitch except an HBP, and pickoffs",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "(Logging Contact Result|Pick off attempt detected!|SWING: [^\\n]*\\n(?!Logging Contact))[\\s\\S]*?Play over"
+      },
+      "needs": "MONITOR_RUNNERS to PLAY_OVER logs nothing itself; the detector reads the state before and Play over after"
+    },
+    {
+      "id": "path.event.PLAY_OVER.to_FINAL_RESULT",
+      "source": "sweep",
+      "kind": "path",
+      "about": "PLAY_OVER to FINAL_RESULT: the final results are logged",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, PLAY_OVER",
+      "how": "every play",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Play over"
+      }
+    },
+    {
+      "id": "path.event.PLAY_OVER.db",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A potential DB that never curved is logged as a DB",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, PLAY_OVER, pitch->potential_db",
+      "how": "a straight pitch from the center of the mound",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Logging DB!"
+      }
+    },
+    {
+      "id": "path.event.PLAY_OVER.pickoff_clears_result",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A pickoff's event has no at bat result",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, PLAY_OVER, pick_off_attempt",
+      "how": "a pickoff attempt",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "baserunning"
+      ],
+      "reach": "search",
+      "detector": {
+        "all": [
+          {
+            "log": "Pick off attempt detected!"
+          },
+          {
+            "event": {
+              "Result of AB": "None",
+              "Runner *B/Out Type": {
+                "not": "None"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "path.event.FINAL_RESULT.replay_wait",
+      "source": "sweep",
+      "kind": "path",
+      "about": "FINAL_RESULT waits out a replay before writing HUD 'b'",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, FINAL_RESULT, aAB_ReplayInd",
+      "how": "a play the game shows a replay of, with replays on",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "search",
+      "detector": null,
+      "needs": "a Bullpen-only trace of state changes: the tracker logs nothing that tells this path apart"
+    },
+    {
+      "id": "path.event.FINAL_RESULT.quit_in_replay",
+      "source": "sweep",
+      "kind": "path",
+      "about": "FINAL_RESULT to GAME_OVER: a quit during a replay keeps the play",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, FINAL_RESULT, aAB_ReplayInd and hasLeftGame",
+      "how": "quit while a replay plays",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "record",
+      "detector": null,
+      "needs": "a Bullpen-only trace of state changes: the tracker logs nothing that tells this path apart",
+      "gap": "quit"
+    },
+    {
+      "id": "path.event.FINAL_RESULT.first_post",
+      "source": "sweep",
+      "kind": "path",
+      "about": "The first play over posts the ongoing game",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, FINAL_RESULT, post_ongoing_game",
+      "how": "every game",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "web"
+      ],
+      "reach": "search",
+      "detector": {
+        "all": [
+          {
+            "log": "postOngoingGame\\(\\)"
+          },
+          {
+            "write": {
+              "stream": "web/ongoing_post"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "path.event.FINAL_RESULT.hud_b",
+      "source": "sweep",
+      "kind": "path",
+      "about": "HUD 'b' written after the play",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, FINAL_RESULT, write_hud_ab.second",
+      "how": "every play",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "hud"
+      ],
+      "reach": "search",
+      "detector": {
+        "value": {
+          "stream": "hud",
+          "paths": [
+            [
+              "Event Num"
+            ]
+          ],
+          "matches": "^\\d+b$"
+        }
+      }
+    },
+    {
+      "id": "path.event.FINAL_RESULT.next_at_bat",
+      "source": "sweep",
+      "kind": "path",
+      "about": "FINAL_RESULT to INIT_EVENT: the next batter",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, FINAL_RESULT, TRANSITION_PREPARE_NEXT_PLAY",
+      "how": "any at bat that ends before the game does",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Logging Final Result\\r?\\nStarting next AB"
+      }
+    },
+    {
+      "id": "path.event.FINAL_RESULT.pickoff_over",
+      "source": "sweep",
+      "kind": "path",
+      "about": "FINAL_RESULT to INIT_EVENT: back to the at bat after a pickoff",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, FINAL_RESULT, AT_BAT with no pitch",
+      "how": "a pickoff attempt that doesn't end the game",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "baserunning"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Logging Final Result\\r?\\nPickoff over"
+      }
+    },
+    {
+      "id": "path.event.FINAL_RESULT.game_over",
+      "source": "sweep",
+      "kind": "path",
+      "about": "FINAL_RESULT to GAME_OVER: the game ends",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, FINAL_RESULT, MVP_END_GAME_SCREEN or aEndOfGameFlag",
+      "how": "any game that ends",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Logging Final Result\\r?\\nGame Over"
+      }
+    },
+    {
+      "id": "path.event.FINAL_RESULT.next_pitch",
+      "source": "sweep",
+      "kind": "path",
+      "about": "FINAL_RESULT to INIT_EVENT: the next pitch of the same at bat",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, FINAL_RESULT, result_of_atbat NONE",
+      "how": "a ball, a strike or a foul that doesn't end the at bat",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Logging Final Result\\r?\\nStarting next pitch of AB"
+      }
+    },
+    {
+      "id": "path.event.FINAL_RESULT.at_bat_goes_on_after_third_out",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A runner makes the third out and the same batter leads off the next inning",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, FINAL_RESULT, result_of_atbat NONE",
+      "how": "a runner caught stealing or picked off for the third out, mid game",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "baserunning",
+        "game-flow"
+      ],
+      "reach": "search",
+      "detector": {
+        "all": [
+          {
+            "log": "Logging Final Result\\r?\\nStarting next pitch of AB"
+          },
+          {
+            "event": {
+              "Outs": 2,
+              "Result of AB": "None",
+              "Runner *B/Out Type": {
+                "not": "None"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "path.event.GAME_OVER.waiting",
+      "source": "sweep",
+      "kind": "path",
+      "about": "GAME_OVER: waiting for the next game",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, GAME_OVER",
+      "how": "",
+      "class": "unreasonable",
+      "reason": "the game state machine logs the game on the frame the event state reaches GAME_OVER, and init() resets it the next",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
+      "detector": {
+        "log": "Game Over\\. Waiting for next game"
+      }
+    },
+    {
+      "id": "path.event.UNDEFINED",
+      "source": "sweep",
+      "kind": "path",
+      "about": "EVENT_STATE::UNDEFINED or an unknown event state",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, UNDEFINED and default",
+      "how": "",
+      "class": "unreasonable",
+      "reason": "nothing sets it: init() starts in INIT_EVENT",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "",
+      "detector": {
+        "log": "UNDEFINED STATE|Unknown Event State"
+      }
+    },
+    {
+      "id": "path.hud.inning_zero",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A HUD write before the inning is read is {}",
+      "where": "MSB_StatTracker.cpp getHUDJSON, inning 0",
+      "how": "a HUD written before logGameInfo reads the inning",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "hud"
+      ],
+      "reach": "search",
+      "detector": {
+        "write": {
+          "stream": "hud/decoded.hud.json",
+          "text": "^\\s*\\{\\}\\s*$"
+        }
+      },
+      "needs": "may be unreachable: both HUD writes follow logGameInfo"
+    },
+    {
+      "id": "path.hud.desync_skip",
+      "source": "sweep",
+      "kind": "path",
+      "about": "No HUD writes once netplay detects a desync",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, NetPlay_IsDesyncDetected",
+      "how": "a netplay game that desyncs",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "hud"
+      ],
+      "reach": "record",
+      "detector": null,
+      "needs": "two Bullpens in netplay",
+      "gap": "netplay"
+    },
+    {
+      "id": "path.logPitch.no_swing",
+      "source": "sweep",
+      "kind": "path",
+      "about": "No swing: Type of Swing None",
+      "where": "MSB_StatTracker.cpp logPitch, aAB_AnySwing 0",
+      "how": "a take",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "AnySwing=0 Final=0"
+      }
+    },
+    {
+      "id": "path.logPitch.bunt_miss",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A bunt that misses is still a bunt",
+      "where": "MSB_StatTracker.cpp logPitch, aAB_Miss_SwingOrBunt 2",
+      "how": "square to bunt and miss the ball",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Miss type=2 AnySwing=0 Final=4"
+      }
+    },
+    {
+      "id": "path.logPitch.star_swing_without_stars",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A star swing pressed without enough stars isn't a star swing",
+      "where": "MSB_StatTracker.cpp logPitch, hasEnoughStarsForStarSwing",
+      "how": "press for a star swing with no stars",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "record",
+      "detector": null,
+      "needs": "the SWING log line, read with the team's stars: a check, not a pattern"
+    },
+    {
+      "id": "path.logContactResult.landed",
+      "source": "sweep",
+      "kind": "path",
+      "about": "The ball lands fair: Primary Fair",
+      "where": "MSB_StatTracker.cpp logContactResult, BALL_RESULT_TYPE::LANDED",
+      "how": "a hit that lands",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "event": {
+          "Pitch/Contact/Contact Result - Primary": "Fair"
+        }
+      }
+    },
+    {
+      "id": "path.logContactResult.fielded",
+      "source": "sweep",
+      "kind": "path",
+      "about": "The ball is fielded on the ground: Primary Fielded",
+      "where": "MSB_StatTracker.cpp logContactResult, BALL_RESULT_TYPE::FIELDED",
+      "how": "a ground ball a fielder picks up",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat",
+        "fielding"
+      ],
+      "reach": "search",
+      "detector": {
+        "event": {
+          "Pitch/Contact/Contact Result - Primary": "Fielded"
+        }
+      }
+    },
+    {
+      "id": "path.logContactResult.caught",
+      "source": "sweep",
+      "kind": "path",
+      "about": "The ball is caught: Primary Out, Secondary Out-caught, and the catcher's swap checked",
+      "where": "MSB_StatTracker.cpp logContactResult, BALL_RESULT_TYPE::CAUGHT",
+      "how": "a fly or line drive caught",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat",
+        "fielding"
+      ],
+      "reach": "search",
+      "detector": {
+        "all": [
+          {
+            "event": {
+              "Pitch/Contact/Contact Result - Primary": "Out",
+              "Pitch/Contact/Contact Result - Secondary": "Out-caught"
+            }
+          },
+          {
+            "log": "Was fielder swapped"
+          }
+        ]
+      }
+    },
+    {
+      "id": "path.logContactResult.foul",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A foul (or a home run, fixed in logFinalResults): Primary Foul",
+      "where": "MSB_StatTracker.cpp logContactResult, BALL_RESULT_TYPE::FOUL",
+      "how": "a foul ball",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "event": {
+          "Pitch/Contact/Contact Result - Primary": "Foul"
+        }
+      }
+    },
+    {
+      "id": "path.logContactResult.other",
+      "source": "sweep",
+      "kind": "path",
+      "about": "Any other ball result",
+      "where": "MSB_StatTracker.cpp logContactResult, else",
+      "how": "",
+      "class": "unreasonable",
+      "reason": "BALL_RESULT_TYPE has no other value, and IN_AIR never reaches it",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "",
+      "detector": null
+    },
+    {
+      "id": "path.logFinalResults.strikeout",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A strikeout marks the batter out by strikeout",
+      "where": "MSB_StatTracker.cpp logFinalResults, AT_BAT_RESULT::STRIKEOUT",
+      "how": "strike three",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "event": {
+          "Result of AB": "Strikeout",
+          "Runner Batter/Out Type": "Strike-out"
+        }
+      }
+    },
+    {
+      "id": "path.logFinalResults.walk",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A walk puts the batter on first",
+      "where": "MSB_StatTracker.cpp logFinalResults, WALK or HIT_BY_PITCH",
+      "how": "ball four",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "event": {
+          "Result of AB": "Walk (BB)",
+          "Runner Batter/Runner Result Base": 1
+        }
+      }
+    },
+    {
+      "id": "path.logFinalResults.hit_secondary",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A hit's secondary result is its at bat result",
+      "where": "MSB_StatTracker.cpp logFinalResults, SINGLE to DOUBLE_PLAY",
+      "how": "a single",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "event": {
+          "Result of AB": "Single",
+          "Pitch/Contact/Contact Result - Secondary": "Single"
+        }
+      }
+    },
+    {
+      "id": "path.logFinalResults.hr_made_fair",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A home run, read as foul, is made Primary Fair",
+      "where": "MSB_StatTracker.cpp logFinalResults, SINGLE to DOUBLE_PLAY with Primary FOUL",
+      "how": "a home run",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": {
+        "event": {
+          "Result of AB": "HR",
+          "Pitch/Contact/Contact Result - Primary": "Fair"
+        }
+      }
+    },
+    {
+      "id": "path.logFinalResults.sac_fly_stays_caught",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A caught sac fly stays Primary Out",
+      "where": "MSB_StatTracker.cpp logFinalResults, SINGLE to DOUBLE_PLAY with Primary not FOUL",
+      "how": "a fly caught with a runner tagging up from third and scoring",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat",
+        "baserunning"
+      ],
+      "reach": "search",
+      "detector": {
+        "event": {
+          "Result of AB": "SacFly",
+          "Pitch/Contact/Contact Result - Primary": "Out"
+        }
+      }
+    },
+    {
+      "id": "path.logFinalResults.out_force",
+      "source": "sweep",
+      "kind": "path",
+      "about": "The batter forced out: Secondary Out-force",
+      "where": "MSB_StatTracker.cpp logFinalResults, OUT_TYPE::FORCE",
+      "how": "a ground ball thrown to first in time",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat",
+        "fielding"
+      ],
+      "reach": "search",
+      "detector": {
+        "event": {
+          "Runner Batter/Out Type": "Force",
+          "Pitch/Contact/Contact Result - Secondary": "Out-force"
+        }
+      }
+    },
+    {
+      "id": "path.logFinalResults.out_tag",
+      "source": "sweep",
+      "kind": "path",
+      "about": "The batter tagged out: Secondary Out-tag",
+      "where": "MSB_StatTracker.cpp logFinalResults, OUT_TYPE::TAG",
+      "how": "the batter-runner tagged between bases",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat",
+        "fielding"
+      ],
+      "reach": "search",
+      "detector": {
+        "event": {
+          "Runner Batter/Out Type": "Tag",
+          "Pitch/Contact/Contact Result - Secondary": "Out-tag"
+        }
+      }
+    },
+    {
+      "id": "path.logFinalResults.called_caught",
+      "source": "sweep",
+      "kind": "path",
+      "about": "The batter called out as caught without a catch (infield fly)",
+      "where": "MSB_StatTracker.cpp logFinalResults, OUT_TYPE::CAUGHT",
+      "how": "an infield fly with runners on first and second",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat",
+        "fielding"
+      ],
+      "reach": "record",
+      "detector": {
+        "event": {
+          "Runner Batter/Out Type": "Caught",
+          "Pitch/Contact/Contact Result - Primary": {
+            "not": "Out"
+          }
+        }
+      }
+    },
+    {
+      "id": "path.logFinalResults.batter_safe_runner_out",
+      "source": "sweep",
+      "kind": "path",
+      "about": "The batter safe, a runner out: Secondary Batter safe, runner out",
+      "where": "MSB_StatTracker.cpp logFinalResults, OUT_ON_PLAY with the batter not out",
+      "how": "a fielder's choice",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat",
+        "baserunning"
+      ],
+      "reach": "search",
+      "detector": {
+        "event": {
+          "Pitch/Contact/Contact Result - Secondary": "Batter safe, runner out"
+        }
+      }
+    },
+    {
+      "id": "path.logFinalResults.foul_after_landing",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A ball that landed before it was called foul is made Primary Foul",
+      "where": "MSB_StatTracker.cpp logFinalResults, NONE or STRIKEOUT with final_ball_result FOUL",
+      "how": "a ball that lands fair, then rolls foul",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat"
+      ],
+      "reach": "search",
+      "detector": null,
+      "needs": "whether logContactResult saw LANDED first; a trace, or a check of the HUD 'b' write"
+    },
+    {
+      "id": "path.logFinalResults.force_credits_fielder",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A force out at first credits the first fielder to touch the ball",
+      "where": "MSB_StatTracker.cpp logFinalResults, runner_batter out FORCE, incrementOutForPosition",
+      "how": "a ground ball thrown to first in time",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "fielding"
+      ],
+      "reach": "search",
+      "detector": null,
+      "needs": "a check of Outs Per Position against the play's first fielder"
+    },
+    {
+      "id": "path.logRunnerEvents.out",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A runner out is logged with its type and location",
+      "where": "MSB_StatTracker.cpp logRunnerEvents, aRunner_OutType",
+      "how": "any runner out",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "baserunning"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Logging Runner \\d: Out"
+      }
+    },
+    {
+      "id": "path.logRunnerEvents.home_run",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A home run puts every runner at base 4",
+      "where": "MSB_StatTracker.cpp logRunnerEvents, DEAD_BALL_REASON::HOME_RUN",
+      "how": "a home run",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "baserunning"
+      ],
+      "reach": "search",
+      "detector": {
+        "event": {
+          "Dead Ball Reason": "Home Run",
+          "Runner Batter/Runner Result Base": 4
+        }
+      }
+    },
+    {
+      "id": "path.logRunnerEvents.ground_rule_double",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A ground rule double moves runners two bases",
+      "where": "MSB_StatTracker.cpp logRunnerEvents, DEAD_BALL_REASON::GROUND_RULE_DOUBLE",
+      "how": "a ball that bounces out of the park",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "baserunning"
+      ],
+      "reach": "record",
+      "detector": {
+        "event": {
+          "Dead Ball Reason": "Ground Rule Double"
+        }
+      }
+    },
+    {
+      "id": "path.logRunnerEvents.ball_dead",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A dead ball moves runners two bases from where they are",
+      "where": "MSB_StatTracker.cpp logRunnerEvents, DEAD_BALL_REASON::BALL_DEAD",
+      "how": "a thrown ball that leaves the field",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "baserunning"
+      ],
+      "reach": "record",
+      "detector": {
+        "event": {
+          "Dead Ball Reason": "Ball Dead"
+        }
+      }
+    },
+    {
+      "id": "path.logRunnerEvents.steal",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A steal is logged with its type",
+      "where": "MSB_StatTracker.cpp logRunnerEvents, aRunner_Stealing",
+      "how": "a runner steals",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "baserunning"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Logging Runner \\d: Steal"
+      }
+    },
+    {
+      "id": "path.onGameQuit.quit_files",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A quit writes the quit stat files, then the normal ones",
+      "where": "MSB_StatTracker.cpp onGameQuit",
+      "how": "quit from the pause menu",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "record",
+      "detector": {
+        "all": [
+          {
+            "log": "Quit detected"
+          },
+          {
+            "write": {
+              "stream": "stat/quit.*"
+            }
+          }
+        ]
+      },
+      "gap": "quit"
+    },
+    {
+      "id": "path.onGameQuit.after_reset",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A quit after a reset or crash, with the game rel gone, has no quitter",
+      "where": "MSB_StatTracker.cpp onGameQuit, aLoadedRel not InGame",
+      "how": "reset the game mid match",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "record",
+      "detector": null,
+      "needs": "a quit item reading Quitter Team for a reset; Bullpen can't reset mid game yet",
+      "gap": "quit"
+    },
+    {
+      "id": "path.onGameQuit.drops_event",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A quit drops the unfinished event",
+      "where": "MSB_StatTracker.cpp onGameQuit, events.erase",
+      "how": "quit mid at bat",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "record",
+      "detector": null,
+      "needs": "a check that the last event is a finished one",
+      "gap": "quit"
+    },
+    {
+      "id": "path.fielders.collect",
+      "source": "sweep",
+      "kind": "path",
+      "about": "The fielder who collects the ball is logged",
+      "where": "MSB_StatTracker.cpp logFielderWithBall, logFielderBobble, FielderTracker",
+      "how": "a ball fielded or caught",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "fielding"
+      ],
+      "reach": "search",
+      "detector": {
+        "log": "Logging Fielder"
+      }
+    },
+    {
+      "id": "path.fielders.swap",
+      "source": "sweep",
+      "kind": "path",
+      "about": "A fielder swapped in for the batter",
+      "where": "MSB_StatTracker.cpp logFielderWithBall, logFielderBobble, FielderTracker, wasFielderSwappedForBatter",
+      "how": "the fielding team swaps a fielder before the pitch, then that fielder catches the ball",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "fielding"
+      ],
+      "reach": "record",
+      "detector": {
+        "event": {
+          "Pitch/Contact/* Fielder/Fielder Swap": 1
+        }
+      }
+    },
+    {
+      "id": "path.fielders.both_teams_init",
+      "source": "sweep",
+      "kind": "path",
+      "about": "Both teams' fielder trackers start at the first event",
+      "where": "MSB_StatTracker.cpp lookForTriggerEvents, INIT_EVENT, initTracker for each team",
+      "how": "any game",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "fielding"
+      ],
+      "reach": "search",
+      "detector": {
+        "all": [
+          {
+            "log": "Initializing fielders for team: 0"
+          },
+          {
+            "log": "Initializing fielders for team: 1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "path.bug.181.runner_left_at_home",
+      "source": "bug",
+      "kind": "path",
+      "about": "Fix 1: a runner who isn't out never ends a play on base 0",
+      "where": "ProjectRio PR #181, fix 1; MSB_StatTracker.cpp logRunnerEvents, home plate reads 0",
+      "how": "a play ending the inning with a runner on third",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "baserunning"
+      ],
+      "reach": "search",
+      "detector": {
+        "all": [
+          {
+            "event": {
+              "Runner 3B/Runner Initial Base": 3,
+              "Outs": 2,
+              "Num Outs During Play": {
+                ">=": 1
+              }
+            }
+          },
+          {
+            "check": "pr181.check_no_runner_left_at_home"
+          }
+        ]
+      },
+      "games": []
+    },
+    {
+      "id": "path.bug.181.home_means_a_run",
+      "source": "bug",
+      "kind": "path",
+      "about": "Fix 1: a runner at base 4 is a run that counted",
+      "where": "ProjectRio PR #181, fix 1; MSB_StatTracker.cpp logRunnerEvents, aAB_ForcedOutToEndInning",
+      "how": "the runner on third touches home but the third out ends the play first",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "baserunning"
+      ],
+      "reach": "search",
+      "detector": {
+        "all": [
+          {
+            "event": {
+              "Runner 3B/Runner Initial Base": 3,
+              "Outs": 2,
+              "Num Outs During Play": {
+                ">=": 1
+              }
+            }
+          },
+          {
+            "check": "pr181.check_home_means_a_run"
+          }
+        ]
+      },
+      "games": []
+    },
+    {
+      "id": "path.bug.181.fouls_reset_runners",
+      "source": "bug",
+      "kind": "path",
+      "about": "Fix 2: after a foul every runner is back where they started",
+      "where": "ProjectRio PR #181, fix 2; MSB_StatTracker.cpp logFinalResults, final_ball_result FOUL",
+      "how": "a foul with runners on",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat",
+        "baserunning"
+      ],
+      "reach": "search",
+      "detector": {
+        "all": [
+          {
+            "event": {
+              "Pitch/Contact/Contact Result - Primary": "Foul",
+              "Runner *B/Runner Initial Base": {
+                ">=": 1
+              }
+            }
+          },
+          {
+            "check": "pr181.check_fouls_reset_runners"
+          }
+        ]
+      },
+      "games": [
+        "foul_runners_on"
+      ]
+    },
+    {
+      "id": "path.bug.181.walks_force_runners",
+      "source": "bug",
+      "kind": "path",
+      "about": "Fix 3: on a walk the batter reaches first and forced runners move up",
+      "where": "ProjectRio PR #181, fix 3; MSB_StatTracker.cpp logFinalResults, WALK or HIT_BY_PITCH",
+      "how": "a walk with a runner on first",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "at-bat",
+        "baserunning"
+      ],
+      "reach": "search",
+      "detector": {
+        "all": [
+          {
+            "event": {
+              "Result of AB": {
+                "in": [
+                  "Walk (BB)",
+                  "Walk (HBP)"
+                ]
+              },
+              "Runner 1B/Runner Initial Base": 1
+            }
+          },
+          {
+            "check": "pr181.check_walks_force_runners"
+          }
+        ]
+      },
+      "games": [
+        "bases_loaded_walk"
+      ]
+    },
+    {
+      "id": "path.bug.181.outs_during_play",
+      "source": "bug",
+      "kind": "path",
+      "about": "Fix 4: Num Outs During Play counts runners caught stealing or picked off",
+      "where": "ProjectRio PR #181, fix 4; MSB_StatTracker.cpp logFinalResults, num_outs_during_play",
+      "how": "a runner caught stealing or picked off",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "baserunning"
+      ],
+      "reach": "search",
+      "detector": {
+        "all": [
+          {
+            "event": {
+              "Result of AB": "None",
+              "Runner *B/Out Type": {
+                "not": "None"
+              }
+            }
+          },
+          {
+            "check": "pr181.check_outs_during_play"
+          }
+        ]
+      },
+      "games": [
+        "caught_stealing_third_out",
+        "caught_stealing_not_third_out",
+        "caught_stealing_mid_game_third_out",
+        "pickoff_out"
+      ]
+    },
+    {
+      "id": "path.bug.181.box_score",
+      "source": "bug",
+      "kind": "path",
+      "about": "Fix 5: the box score counts every strikeout and walk, the final play too",
+      "where": "ProjectRio PR #181, fix 5; MSB_StatTracker.cpp logDefensiveStats, logOffensiveStats",
+      "how": "a game ending on a strikeout or a walk-off",
+      "class": "target",
+      "reason": "",
+      "categories": [
+        "game-flow"
+      ],
+      "reach": "search",
+      "detector": {
+        "all": [
+          {
+            "event": {
+              "Result of AB": {
+                "in": [
+                  "Strikeout",
+                  "Walk (BB)"
+                ]
+              }
+            }
+          },
+          {
+            "check": "pr181.check_box_score"
+          }
+        ]
+      },
+      "games": [
+        "game_ends_on_strikeout",
+        "game_ends_on_strikeout_no_replays",
+        "walk_off",
+        "walk_off_no_replays"
+      ]
     }
   ]
 }
