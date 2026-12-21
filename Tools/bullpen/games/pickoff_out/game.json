@@ -15,8 +15,8 @@
       }
     }
   ],
-  "tracks": [
-    "pickoff"
+  "categories": [
+    "baserunning"
   ],
   "made_by": {
     "from": "pr181.pickoff_out",

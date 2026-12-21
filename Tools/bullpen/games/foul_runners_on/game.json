@@ -16,9 +16,9 @@
       }
     }
   ],
-  "tracks": [
-    "foul",
-    "runners on a foul"
+  "categories": [
+    "at-bat",
+    "baserunning"
   ],
   "made_by": {
     "from": "pr181.foul_runners_on",

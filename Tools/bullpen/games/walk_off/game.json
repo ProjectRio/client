@@ -7,9 +7,9 @@
       "check": "walk_off"
     }
   ],
-  "tracks": [
-    "walk-off",
-    "human pitching"
+  "categories": [
+    "game-flow",
+    "at-bat"
   ],
   "made_by": {
     "from": "pr181.walk_off",

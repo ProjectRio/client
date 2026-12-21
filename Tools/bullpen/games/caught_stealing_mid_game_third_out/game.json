@@ -18,9 +18,9 @@
       }
     }
   ],
-  "tracks": [
-    "caught stealing",
-    "inning change on a runner out"
+  "categories": [
+    "baserunning",
+    "game-flow"
   ],
   "made_by": {
     "from": "pr181.caught_stealing_mid_game_third_out",

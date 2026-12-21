@@ -9,9 +9,9 @@
       }
     }
   ],
-  "tracks": [
-    "strikeout",
-    "replay"
+  "categories": [
+    "at-bat",
+    "game-flow"
   ],
   "made_by": {
     "from": "pr181.game_ends_on_strikeout",

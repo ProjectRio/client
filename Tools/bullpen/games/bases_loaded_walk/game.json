@@ -20,10 +20,9 @@
       }
     }
   ],
-  "tracks": [
-    "walk",
-    "forced runners",
-    "run scored"
+  "categories": [
+    "at-bat",
+    "baserunning"
   ],
   "made_by": {
     "from": "pr181.bases_loaded_walk",

@@ -18,9 +18,8 @@
       }
     }
   ],
-  "tracks": [
-    "Strikeout",
-    "swing and miss"
+  "categories": [
+    "at-bat"
   ],
   "made_by": {}
 }

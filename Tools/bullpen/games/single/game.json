@@ -15,9 +15,10 @@
       }
     }
   ],
-  "tracks": [
-    "Single",
-    "hit"
+  "categories": [
+    "at-bat",
+    "fielding",
+    "hud"
   ],
   "made_by": {}
 }

@@ -7,9 +7,8 @@
       "check": "ended_early"
     }
   ],
-  "tracks": [
-    "mercy",
-    "Innings Played"
+  "categories": [
+    "game-flow"
   ],
   "made_by": {}
 }

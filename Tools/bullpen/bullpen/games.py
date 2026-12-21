@@ -7,7 +7,8 @@ Each game is a folder:
                "pen": options for the emulator, e.g. {"no_replays": true},
                "expect": what the decoded stat file must show, so the game still tests what
                          it's for (see check_expectations),
-               "tracks": the parts of the output it's there for, e.g. ["pickoff", "steal"],
+               "categories": what kind of game it is, from CATEGORIES, e.g. ["baserunning"];
+                         compare --category picks games by these,
                "made_by": how it was made (scenarios.py)}
 
 The same HUD and plan replay the same game on any build whose game code hasn't changed, so
@@ -27,6 +28,10 @@ from typing import Any
 from . import capture, jsondiff, play
 from .client import Bullpen, BullpenError
 
+# What kind of game each is, so a run can take only the games a change touches. The testing
+# inventory's items use the same names (and "roster" for characters, stadiums and logos).
+CATEGORIES = ("at-bat", "baserunning", "fielding", "game-flow", "pause", "hud", "web")
+
 GAMES_DIR = Path(__file__).resolve().parents[1] / "games"
 
 
@@ -37,7 +42,7 @@ class Game:
     plan: list[dict]
     pen: dict = field(default_factory=dict)
     expect: list[dict] = field(default_factory=list)
-    tracks: list[str] = field(default_factory=list)
+    categories: list[str] = field(default_factory=list)
     made_by: dict = field(default_factory=dict)
     folder: Path | None = None
 
@@ -49,7 +54,7 @@ class Game:
         folder = Path(games_dir) / self.name
         folder.mkdir(parents=True, exist_ok=True)
         data = {"about": self.about, "plan": self.plan, "pen": self.pen, "expect": self.expect,
-                "tracks": self.tracks, "made_by": self.made_by}
+                "categories": self.categories, "made_by": self.made_by}
         (folder / "game.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         self.folder = folder
         return folder
@@ -61,7 +66,7 @@ def load(folder: Path) -> Game:
     if not (folder / "hud.json").exists():
         raise BullpenError(f"{folder.name} has no hud.json")
     return Game(name=folder.name, about=data.get("about", ""), plan=data.get("plan", []),
-                pen=data.get("pen", {}), expect=data.get("expect", []), tracks=data.get("tracks", []),
+                pen=data.get("pen", {}), expect=data.get("expect", []), categories=data.get("categories", []),
                 made_by=data.get("made_by", {}), folder=folder)
 
 

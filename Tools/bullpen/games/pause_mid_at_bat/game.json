@@ -26,10 +26,10 @@
       }
     }
   ],
-  "tracks": [
+  "categories": [
     "pause",
-    "event re-init",
-    "ongoing update on a pause"
+    "web",
+    "hud"
   ],
   "made_by": {}
 }

@@ -9,8 +9,8 @@ Each scenario says what situation to boot (a HUD), how to find the inputs that m
 show. make writes the HUD and the plan into games/<name>/, then plays the game once from a fresh
 boot and keeps it only if its expectations hold.
 
-To cover something new, add a Scenario here. Name the stat file fields and values it's there
-for in tracks and expect; coverage.py reports which values no game reaches yet.
+To cover something new, add a Scenario here, with its categories and what the stat file must show
+in expect. coverage.py reports which of the testing inventory's targets no game reaches yet.
 """
 
 from __future__ import annotations
@@ -34,14 +34,16 @@ class Scenario:
     # Finds (hud path, plan) in a work folder with the given build
     find: Callable[[Path, Path], tuple[str, list[dict]]]
     expect: list[dict]
-    tracks: list[str] = field(default_factory=list)
+    # what kind of game it is (at-bat, baserunning, fielding, game-flow, pause, hud, web), as in
+    # games.py; compare --category picks games by these
+    categories: list[str] = field(default_factory=list)
     pen: dict = field(default_factory=dict)
     made_by: dict = field(default_factory=dict)
 
 
 # ---- From pr181: the PR #181 scenarios, with their searches ----
 
-def _from_pr181(name: str, expect: list[dict], tracks: list[str]) -> Scenario:
+def _from_pr181(name: str, expect: list[dict], categories: list[str]) -> Scenario:
     sc = next(s for s in pr181.SCENARIOS if s.name == name)
 
     def find(work: Path, binary: Path) -> tuple[str, list[dict]]:
@@ -51,7 +53,7 @@ def _from_pr181(name: str, expect: list[dict], tracks: list[str]) -> Scenario:
             hud_path, plan = plan
         return hud_path, plan
 
-    return Scenario(name, sc.about, find, expect, tracks, pen=dict(sc.pen_args),
+    return Scenario(name, sc.about, find, expect, categories, pen=dict(sc.pen_args),
                     made_by={"from": f"pr181.{name}", "hud_args": pr181._hud_args(sc), "boot": sc.boot})
 
 
@@ -135,23 +137,23 @@ _TWO_OUTS_EMPTY = dict(innings_selected=3, inning=3, half="top", outs=2, balls=0
 
 SCENARIOS: list[Scenario] = [
     _from_pr181("foul_runners_on", [{"event": {"Pitch/Contact/Contact Result - Primary": "Foul"}}],
-                ["foul", "runners on a foul"]),
+                ["at-bat", "baserunning"]),
     _from_pr181("bases_loaded_walk", [{"event": {"Result of AB": "Walk (BB)", "Runner 3B/Runner Result Base": 4}}],
-                ["walk", "forced runners", "run scored"]),
-    _from_pr181("caught_stealing_third_out", [{"event": _RUNNER_OUT}], ["caught stealing", "third out on a runner"]),
-    _from_pr181("caught_stealing_not_third_out", [{"event": _RUNNER_OUT}], ["caught stealing"]),
-    _from_pr181("pickoff_out", [{"event": _RUNNER_OUT}], ["pickoff"]),
+                ["at-bat", "baserunning"]),
+    _from_pr181("caught_stealing_third_out", [{"event": _RUNNER_OUT}], ["baserunning", "game-flow"]),
+    _from_pr181("caught_stealing_not_third_out", [{"event": _RUNNER_OUT}], ["baserunning"]),
+    _from_pr181("pickoff_out", [{"event": _RUNNER_OUT}], ["baserunning"]),
     _from_pr181("game_ends_on_strikeout_no_replays", [{"event": {"Result of AB": "Strikeout"}}],
-                ["strikeout", "replays off"]),
-    _from_pr181("walk_off", [{"check": "walk_off"}], ["walk-off", "human pitching"]),
-    _from_pr181("walk_off_no_replays", [{"check": "walk_off"}], ["walk-off", "replays off"]),
+                ["at-bat", "game-flow"]),
+    _from_pr181("walk_off", [{"check": "walk_off"}], ["game-flow", "at-bat"]),
+    _from_pr181("walk_off_no_replays", [{"check": "walk_off"}], ["game-flow"]),
     _from_pr181("caught_stealing_mid_game_third_out", [{"event": _RUNNER_OUT}],
-                ["caught stealing", "inning change on a runner out"]),
+                ["baserunning", "game-flow"]),
     _from_pr181("runner_reaches_home_on_third_out", [{"event": {"Result of AB": "Strikeout"}}],
-                ["run that doesn't count"]),
+                ["baserunning"]),
     _from_pr181("fly_caught_runner_on_third", [{"event": {"Result of AB": {"in": ["Caught", "Caught line-drive"]}}}],
-                ["caught fly", "run that doesn't count"]),
-    _from_pr181("game_ends_on_strikeout", [{"event": {"Result of AB": "Strikeout"}}], ["strikeout", "replay"]),
+                ["at-bat", "baserunning", "fielding"]),
+    _from_pr181("game_ends_on_strikeout", [{"event": {"Result of AB": "Strikeout"}}], ["at-bat", "game-flow"]),
 
     # Stats Level Up section 7's list
     Scenario("stolen_base", "a runner on first steals second safely",
@@ -159,64 +161,64 @@ SCENARIOS: list[Scenario] = [
                     pr181._STEALS, _stole, tries=12, max_takes=1),
              [{"event": {"Runner 1B/Steal": {"not": "None"}, "Runner 1B/Out Type": "None",
                          "Runner 1B/Runner Result Base": {">=": 2}}}],
-             ["steal", "Steal"]),
+             ["baserunning"]),
     Scenario("double_play", "a ground ball turned into a double play",
              search(dict(innings_selected=3, inning=3, half="top", outs=0, runners="1"),
                     _swings(), lambda o: _runner_outs(o) >= 2, tries=12, max_takes=0),
              [{"event": {"Num Outs During Play": 2}}],
-             ["double play", "force out", "Num Outs During Play"]),
+             ["fielding", "baserunning"]),
     Scenario("pause_mid_at_bat", "the game paused before the second pitch of an at bat, then resumed",
              fixed(dict(innings_selected=3, inning=3, half="top", outs=2, strikes=0, runners="1"),
                    [{"do": "take", "middle": True}, {"do": "take", "middle": True, "pause": True,
                                                      "pause_frames": 120}]),
              [{"event": {"Result of AB": "Strikeout"}}, {"stream": "web/ongoing_update", "writes": {">=": 2}}],
-             ["pause", "event re-init", "ongoing update on a pause"]),
+             ["pause", "web", "hud"]),
     # pyrio won't make a HUD the mercy rule would already have ended, so the CPU home team leads
     # by 9 and bats against the human: its next run ends the game
     Scenario("mercy", "the game ending early on the mercy rule",
              whole_game(dict(innings_selected=9, inning=4, half="bottom", outs=0, lead=9),
                         [{"check": "ended_early"}], tries=5),
-             [{"check": "ended_early"}], ["mercy", "Innings Played"]),
+             [{"check": "ended_early"}], ["game-flow"]),
 
     # Results of an at bat
     Scenario("single", "a single", search(_TWO_OUTS_EMPTY, _swings(), _result("SINGLE"), tries=6, max_takes=0),
-             [{"event": {"Result of AB": "Single"}}], ["Single", "hit"]),
+             [{"event": {"Result of AB": "Single"}}], ["at-bat", "fielding", "hud"]),
     Scenario("double", "a double", search(_TWO_OUTS_EMPTY, _swings(), _result("DOUBLE"), tries=10, max_takes=0),
-             [{"event": {"Result of AB": "Double"}}], ["Double", "hit"]),
+             [{"event": {"Result of AB": "Double"}}], ["at-bat"]),
     Scenario("triple", "a triple", search(_TWO_OUTS_EMPTY, _swings(), _result("TRIPLE"), tries=15, max_takes=0),
-             [{"event": {"Result of AB": "Triple"}}], ["Triple", "hit"]),
+             [{"event": {"Result of AB": "Triple"}}], ["at-bat"]),
     Scenario("home_run", "a home run", search(_TWO_OUTS_EMPTY, _swings(), _result("HOME_RUN"), tries=15, max_takes=0),
-             [{"event": {"Result of AB": "HR"}}], ["HR", "hit", "Dead Ball Reason"]),
+             [{"event": {"Result of AB": "HR"}}], ["at-bat", "baserunning"]),
     Scenario("strikeout_swinging", "strike three on a swing and a miss",
              search(dict(_TWO_OUTS_EMPTY, strikes=2), _swings(delays=range(0, 25, 3), sticks=False),
                     _result("STRIKEOUT"), tries=4, max_takes=0),
              [{"event": {"Result of AB": "Strikeout", "Pitch/Type of Swing": {"not": "None"}}}],
-             ["Strikeout", "swing and miss"]),
+             ["at-bat"]),
     Scenario("bunt", "a bunt put in play",
              search(dict(innings_selected=3, inning=3, half="top", outs=1, runners="1"),
                     _swings(button="B", delays=range(0, 45, 3), sticks=False),
                     lambda o: bool(o["contact"]) and not o["foul"], tries=6, max_takes=0),
-             [{"event": {"Pitch/Type of Swing": "Bunt"}}], ["Bunt"]),
+             [{"event": {"Pitch/Type of Swing": "Bunt"}}], ["at-bat"]),
     Scenario("sac_fly", "a fly ball caught with the runner on third tagging up and scoring",
              search(dict(innings_selected=3, inning=3, half="top", outs=1, runners="3"),
                     _swings(), lambda o: o["caught"] and not o["foul"] and o["runs"] == 1, tries=15, max_takes=0),
              [{"event": {"Result of AB": {"in": ["Caught", "Caught line-drive"]}, "RBI": 1}}],
-             ["sac fly", "tag up", "RBI"]),
+             ["at-bat", "baserunning", "fielding"]),
     Scenario("force_out", "a ground ball with a force out at second",
              search(dict(innings_selected=3, inning=3, half="top", outs=1, runners="1"),
                     _swings(), lambda o: 2 in o["runner_outs"].get("Runner1OutType", []), tries=12, max_takes=0),
-             [{"event": {"Runner 1B/Out Type": "Force"}}], ["Force", "force out"]),
+             [{"event": {"Runner 1B/Out Type": "Force"}}], ["fielding", "baserunning"]),
 
     # Whole games
     Scenario("extra_innings", "a tied game going to extra innings",
              whole_game(dict(innings_selected=3, inning=3, half="top", outs=2, strikes=2, lead=0),
                         [{"check": "extra_innings"}], tries=10),
-             [{"check": "extra_innings"}], ["extra innings", "human pitching"]),
+             [{"check": "extra_innings"}], ["game-flow"]),
     Scenario("one_inning_game", "a one-inning game from its first pitch: the human bats, then pitches to the CPU",
              whole_game(dict(innings_selected=1, inning=1, half="top", outs=0, lead=0),
                         [{"event": {"Half Inning": 1, "Result of AB": {"not": "Strikeout"}}}], tries=5),
              [{"event": {"Half Inning": 1, "Result of AB": {"not": "Strikeout"}}}],
-             ["first event", "CPU batting", "human pitching"]),
+             ["game-flow", "at-bat"]),
 ]
 
 
@@ -233,7 +235,7 @@ def make(sc: Scenario, binary: Path, games_dir: Path = games.GAMES_DIR, work_roo
     kept = False
     try:
         hud_path, plan = sc.find(work, Path(binary))
-        game = games.Game(sc.name, sc.about, plan, sc.pen, sc.expect, sc.tracks, sc.made_by)
+        game = games.Game(sc.name, sc.about, plan, sc.pen, sc.expect, sc.categories, sc.made_by)
         game.save(work)  # work/<name>, laid out as in games/
         shutil.copyfile(hud_path, game.folder / "hud.json")
         run = games.record(game, Path(binary), work / "check", "check")

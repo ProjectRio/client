@@ -9,9 +9,8 @@
       "check": "walk_off"
     }
   ],
-  "tracks": [
-    "walk-off",
-    "replays off"
+  "categories": [
+    "game-flow"
   ],
   "made_by": {
     "from": "pr181.walk_off_no_replays",

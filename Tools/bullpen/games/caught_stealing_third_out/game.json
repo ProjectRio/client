@@ -18,9 +18,9 @@
       }
     }
   ],
-  "tracks": [
-    "caught stealing",
-    "third out on a runner"
+  "categories": [
+    "baserunning",
+    "game-flow"
   ],
   "made_by": {
     "from": "pr181.caught_stealing_third_out",
