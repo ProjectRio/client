@@ -6,8 +6,13 @@ would send to Rio Web, write by write, in order, down to the key order.
 
 The first --binary is the base; each other build is compared with it. It exits 1 on any
 difference, a game that no longer makes its play (its expectations), or a game that couldn't be
-played, and 0 when every output matches.
+played, and 0 when every output matches or changes only as intended.
 
+Beside the captures in --out it writes the report (report.py): report.html to read, report.md
+to paste into a pull request, report.json, and bullpen-report.zip of the three to attach.
+
+  --changes <manifest.json>   the changes the work means to make (changes.py): each difference is
+                              intended or unexpected, and a must_change that doesn't happen fails
   --allow "<stream>:<path>"   accept an intended change, e.g. --allow "*:Format Version" for a new
                               top-level key in every output (patterns as in jsondiff.allowed)
   --strict                    also fail on whitespace-only changes to the text
@@ -15,6 +20,8 @@ played, and 0 when every output matches.
   --repeat 2                  play each game twice on each build: with one build, a check that
                               runs are deterministic, so a difference really is the build's
   --only <game>               just this game (repeatable)
+  --all-games                 with --changes, every game; otherwise a manifest's categories choose
+                              the games, once the games have categories
   --recheck                   compare the captures already in --out, without playing anything
 """
 
@@ -24,11 +31,12 @@ import argparse
 import json
 import os
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import capture, games, jsondiff
+from . import capture, changes, games, jsondiff, report, situations
 from .client import BullpenError
 
 
@@ -37,6 +45,13 @@ class Finding:
     stream: str
     message: str
     write: int | None = None   # index of the write in its stream, from 0
+    # Where and what, for sorting it against a manifest (see changes.py) and for the report
+    path: str = ""
+    kind: str = ""
+    base: object = None
+    new: object = None
+    event: int | None = None   # the Event Num it's in (situations.py), None for the whole game
+    intended_by: str | None = None
 
     def describe(self) -> str:
         at = f" write {self.write}" if self.write is not None else ""
@@ -55,6 +70,10 @@ class GameReport:
     allowed: dict[str, list[Finding]] = field(default_factory=dict)
     notes: dict[str, list[Finding]] = field(default_factory=dict)  # formatting only, unless --strict
     writes: dict[str, int] = field(default_factory=dict)
+    # The base run's events, for the report: {Event Num: tags} and {Event Num: summary}
+    event_tags: dict[int, list[str]] = field(default_factory=dict)
+    event_summary: dict[int, str] = field(default_factory=dict)
+    categories: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -75,6 +94,12 @@ class Options:
     allow: list[str] = field(default_factory=list)
     strict: bool = False
     ignore_frames: bool = False
+    manifest: changes.Manifest = field(default_factory=changes.Manifest)
+
+    @property
+    def intent(self) -> changes.Manifest:
+        """The manifest with the --allow patterns added."""
+        return self.manifest.with_allow(self.allow)
 
 
 # ---- Checks within one run ----
@@ -105,20 +130,35 @@ def run_problems(writes: list[capture.Write]) -> list[str]:
 
 # ---- Comparing two runs ----
 
-def compare_writes(base: list[capture.Write], new: list[capture.Write], opts: Options
+def compare_writes(base: list[capture.Write], new: list[capture.Write], opts: Options,
+                   game: str | None = None, locate: situations.Locator | None = None
                    ) -> tuple[list[Finding], list[Finding], list[Finding]]:
-    """(differences, allowed differences, formatting notes) between two builds' runs."""
+    """(unexpected differences, intended differences, formatting notes) between two builds' runs.
+    A difference is intended when the manifest or an --allow pattern names it (changes.py)."""
     diffs: list[Finding] = []
     allowed: list[Finding] = []
     notes: list[Finding] = []
     bs, ns = capture.streams(base), capture.streams(new)
+    intent = opts.intent
+    if locate is None:
+        locate = situations.Locator(base)
+
+    def found(f: Finding) -> None:
+        f.event = locate.event(f.stream, f.write, f.path)
+        entry = intent.intended(f.stream, f.path, f.kind, game)
+        if entry is not None:
+            f.intended_by = entry.describe() if entry.source == "manifest" else f"--allow {entry.path}"
+            allowed.append(f)
+        else:
+            diffs.append(f)
 
     # The streams' order of first appearance, e.g. whether the HUD comes before the ongoing post
     order_b = [s for s in dict.fromkeys(w.stream for w in base) if s in ns]
     order_n = [s for s in dict.fromkeys(w.stream for w in new) if s in bs]
     if order_b != order_n:
-        diffs.append(Finding("(all)", f"outputs first written in another order\n      base: {order_b}\n"
-                                      f"      new:  {order_n}"))
+        found(Finding("(all)", f"outputs first written in another order\n      base: {order_b}\n"
+                               f"      new:  {order_n}", path="(sequence)", kind="sequence",
+                      base=order_b, new=order_n))
     # And the order of every write, as (stream, n-th write of it)
     def sequence(writes):
         seen: dict[str, int] = {}
@@ -130,37 +170,48 @@ def compare_writes(base: list[capture.Write], new: list[capture.Write], opts: Op
     seq_b, seq_n = sequence(base), sequence(new)
     if order_b == order_n and seq_b != seq_n and len(seq_b) == len(seq_n):
         i = next(i for i, (a, b) in enumerate(zip(seq_b, seq_n)) if a != b)
-        diffs.append(Finding("(all)", f"writes interleave differently from write {i}: base wrote "
-                                      f"{seq_b[i][0]}, new wrote {seq_n[i][0]}"))
+        found(Finding("(all)", f"writes interleave differently from write {i}: base wrote "
+                               f"{seq_b[i][0]}, new wrote {seq_n[i][0]}", path="(sequence)",
+                      kind="sequence", base=seq_b[i][0], new=seq_n[i][0]))
 
     for stream in dict.fromkeys(list(bs) + list(ns)):
         b, n = bs.get(stream, []), ns.get(stream, [])
         if not n:
-            diffs.append(Finding(stream, f"never written by new (base wrote it {len(b)} time(s))"))
+            found(Finding(stream, f"never written by new (base wrote it {len(b)} time(s))",
+                          path="(stream)", kind="stream", base=len(b), new=0))
             continue
         if not b:
-            diffs.append(Finding(stream, f"only written by new ({len(n)} time(s))"))
+            found(Finding(stream, f"only written by new ({len(n)} time(s))", path="(stream)",
+                          kind="stream", base=0, new=len(n)))
             continue
         if len(b) != len(n):
-            diffs.append(Finding(stream, f"written {len(b)} time(s) by base, {len(n)} by new"))
+            found(Finding(stream, f"written {len(b)} time(s) by base, {len(n)} by new",
+                          path="(writes)", kind="writes", base=len(b), new=len(n)))
         for i, (wb, wn) in enumerate(zip(b, n)):
             if not opts.ignore_frames and wb.frame != wn.frame:
-                diffs.append(Finding(stream, f"written on frame {wn.frame}, base on frame {wb.frame}", i))
+                found(Finding(stream, f"written on frame {wn.frame}, base on frame {wb.frame}", i,
+                              path="(frame)", kind="frame", base=wb.frame, new=wn.frame))
             if wb.text == wn.text:
                 continue
             vb, eb = jsondiff.parse(wb.text)
             vn, en = jsondiff.parse(wn.text)
             if eb or en:
-                diffs.append(Finding(stream, f"text differs (base {eb or 'JSON'}, new {en or 'JSON'})", i))
+                found(Finding(stream, f"text differs (base {eb or 'JSON'}, new {en or 'JSON'})", i,
+                              path="(text)", kind="text"))
                 continue
             mb, mn = jsondiff.mask(vb), jsondiff.mask(vn)
-            found = jsondiff.diff(mb.value, mn.value)
-            for d in found:
-                f = Finding(stream, d.describe(), i)
-                (allowed if jsondiff.allowed(stream, d, opts.allow) else diffs).append(f)
-            if not found and jsondiff.masked_text(wb.text, mb) != jsondiff.masked_text(wn.text, mn):
-                f = Finding(stream, "same JSON, different text (whitespace or number formatting)", i)
-                (diffs if opts.strict else notes).append(f)
+            differences = jsondiff.diff(mb.value, mn.value)
+            for d in differences:
+                found(Finding(stream, d.describe(), i, path=d.path, kind=d.kind,
+                              base=jsondiff.plain(d.base), new=jsondiff.plain(d.new)))
+            if not differences and jsondiff.masked_text(wb.text, mb) != jsondiff.masked_text(wn.text, mn):
+                f = Finding(stream, "same JSON, different text (whitespace or number formatting)", i,
+                            path="(text)", kind="text")
+                if opts.strict:
+                    found(f)
+                else:
+                    f.event = locate.event(f.stream, f.write, f.path)
+                    notes.append(f)
     return diffs, allowed, notes
 
 
@@ -174,9 +225,21 @@ def _labels(binaries: dict[str, Path], repeat: int) -> list[tuple[str, Path]]:
     return out
 
 
+def game_categories(game: games.Game) -> list[str]:
+    """A game's categories (game.json's "categories"), or [] if it has none yet."""
+    cats = getattr(game, "categories", None)
+    if cats is None and game.folder is not None:
+        try:
+            cats = json.loads((Path(game.folder) / "game.json").read_text(encoding="utf-8")).get("categories")
+        except (OSError, ValueError):
+            cats = None
+    return list(cats or [])
+
+
 def run_game(game: games.Game, labels: list[tuple[str, Path]], out_dir: Path, opts: Options,
              play: bool = True) -> GameReport:
-    rep = GameReport(game.name, game.about)
+    rep = GameReport(game.name, game.about,
+                     categories=game_categories(game) or list(game.tracks))
     game_dir = out_dir / game.name
     if play:
         with ThreadPoolExecutor(len(labels)) as pool:
@@ -200,10 +263,11 @@ def run_game(game: games.Game, labels: list[tuple[str, Path]], out_dir: Path, op
         rep.run_problems[run.label] = run_problems(w) + run.disk_problems
     base_label = labels[0][0]
     if base_label in writes:
+        locate, rep.event_tags, rep.event_summary = situations.for_run(writes[base_label])
         for label, w in writes.items():
             if label == base_label:
                 continue
-            d, a, n = compare_writes(writes[base_label], w, opts)
+            d, a, n = compare_writes(writes[base_label], w, opts, game.name, locate)
             rep.differences[label], rep.allowed[label], rep.notes[label] = d, a, n
     return rep
 
@@ -256,7 +320,7 @@ def print_report(rep: GameReport, base_label: str) -> None:
             print(f"    ... and {len(lines) - 40} more (see report.json)")
     for label, allowed in rep.allowed.items():
         if allowed:
-            print(f"    {label}: {len(allowed)} allowed difference(s)")
+            print(f"    {label}: {len(allowed)} intended difference(s)")
     for label, notes in rep.notes.items():
         if notes:
             print(f"    {label}: {len(notes)} write(s) differ only in formatting (fails with --strict)")
@@ -264,7 +328,12 @@ def print_report(rep: GameReport, base_label: str) -> None:
 
 def run(binaries: dict[str, Path], out_dir: Path, only: list[str] | None = None,
         opts: Options | None = None, repeat: int = 1, jobs: int | None = None,
-        play: bool = True, games_dir: Path = games.GAMES_DIR) -> dict[str, GameReport]:
+        play: bool = True, games_dir: Path = games.GAMES_DIR,
+        command: list[str] | None = None, selection: str | None = None
+        ) -> tuple[dict[str, GameReport], dict]:
+    """Plays (or rechecks) the games and writes the report (report.py). Returns each game's
+    report and the run's report data, whose verdict says whether it passed."""
+    started = time.time()
     opts = opts or Options()
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -272,6 +341,7 @@ def run(binaries: dict[str, Path], out_dir: Path, only: list[str] | None = None,
     todo = games.load_all(games_dir, only)
     if not todo:
         raise BullpenError(f"no games in {games_dir}")
+    available = len(games.load_all(games_dir))
     # Each emulator is single core: run several games at once, each on every build at the same time
     jobs = jobs or max(1, (os.cpu_count() or 2) // (2 * len(labels)))
     reports: dict[str, GameReport] = {}
@@ -279,14 +349,21 @@ def run(binaries: dict[str, Path], out_dir: Path, only: list[str] | None = None,
         for rep in pool.map(lambda g: run_game(g, labels, out_dir, opts, play), todo):
             print_report(rep, labels[0][0])
             reports[rep.name] = rep
-    summary = {"builds": {label: str(b) for label, b in labels}, "allow": opts.allow,
-               "strict": opts.strict, "ignore_frames": opts.ignore_frames,
-               "games": {name: r.to_json() for name, r in reports.items()}}
-    (out_dir / "report.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    data = report.build(reports, labels, opts, out_dir=out_dir, games_dir=Path(games_dir),
+                        games_available=available, only=only, selection=selection,
+                        seconds=time.time() - started,
+                        command=command or ["python", "-m", "bullpen.compare"], played=play)
+    paths = report.write(data, out_dir)
     bad = [r.name for r in reports.values() if not r.ok]
+    v = data["verdict"]
     print(f"\n{len(reports) - len(bad)} of {len(reports)} games match"
-          + (f"; failing: {', '.join(bad)}" if bad else "") + f". Report: {out_dir / 'report.json'}")
-    return reports
+          + (f"; failing: {', '.join(bad)}" if bad else "") + ".")
+    for line in v["why"]:
+        print(f"  {line}")
+    print(f"Verdict: {v['level']}" + (f" ({v['partial']})" if v["partial"] else ""))
+    print(f"Report: {paths['report.html']} (attach {paths['bullpen-report.zip'].name}, "
+          f"paste {paths['report.md'].name} into the PR)")
+    return reports, data
 
 
 def main(argv=None) -> int:
@@ -297,6 +374,9 @@ def main(argv=None) -> int:
     ap.add_argument("--games", type=Path, default=games.GAMES_DIR)
     ap.add_argument("--only", action="append")
     ap.add_argument("--allow", action="append", default=[])
+    ap.add_argument("--changes", type=Path, help="a change manifest (changes.py) of the intended changes")
+    ap.add_argument("--all-games", action="store_true",
+                    help="with --changes, play every game, not just the manifest's categories")
     ap.add_argument("--strict", action="store_true")
     ap.add_argument("--ignore-frames", action="store_true")
     ap.add_argument("--repeat", type=int, default=1)
@@ -313,9 +393,32 @@ def main(argv=None) -> int:
         binaries[label] = Path(path)
     if len(binaries) * a.repeat < 2:
         ap.error("give two builds, or one with --repeat 2")
-    opts = Options(allow=a.allow, strict=a.strict, ignore_frames=a.ignore_frames)
-    reports = run(binaries, a.out, a.only, opts, a.repeat, a.jobs, play=not a.recheck, games_dir=a.games)
-    return 0 if all(r.ok for r in reports.values()) else 1
+    try:
+        manifest = changes.load(a.changes) if a.changes else changes.Manifest()
+    except (BullpenError, OSError) as e:
+        ap.error(f"--changes: {e}")
+    try:
+        kept = games.load_all(a.games)
+    except BullpenError as e:
+        ap.error(str(e))
+    problems = changes.check_games(manifest, {g.name for g in kept})
+    if problems:
+        ap.error("\n".join(problems))
+    only, selection = a.only, None
+    if a.changes and not a.only and not a.all_games and manifest.categories:
+        only = changes.games_for(manifest, {g.name: game_categories(g) for g in kept})
+        if only is None:
+            print("The manifest's categories choose no games (no game has categories yet), "
+                  "so every game is played.")
+        else:
+            selection = f"the manifest's categories: {', '.join(manifest.categories)}"
+            print(f"Playing the {len(only)} games in the manifest's categories "
+                  f"({', '.join(manifest.categories)}); --all-games plays every game.")
+    opts = Options(allow=a.allow, strict=a.strict, ignore_frames=a.ignore_frames, manifest=manifest)
+    command = ["python", "-m", "bullpen.compare", *(sys.argv[1:] if argv is None else argv)]
+    _, data = run(binaries, a.out, only, opts, a.repeat, a.jobs, play=not a.recheck,
+                  games_dir=a.games, command=command, selection=selection)
+    return 0 if data["verdict"]["ok"] else 1
 
 
 if __name__ == "__main__":
