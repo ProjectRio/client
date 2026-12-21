@@ -772,6 +772,7 @@ if (WIN32)
 endif()
 
 include_directories(Externals/picojson)
+include_directories(Externals/nlohmann/include)
 
 add_subdirectory(Externals/expr)
 

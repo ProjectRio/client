@@ -90,6 +90,7 @@
 #include "DiscIO/RiivolutionPatcher.h"
 #include "Core/MSB_StatTracker.h"
 #include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
+#include "Core/MGTT_StatTracker.h"
 
 #include "InputCommon/ControlReference/ControlReference.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
@@ -145,6 +146,12 @@ static std::unique_ptr<MemoryWatcher> s_memory_watcher;
 #endif
 
 static std::unique_ptr<StatTracker> s_stat_tracker;
+// Mario Golf: Toadstool Tour. Created on the CPU thread once the game is running, reset on Stop
+static std::unique_ptr<MGTT_StatTracker> s_mgtt_stat_tracker;
+// The host's game ID as it arrives from netplay, handed to the golf tracker on the CPU thread
+static std::atomic<u64> s_mgtt_pending_game_id{0};
+// The last game ID the host sent, so each round's ID is sent once
+static std::optional<u64> s_mgtt_sent_game_id;
 
 struct HostJob
 {
@@ -261,6 +268,34 @@ void RunRioFunctions(const Core::CPUThreadGuard& guard)
     SetAvgPing(guard);
     if (frame % 60 == 0) // if it's the 1st frame of second
       RunDraftTimer(guard);
+  }
+
+  if (mGameBeingPlayed == GameName::ToadstoolTour && frame > 300)
+  {
+    if (!s_mgtt_stat_tracker)
+    {
+      const bool netplay = NetPlay::IsNetPlayRunning();
+      s_mgtt_stat_tracker = std::make_unique<MGTT_StatTracker>();
+      s_mgtt_stat_tracker->setNetplaySession(netplay, "");
+      s_mgtt_stat_tracker->setIsNetplayHost(netplay && NetPlay::NetPlayClient::sIsHost());
+      s_mgtt_stat_tracker->setTagSet(GetActiveTagSet(netplay));
+      s_mgtt_sent_game_id.reset();
+      std::cout << "Init MGTT stat tracker" << std::endl;
+    }
+
+    if (const u64 host_id = s_mgtt_pending_game_id.exchange(0); host_id != 0)
+      s_mgtt_stat_tracker->setGameID(host_id);
+
+    s_mgtt_stat_tracker->run(guard);
+
+    // The host sends each round's game ID once, so both players' stat files share it
+    const std::optional<uint64_t> game_id = s_mgtt_stat_tracker->getGameID();
+    if (NetPlay::IsNetPlayRunning() && NetPlay::NetPlayClient::sIsHost() && game_id &&
+        game_id != s_mgtt_sent_game_id)
+    {
+      NetPlay::NetPlayClient::SendGameID(*game_id);
+      s_mgtt_sent_game_id = game_id;
+    }
   }
 
   DisplayPlayerNames(guard);
@@ -917,6 +952,16 @@ void Stop()  // - Hammertime!
     s_stat_tracker->dumpGame(guard);
     std::cout << "Emulation stopped. Dumping game." << std::endl;
     s_stat_tracker->init();
+  }
+
+  if (mGameBeingPlayed == GameName::ToadstoolTour)
+  {
+    Core::CPUThreadGuard guard(system);
+
+    std::cout << "Emulation stopped. Resetting MGTT tracker." << std::endl;
+    s_mgtt_stat_tracker.reset();
+    s_mgtt_pending_game_id = 0;
+    s_mgtt_sent_game_id.reset();
   }
 }
 
@@ -1723,6 +1768,12 @@ CPUThreadGuard::~CPUThreadGuard()
 
 void SetNetplayGameID(u64 gameID)
 {
+  if (mGameBeingPlayed == GameName::ToadstoolTour)
+  {
+    s_mgtt_pending_game_id = gameID;
+    return;
+  }
+
   if (!s_stat_tracker)
   {
     s_stat_tracker = std::make_unique<StatTracker>();
@@ -1796,10 +1847,14 @@ std::optional<std::vector<std::string>> GetTagSetGeckoString()
 
 bool GameSupportsTagSets()
 {
-  if (mGameBeingPlayed == GameName::MarioBaseball)
+  switch (mGameBeingPlayed)
+  {
+  case GameName::MarioBaseball:
+  case GameName::ToadstoolTour:
     return true;
-  else
+  default:
     return false;
+  }
 }
 
 int GetNextGolferID()

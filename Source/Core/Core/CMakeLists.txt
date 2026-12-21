@@ -452,6 +452,11 @@ add_library(core
   IOS/WFS/WFSSRV.cpp
   IOS/WFS/WFSSRV.h
   TrackerAdr.h
+  Pipeline.h
+  JsonWriter.h
+  MemoryTracker.h
+  RioUtil.cpp
+  RioUtil.h
   LibusbUtils.cpp
   LibusbUtils.h
   MSB_StatTracker.cpp
@@ -460,6 +465,8 @@ add_library(core
   MSB_GenerateQuickMatchSetupGeckoCode.h
   MSB_HUDStateLoader.cpp
   MSB_HUDStateLoader.h
+  MGTT_StatTracker.cpp
+  MGTT_StatTracker.h
   LocalPlayers.cpp
   LocalPlayers.h
   LocalPlayersConfig.cpp
@@ -651,6 +658,7 @@ PRIVATE
   LZ4::LZ4
   ZLIB::ZLIB
 )
+
 
 if ((DEFINED CMAKE_ANDROID_ARCH_ABI AND CMAKE_ANDROID_ARCH_ABI MATCHES "x86|x86_64") OR
     (NOT DEFINED CMAKE_ANDROID_ARCH_ABI AND _M_X86_64))
