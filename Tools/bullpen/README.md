@@ -36,6 +36,9 @@ There are two halves:
 | `games.py` | The kept games in [games/](games/): their HUDs, plans and expectations |
 | `scenarios.py` | Makes the kept games: finds each scenario's plan and checks it from a fresh boot |
 | `coverage.py` | Which of the testing inventory's targets the kept games reach, and which none does (with how a game would get each), and the values each coded stat file field takes |
+| `changes.py` | Change manifests: the changes a piece of work means to make, so each difference is intended or unexpected |
+| `situations.py` | Tags each event of a game (inning, outs, runners, result, contact, pitch...) and ties each output write to its event |
+| `report.py` | The report of a compare run: `report.html`, `report.md` to paste into a PR, `report.json` and `bullpen-report.zip` |
 | `inventory.py` | The testing inventory ([inventory.json](inventory.json), [inventory.md](inventory.md)): every coded value, state machine path, branch and fixed bug of the stat tracker a game should reach, and the detectors that tell a run reached it |
 
 ## Build
@@ -145,12 +148,59 @@ Each output is compared write by write, in order:
 
 Only the fields that differ on every run are masked: `GameID`, `Date - Start`, `Date - End` and `Version`. Each is still checked for its form, and every output of a game must carry the same game id. Whitespace changes are listed as notes; `--strict` makes them failures.
 
-It exits 1 on any difference. It also exits 1 on a game whose expectations fail, which means the game no longer makes the play it was kept for. The report is in `--out`/`report.json`, and each build's captured outputs are in `--out`/`<game>/<label>/capture`.
+It exits 1 on an unexpected difference. It also exits 1 on a game whose expectations fail, which means the game no longer makes the play it was kept for. The report is in `--out` (see [Proof of testing for a PR](#proof-of-testing-for-a-pr)), and each build's captured outputs are in `--out`/`<game>/<label>/capture`.
 
-- **Intended changes.** `--allow "<output>:<path>"` accepts a change, e.g. `--allow "*:Format Version"` for a key added at the top of every output, or `--allow "stat/decoded.*:Events/*/Pitch/Spin"`.
+- **Intended changes.** A change manifest, `--changes <file>`, lists the changes the work means to make (below). `--allow "<output>:<path>"` accepts one change without a manifest, e.g. `--allow "*:Format Version"` for a key added at the top of every output, or `--allow "stat/decoded.*:Events/*/Pitch/Spin"`.
 - **Check the check.** `--binary base=<build> --repeat 2` plays each game twice on one build: any difference means the runs aren't deterministic. A build with a deliberate change (a reordered key, a changed value) must fail.
 - `--only <game>` plays just that game. `--recheck` compares the captures already in `--out` again, without playing.
 - **The base build.** Build the commit before the change and copy the binary aside (on Windows, next to `Sys` in `Binary\x64`), then build the change. Both builds need this capture code, so the base must include Bullpen.
+
+### Change manifests
+
+Work that means to change the output keeps a manifest of what it changes in [changes/](changes/), e.g. `changes/fielder-throws.json`, and passes it with `--changes` (a file, or a name in that folder). [changes/README.md](changes/README.md) has every key, and [example.json](changes/example.json) is one to copy:
+
+```json
+{"name": "Fielder throws", "why": "The fielding module adds throw records",
+ "categories": ["fielding"],
+ "changes": [
+   {"path": "stat/*:Events/*/Pitch/Contact/* Fielder/Throw*", "kinds": ["added"]},
+   {"path": "*:Format Version", "kinds": ["changed"]}],
+ "must_change": [{"game": "double_play", "path": "stat/decoded.*:Events/*/Pitch/Contact/* Fielder/Throw*"}],
+ "release_notes": ["- Each fielder's throws on the play are recorded under `Throws`."]}
+```
+
+A path is `<output>:<path in it>`, with `*` patterns, as `--allow` takes. `kinds` limits an entry to `changed`, `added`, `removed`, `order` (keys reordered) or `duplicate`, or, for differences outside one output's JSON, `frame`, `writes` (written another number of times), `stream` (written by one build only), `text` or `sequence` (outputs written in another order). Each difference is then:
+- **intended:** it matches `changes` or `must_change`;
+- **unexpected:** it matches nothing, so the run fails;
+- **intended but not seen:** a `must_change` no difference meets, which fails too. A fix that changes nothing, or misses its case, shows up this way. One whose game wasn't played is listed as not checked.
+
+A manifest's `categories` choose the games to play: only those in its categories, and any `must_change` game, unless `--all-games`. Until the games have categories, every game is played. Its `release_notes` are Markdown lines for the release notes' *For Stat Tool Developers* section, shown in the report to copy into the release. Compare checks a manifest before playing anything: an unknown key or kind, a pattern that matches none of the outputs, or a `must_change` game that isn't kept is an error.
+
+A refactor that should change nothing needs no manifest. `python -m unittest discover Tools/bullpen/tests` checks the sorting and the report on made-up outputs, without the emulator.
+
+### Proof of testing for a PR
+
+Every compare run writes its report beside the captures in `--out`:
+- `report.html`: the whole report on one page, with its data embedded, to open in a browser;
+- `report.md`: a summary to paste into the PR description or a comment;
+- `report.json`: the same as data;
+- `bullpen-report.zip`: the three, to attach to the PR. GitHub doesn't take `.html` as an attachment.
+
+The report opens with the **verdict**: *no output changes*, *only intended changes*, *unexpected changes* (including intended changes not seen) or *failed* (a game couldn't be played, no longer makes its play, or wrote broken output). A run of only some games says so, so it can't pass for the full suite. Under the verdict:
+- **Where it came from:** each build's version string, the commit and branch it was built from (and whether the tree was dirty), and its SHA-256; Bullpen's commit; a hash of the games; the manifest; the command; the date, OS and run time.
+- **What changed:** one row per field, with list indices folded to `*`: whether it's intended, how many games and events it changed in, the situations it changed in (the tags most common among those events, from `situations.py`), and examples.
+- **By game:** each game's events in order, with their tags, the changed ones marked and their differences.
+- **Coverage:** how many of the testing inventory's targets the games reach, and the ones they don't.
+
+The files name no paths on your machine and hold none of the captures, only the differences. The same builds and games make the same report apart from the date and the run times, so a reviewer can rerun the command and compare.
+
+For a PR that changes the stat tracker:
+1. Build the base (the PR's target) and the change, as above.
+2. Run the full suite, with the manifest if the PR means to change the output:
+   ```bash
+   Tools/bullpen/.venv/bin/python -m bullpen.compare --binary base=<base build> --binary new=<PR build> --changes Tools/bullpen/changes/<work>.json --out bullpen-compare
+   ```
+3. Paste `report.md` into the PR, and attach `bullpen-report.zip`.
 
 ### The kept games
 
@@ -164,7 +214,7 @@ Tools/bullpen/.venv/bin/python -m bullpen.scenarios --binary <build> make <name>
 
 `make` finds the plan in throwaway emulators, then plays the game once from a fresh boot. It keeps the game only if the expectations hold. `scenarios list` shows which scenarios have a kept game. Make the games again (`make --again`) if a game code or Boot To Match change stops a plan making its play.
 
-`python -m bullpen.coverage bullpen-compare` reads a compare run and lists, for each coded stat file field, the values the games reach and the ones none does, then how many of the testing inventory's targets some game reaches. The ones none does are where new games are needed. Each new module adds games for what it tracks.
+`python -m bullpen.coverage bullpen-compare` reads a compare run and says how many of the testing inventory's targets some game reaches, lists the missing ones by how a game would reach them (a scripted search, a recorded game, or a known gap), and gives the values each coded stat file field takes. The missing targets are where new games are needed. Each new module adds games for what it tracks.
 
 ### The testing inventory
 
