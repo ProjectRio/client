@@ -35,8 +35,8 @@ There are two halves:
 | `jsondiff.py` | Compares two JSON outputs, key order included, with the fields that change every run masked |
 | `games.py` | The kept games in [games/](games/): their HUDs, plans and expectations |
 | `scenarios.py` | Makes the kept games: finds each scenario's plan and checks it from a fresh boot |
-| `coverage.py` | Which stat file values the kept games reach, and which none does |
-| `inventory.py` | The testing inventory ([inventory.json](inventory.json), [inventory.md](inventory.md)): every edge case, state machine path and coded value a game should reach |
+| `coverage.py` | Which of the testing inventory's targets the kept games reach, and which none does (with how a game would get each), and the values each coded stat file field takes |
+| `inventory.py` | The testing inventory ([inventory.json](inventory.json), [inventory.md](inventory.md)): every coded value, state machine path, branch and fixed bug of the stat tracker a game should reach, and the detectors that tell a run reached it |
 
 ## Build
 
@@ -168,13 +168,22 @@ Tools/bullpen/.venv/bin/python -m bullpen.scenarios --binary <build> make <name>
 
 ### The testing inventory
 
-[inventory.json](inventory.json) lists what a game should reach: every value of every coded field the tracker writes, the values of the enums it branches on, and (from the sweep of the tracker's code) its edge cases and state machine paths. Each item has a class (`target`, `internal`, or `unreasonable` with the reason), categories, and a detector that tells from a run's stat file, HUD writes or emulator output that the game reached it.
+[inventory.json](inventory.json) lists what a game should reach, in three kinds of item, by `source`:
+
+- **tracker:** every value of every coded field the tracker writes (characters by role: batter, runner, pitcher, fielder), and the values of the enums it branches on. `--from-tracker` makes these.
+- **sweep:** the tracker's state machine paths and branches, written by hand from reading `MSB_StatTracker.cpp`: every event state transition in `lookForTriggerEvents`, the game state paths, and the branches of `logPitch`, `logContactResult`, `logFinalResults`, `logRunnerEvents`, `onGameQuit`, the HUD writer and the ongoing game payloads. Each says where it is in the code and how a game reaches it.
+- **bug:** fixed bugs, each with the kept games that keep it fixed. PR #181's five fixes are the first.
+
+Each item has a class (`target`, `internal`, or `unreasonable` with the reason), categories (the games' own, plus `roster`), and for a target its `reach`: `search` if a scripted game can find it (scenarios.py), `record` if it takes a person's play (a `.dtm`), and `gap` for the known gaps (quits, netplay). Its detector tells from a run that the game reached it: a value in the stat file or a HUD write, the tracker's console messages in `emulator_stdout.log`, an event matching conditions, one of pr181's checks passing on the stat file, a captured write, or all of several. The docstring of [bullpen/inventory.py](bullpen/inventory.py) has their exact form. A sweep item the tracker gives no sign of has no detector and says what it `needs`, usually a Bullpen-only trace of state changes.
 
 ```bash
 Tools/bullpen/.venv/bin/python -m bullpen.inventory --from-tracker   # after changing MSB_StatTracker
+Tools/bullpen/.venv/bin/python -m bullpen.inventory --markdown       # after editing inventory.json
 ```
 
-`--from-tracker` reads the enums and decode tables from `MSB_StatTracker.h`, finds where `getStatJSON` and `getHUDJSON` write each one, and regenerates its items, so a value added to a table shows up as a new item to reach. It also checks the tables against pyrio's enums, since pyrio reads these files. To change a generated item's class, reason or categories, put them in its `override`: regenerating keeps that, and `gap` and `notes`. Items written by hand are left alone. [inventory.md](inventory.md) is made from the JSON; don't edit it.
+`--from-tracker` reads the enums and decode tables from `MSB_StatTracker.h`, finds where `getStatJSON` and `getHUDJSON` write each one, and regenerates its items, so a value added to a table shows up as a new item to reach. It also checks the tables against pyrio's enums, since pyrio reads these files, and checks every item's categories, reach and detector. To change a generated item's class, reason, categories or reach, put them in its `override`: regenerating keeps that, and `gap` and `notes`. Sweep and bug items are edited in the JSON by hand and left alone by regenerating; add them when a change to the tracker adds or changes a path, and a bug item when a PR fixes one. [inventory.md](inventory.md) is made from the JSON; don't edit it.
+
+The coverage report counts the targets some game reaches, then lists the rest by table, each marked with its reach, so the `search` ones are the next scenarios to write and the `record` ones the next games to record.
 
 ### What the games don't cover
 
