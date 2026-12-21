@@ -127,9 +127,10 @@ def build_info(binary: Path) -> dict:
         info["version"] = f"Project Rio [{m[1].decode(errors='replace')}] {m[2].decode(errors='replace')}"
         info["branch"] = m[1].decode(errors="replace")
         info["commit"] = m[3].decode()
-        # git describe --dirty is written near the other scmrev strings
+        # Whether the tree had uncommitted changes is only in git describe --dirty, which Rio's
+        # builds don't keep (their version string takes its place): None when it isn't there
         near = data[max(0, m.start() - 4096):m.end() + 4096]
-        info["dirty"] = bool(re.search(rb"[\w.\-]+-dirty\x00", near))
+        info["dirty"] = True if re.search(rb"[\w.]+-\d+-[\w]*-?dirty\x00", near) else None
     else:
         info["version"] = None
         info["note"] = "no version string found in the build"
@@ -425,6 +426,8 @@ def markdown(d: dict, html_name: str = "report.html") -> str:
     out += ["", f"Run: {v['kind']}.", ""]
     out += ["| Build | Version | Commit | Branch | SHA-256 |", "|---|---|---|---|---|"]
     out += ["| " + " | ".join(_md_cell(c) for c in r) + " |" for r in _build_rows(d)]
+    if any(b.get("dirty") is None for b in p["builds"].values()):
+        out += ["", "_A build doesn't record whether its tree had uncommitted changes: build from a commit._"]
     bp = p["bullpen"]
     m = p["manifest"]
     out += ["",
@@ -561,6 +564,9 @@ def to_html(d: dict) -> str:
                  f'<td class="mono">{commit}</td><td>{_e(b.get("branch") or "?")}</td>'
                  f'<td class="mono">{_e(b.get("sha256") or b.get("error") or "?")}</td></tr>')
     h.append("</table>")
+    if any(b.get("dirty") is None for b in p["builds"].values()):
+        h.append('<p class="muted">A build doesn\'t record whether its tree had uncommitted changes, '
+                 "so build from a commit.</p>")
     bp, m = p["bullpen"], p["manifest"]
     h.append("<dl>")
     h.append(f"<dt>Bullpen</dt><dd class=mono>{_e(bp.get('commit') or bp.get('note'))}"
