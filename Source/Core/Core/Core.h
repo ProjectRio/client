@@ -22,6 +22,8 @@
 #include "Core/GeckoCodeConfig.h"
 #include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
 
+class StatTracker;
+
 struct BootParameters;
 struct WindowSystemInfo;
 
@@ -208,6 +210,9 @@ void SaveScreenShot(std::string_view name);
 void DisplayMessage(std::string message, int time_in_ms);
 
 void RunRioFunctions(const Core::CPUThreadGuard& guard);
+// The Mario Baseball stat tracker, or nullptr before the first game starts. For Bullpen: use it on
+// the CPU thread, or while holding a CPUThreadGuard
+StatTracker* GetStatTracker();
 void FrameUpdateOnCPUThread();
 void OnFrameEnd();
 bool IsGolfMode();

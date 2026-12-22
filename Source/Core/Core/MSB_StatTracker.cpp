@@ -26,6 +26,7 @@
 #include <iostream>
 #include "Config/MainSettings.h"
 
+#include "Common/RioWeb.h"
 #include "Common/TagSet.h"
 
 #include "Core/GeckoCodeConfig.h"
@@ -45,6 +46,8 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
     // }
 
     if (m_event_state != m_event_state_prev) {
+        // The changes tell a Bullpen game's paths through the tracker apart, e.g. where a quit was noticed
+        Bullpen::Trace(fmt::format("event state {} -> {}", c_event_state[m_event_state_prev], c_event_state[m_event_state]));
         // Write state on every change
         //state_logger.writeToFile(c_event_state[m_event_state]);
         if (m_game_info.currentEventVld()){
@@ -311,7 +314,9 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     logGameInfo(guard);
 
                     if (m_game_info.getCurrentEvent().write_hud_ab.first) {
-                        if (!NetPlay::NetPlay_IsDesyncDetected())
+                        if (NetPlay::NetPlay_IsDesyncDetected())
+                            Bullpen::Trace("no HUD written after a desync");
+                        else
                         {
                             // decoded version
                             std::string hud_file_path = File::GetUserPath(D_HUDFILES_IDX) + "decoded.hud.json";
@@ -502,6 +507,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 // play sets the end-of-game flag again. Wait for the game to put the real state
                 // back after the replay before writing the HUD or ending the game.
                 if (PowerPC::MMU::HostRead_U8(guard, aAB_ReplayInd) != 0){
+                    Bullpen::Trace("waiting out a replay");
                     if (hasLeftGame(guard)){
                         // The play is finished, so keep its event: onGameQuit drops the current one
                         ++m_game_info.event_num;
@@ -525,7 +531,9 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     //Store current state as previous state
                     m_game_info.previous_state = m_game_info.getCurrentEvent();
 
-                    if (!NetPlay::NetPlay_IsDesyncDetected())
+                    if (NetPlay::NetPlay_IsDesyncDetected())
+                        Bullpen::Trace("no HUD written after a desync");
+                    else
                     {
                         // decoded version
                         std::string hud_file_path = File::GetUserPath(D_HUDFILES_IDX) + "decoded.hud.json";
@@ -618,7 +626,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 Bullpen::CaptureOutput("populate_db", json);
                 if (shouldSubmitGame())
                 {
-                    m_http.Post("https://api.projectrio.app/populate_db/", json,
+                    m_http.Post(Common::RioWeb::URL("/populate_db/"), json,
                                 {{"Content-Type", "application/json"}});
                     OSD::AddTypedMessage(OSD::MessageType::GameStateInfo, "Done submitting game",
                                          5000, OSD::Color::GREEN);
@@ -645,6 +653,43 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
             m_event_state = EVENT_STATE::INIT_EVENT;
             break;        
     }
+}
+
+StatTracker::Snapshot StatTracker::takeSnapshot() const
+{
+    return {m_game_info,         m_fielder_tracker,    m_game_has_started_prev,
+            m_saw_game_start_movie, m_pending_netplay_game_id.load(), m_game_state,
+            m_game_state_prev,   m_event_state,        m_event_state_prev,
+            m_state};
+}
+
+void StatTracker::restoreSnapshot(const Snapshot& snapshot)
+{
+    m_game_info = snapshot.game_info;
+    m_fielder_tracker = snapshot.fielder_tracker;
+    m_game_has_started_prev = snapshot.game_has_started_prev;
+    m_saw_game_start_movie = snapshot.saw_game_start_movie;
+    m_pending_netplay_game_id = snapshot.pending_netplay_game_id;
+    m_game_state = snapshot.game_state;
+    m_game_state_prev = snapshot.game_state_prev;
+    m_event_state = snapshot.event_state;
+    m_event_state_prev = snapshot.event_state_prev;
+    m_state = snapshot.state;
+}
+
+std::string StatTracker::getStatJSONNow(const Core::CPUThreadGuard& guard, bool inDecode)
+{
+    if (m_game_state != GAME_STATE::INGAME || m_game_info.events.empty())
+        return {};
+
+    const Snapshot before = takeSnapshot();
+    logGameInfo(guard);
+    // Only an event waiting for the next play has everything the stat file writes
+    if (m_event_state != EVENT_STATE::FINAL_RESULT && m_event_state != EVENT_STATE::GAME_OVER)
+        m_game_info.events.erase(m_game_info.event_num);
+    std::string json = getStatJSON(inDecode, true);
+    restoreSnapshot(before);
+    return json;
 }
 
 void StatTracker::logGameInfo(const Core::CPUThreadGuard& guard){
@@ -884,6 +929,8 @@ void StatTracker::logPitch(const Core::CPUThreadGuard& guard, Event& in_event){
     else {
         adjusted_swing = swing_type + 1;
     }
+    if (star_swing != 0 && adjusted_swing != 3)
+        Bullpen::Trace("star swing without enough stars");
 
     //Use adjusted swing if the batter swung, else 0. Bunts are the exception: aAB_AnySwing
     //only reports slap/charge/star swings, so every bunt reads 0 there and must be kept.
@@ -1006,6 +1053,8 @@ void StatTracker::logFinalResults(const Core::CPUThreadGuard& guard, Event& in_e
             //The ball may have landed before the game called it foul, in which case logContactResult
             //saw it as LANDED. Result NONE alone isn't enough, a real hit can read NONE if the game
             //writes the result after aAB_PitchThrown clears, or if the play is cut off
+            if (contact->primary_contact_result != static_cast<u8>(PRIMARY_CONTACT_RESULT::FOUL))
+                Bullpen::Trace("foul after landing");
             contact->primary_contact_result = static_cast<u8>(PRIMARY_CONTACT_RESULT::FOUL);
             contact->secondary_contact_result = static_cast<u8>(SECONDARY_CONTACT_RESULT::FOUL);
 
@@ -1034,6 +1083,7 @@ void StatTracker::logFinalResults(const Core::CPUThreadGuard& guard, Event& in_e
 
     //If the runner got out at first (forced), increment outs for the fielder who first touched the ball
     if (in_event.runner_batter->out_type == static_cast<u8>(OUT_TYPE::FORCE)) {
+        Bullpen::Trace("force out credited to the first fielder");
         //First fielder to touch the ball
         Fielder* fielder;
 
@@ -1898,7 +1948,7 @@ bool StatTracker::shouldSubmitGame() {
     bool tag_set_game = m_game_info.tag_set_id.has_value();
     std::cout << "Checking game submission. TagSetSelected=" << tag_set_game << " cpuInGame=" << cpuInGame << "\n";
 
-    return (!cpuInGame && tag_set_game);
+    return (!cpuInGame && tag_set_game && Common::RioWeb::IsOnline());
 }
 
 void StatTracker::setNetplaySession(bool netplay_session, std::string opponent_name){
@@ -2648,7 +2698,7 @@ void StatTracker::OngoingGameSubmitter::ThreadLoop()
 
         // Blocking POST happens here, off the emulation thread. m_http is owned and
         // touched only by this thread, so it is never used concurrently.
-        m_http.Post(s_url, item.payload, {{"Content-Type", "application/json"}});
+        m_http.Post(Common::RioWeb::URL("/populate_db/ongoing_game/"), item.payload, {{"Content-Type", "application/json"}});
     }
 }
 

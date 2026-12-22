@@ -153,9 +153,9 @@ GCPadStatus CSIDevice_GCController::GetPadStatus()
   if (!NetPlay::IsNetPlayRunning())
   {
     pad_status = Pad::GetStatus(m_device_number);
+    Bullpen::ApplyPadOverride(m_device_number, &pad_status);
   }
 
-  Bullpen::ApplyPadOverride(m_device_number, &pad_status);
   HandleMoviePadStatus(m_system.GetMovie(), m_device_number, &pad_status);
 
   // Our GCAdapter code sets PAD_GET_ORIGIN when a new device has been connected.

@@ -3,6 +3,7 @@
 #include "Common/IniFile.h"
 #include "Core/LocalPlayers.h"
 #include "Common/FileUtil.h"
+#include "Common/RioWeb.h"
 
 namespace LocalPlayers
 {
@@ -171,7 +172,10 @@ void LocalPlayers::Player::SetUserInfo(LocalPlayers::Player player)
 enum LocalPlayers::AccountValidationType LocalPlayers::Player::ValidateAccount(Common::HttpRequest &m_http)
 {
   AccountValidationType validationType;
-  std::string url = "https://api.projectrio.app/validate_user_from_client/?username=" +
+  if (!Common::RioWeb::IsOnline())
+    return Valid;  // only in a Bullpen test, whose players are made up
+
+  std::string url = Common::RioWeb::URL("/validate_user_from_client/?username=") +
                     this->username + "&rio_key=" + this->userid;
 
   const Common::HttpRequest::Response response = m_http.Get(url/*, {}, Common::HttpRequest::AllowedReturnCodes::All*/);
