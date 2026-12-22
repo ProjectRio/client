@@ -433,9 +433,18 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 }
 
                 break;
-            case (EVENT_STATE::MONITOR_RUNNERS):
-                if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown) &&
-                    static_cast<SPECIAL_LIVE_BALL_REASON>(PowerPC::MMU::HostRead_U8(guard, aAB_SpecialLiveBallReason)) != SPECIAL_LIVE_BALL_REASON::PICKOFF){
+            case (EVENT_STATE::MONITOR_RUNNERS): {
+                // The pickoff reason is only cleared when the next at-bat starts, so a pickoff for
+                // the game's last out ends its play with the end-of-game flag instead
+                const bool pickoff = static_cast<SPECIAL_LIVE_BALL_REASON>(PowerPC::MMU::HostRead_U8(guard, aAB_SpecialLiveBallReason)) == SPECIAL_LIVE_BALL_REASON::PICKOFF;
+                const bool game_over_on_pickoff = pickoff && PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1;
+                if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown) && (!pickoff || game_over_on_pickoff)){
+                    // The game sets the runner's out and the end-of-game flag on the same frame
+                    if (game_over_on_pickoff){
+                        for (std::optional<Runner>* runner : {&m_game_info.getCurrentEvent().runner_1, &m_game_info.getCurrentEvent().runner_2, &m_game_info.getCurrentEvent().runner_3}){
+                            if (runner->has_value()) { logRunnerEvents(guard, &runner->value()); }
+                        }
+                    }
                     m_game_info.getCurrentEvent().dead_ball_reason = PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason);
                     m_game_info.getCurrentEvent().result_of_atbat = PowerPC::MMU::HostRead_U8(guard, aAB_FinalResult);
                     m_game_info.getCurrentEvent().final_ball_result = PowerPC::MMU::HostRead_U8(guard, aAB_ContactResult);
@@ -463,6 +472,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     }
                 }
                 break;
+            }
             case (EVENT_STATE::PLAY_OVER):
                 if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown)){
                     m_game_info.getCurrentEvent().rbi = PowerPC::MMU::HostRead_U8(guard, aAB_RBI);
@@ -558,8 +568,8 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     m_event_state = EVENT_STATE::GAME_OVER;
                     std::cout << "Logging Final Result\n" << "Game Over\n\n";
                 }
-                else if ((m_game_info.getCurrentEvent().outs + m_game_info.getCurrentEvent().num_outs_during_play.get_value() < 3) &&
-                         m_game_info.getCurrentEvent().result_of_atbat == static_cast<u8>(AT_BAT_RESULT::NONE)) {
+                //The at-bat goes on even if a runner made the third out (caught stealing), as the same batter leads off next inning
+                else if (m_game_info.getCurrentEvent().result_of_atbat == static_cast<u8>(AT_BAT_RESULT::NONE)) {
                     ++m_game_info.event_num;
                     m_event_state = EVENT_STATE::INIT_EVENT;
                     std::cout << "Logging Final Result\n" << "Starting next pitch of AB\n\n";
@@ -950,6 +960,19 @@ void StatTracker::logFinalResults(const Core::CPUThreadGuard& guard, Event& in_e
         in_event.runner_batter->out_type = static_cast<u8>(OUT_TYPE::STRIKEOUT);
     }
 
+    //On a walk or HBP the game moves the batter to first and pushes forced runners up a base after the play is over
+    if (in_event.result_of_atbat == static_cast<u8>(AT_BAT_RESULT::WALK) ||
+        in_event.result_of_atbat == static_cast<u8>(AT_BAT_RESULT::HIT_BY_PITCH)){
+        in_event.runner_batter->result_base = 1;
+        std::optional<Runner>* runners[] = {&in_event.runner_1, &in_event.runner_2, &in_event.runner_3};
+        for (std::optional<Runner>* runner : runners){
+            //The chain of forced runners ends at the first empty base
+            if (!runner->has_value() || (*runner)->out_type != static_cast<u8>(OUT_TYPE::NONE)) { break; }
+            //A runner who stole on the pitch may already be past the base they're forced to
+            (*runner)->result_base = std::max<u8>((*runner)->result_base, (*runner)->initial_base + 1);
+        }
+    }
+
     if (in_event.pitch.has_value() && in_event.pitch->contact.has_value()){
         Contact* contact = &in_event.pitch->contact.value();
         //Fill in secondary result for contact
@@ -983,11 +1006,27 @@ void StatTracker::logFinalResults(const Core::CPUThreadGuard& guard, Event& in_e
             //writes the result after aAB_PitchThrown clears, or if the play is cut off
             contact->primary_contact_result = static_cast<u8>(PRIMARY_CONTACT_RESULT::FOUL);
             contact->secondary_contact_result = static_cast<u8>(SECONDARY_CONTACT_RESULT::FOUL);
+
+            //After a foul the game puts every runner back where they started, but logRunnerEvents logged where they ran to
+            for (std::optional<Runner>* runner : {&in_event.runner_batter, &in_event.runner_1, &in_event.runner_2, &in_event.runner_3}){
+                if (runner->has_value() && (*runner)->out_type == static_cast<u8>(OUT_TYPE::NONE)){
+                    (*runner)->result_base = (*runner)->initial_base;
+                }
+            }
         }
     }
 
     //num_outs_during_play
     auto num_outs = in_event.num_outs_during_play.read_value(guard);
+    //The game's count leaves out runners caught stealing or picked off, and some strikeouts
+    u8 runner_outs = 0;
+    for (std::optional<Runner>* runner : {&in_event.runner_batter, &in_event.runner_1, &in_event.runner_2, &in_event.runner_3}){
+        if (runner->has_value() && (*runner)->out_type != static_cast<u8>(OUT_TYPE::NONE)) { ++runner_outs; }
+    }
+    if (runner_outs > num_outs){
+        num_outs = runner_outs;
+        in_event.num_outs_during_play.set_value(num_outs);
+    }
     std::cout << "Num outs for play=" << std::to_string(num_outs) << "\n";
     m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].incrementBatterOutForPosition(num_outs);
 
@@ -1054,6 +1093,8 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
     json_stream << "  \"StadiumID\": " << decode("Stadium", m_game_info.stadium, inDecode) << ",\n";
     json_stream << "  \"Away Player\": \"" << away_player_info << "\",\n"; //TODO MAKE THIS AN ID
     json_stream << "  \"Home Player\": \"" << home_player_info << "\",\n";
+    json_stream << "  \"Away Logo\": " << decode("Logo", m_game_info.away_logo, inDecode) << ",\n";
+    json_stream << "  \"Home Logo\": " << decode("Logo", m_game_info.home_logo, inDecode) << ",\n";
 
     json_stream << "  \"Away Score\": " << std::dec << m_game_info.away_score << ",\n";
     json_stream << "  \"Home Score\": " << std::dec << m_game_info.home_score << ",\n";
@@ -1388,6 +1429,10 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
 
     json_stream << "{\n";
 
+    // The client that wrote this HUD, spelled as in the stat files. Readers decode some labels
+    // differently by version (2.3.0 writes GameID in hex where earlier clients wrote decimal),
+    // and without this they have to guess it from the stat files beside the HUD.
+    json_stream << "  \"Version\": \"" << Common::GetRioRevStr() << "\",\n";
     json_stream << "  \"GameID\": \"" << gameIDToHex(m_game_info.game_id) << "\",\n";
     std::string tag_set_id_str = "-1";
     if (m_game_info.tag_set_id.has_value()){
@@ -2092,6 +2137,18 @@ void StatTracker::logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_
         in_runner->result_base = std::min<u8>(PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset)) + 2, 4);
     else {
         in_runner->result_base = PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset));
+        //A runner standing on home plate reads as base 0 until the game counts the run, which makes it 4.
+        //If the run never counts (a foul, a caught fly, strike three) the runner goes back to their base
+        if (in_runner->result_base == 0 && in_runner->initial_base != 0){
+            in_runner->result_base = in_runner->initial_base;
+        }
+        //When the third out is a force, a runner who touched home first still reads 4, but the game
+        //credits no run on the play (running_recordOut sets the flag, processScoreChanges returns),
+        //so the runner goes back to their base. Rio Web counts a play's runs from base 4.
+        if (in_runner->result_base == 4 && in_runner->initial_base != 0 &&
+            PowerPC::MMU::HostRead_U8(guard, aAB_ForcedOutToEndInning) != 0){
+            in_runner->result_base = in_runner->initial_base;
+        }
     }
 
     if (PowerPC::MMU::HostRead_U8(guard, aRunner_Stealing + (in_runner->initial_base * cRunner_Offset)) > in_runner->steal){

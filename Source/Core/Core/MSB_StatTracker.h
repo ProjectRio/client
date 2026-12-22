@@ -629,6 +629,7 @@ static const u32 aAB_HalfInning      = 0x8089294D;
 static const u32 aAB_Balls           = 0x8089296F;
 static const u32 aAB_Strikes         = 0x8089296B;
 static const u32 aAB_Outs            = 0x80892973;
+static const u32 aAB_ForcedOutToEndInning = 0x8089297B; //g_BallsStrikesOuts.forcedOutToEndInningInd (int, low byte): the third out was a force, so no run on the play counts
 static const u32 aAB_P1_Stars        = 0x80892AD6;
 static const u32 aAB_P2_Stars        = 0x80892AD7;
 static const u32 aAB_IsStarChance    = 0x80892AD8;
@@ -833,7 +834,7 @@ public:
         u8 fielder_roster_loc;
         u8 fielder_pos;
         u8 fielder_char_id;
-        u8 fielder_swapped_for_batter;
+        u8 fielder_swapped_for_batter = 0;
         u8 fielder_action = 0; //2=slide, 3=walljump
         u8 fielder_jump = 0; //1=Jump
         u8 fielder_manual_select_arg; //0=No one selected, 1=Other player selected, 2=This player selected

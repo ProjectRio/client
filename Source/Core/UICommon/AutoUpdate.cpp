@@ -4,11 +4,14 @@
 #include "UICommon/AutoUpdate.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <cstring>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <fmt/format.h>
@@ -49,8 +52,10 @@ namespace
 bool s_update_triggered = false;
 
 // Updates are pulled straight from the GitHub releases page: the tag name of the latest release is
-// the version number, and the release assets are the packages we install.
-constexpr char UPDATE_REPO[] = "ProjectRio/ProjectRio";
+// the version number, and the release assets are the packages we install. The repo was renamed
+// from ProjectRio/ProjectRio to ProjectRio/client and may be renamed back, so both are checked and
+// the newer release wins. A repo that doesn't exist under a name just fails its check.
+constexpr std::array<const char*, 2> UPDATE_REPOS = {"ProjectRio/ProjectRio", "ProjectRio/client"};
 
 // Attached to every release by Tools/sign-release.py.
 constexpr char MANIFEST_NAME[] = "update_manifest.json";
@@ -58,26 +63,44 @@ constexpr char MANIFEST_SIGNATURE_NAME[] = "update_manifest.sig";
 
 // In a build with RIO_UPDATER_TEST_KEYS, setting RIO_UPDATE_REPO (e.g. "someone/ProjectRio") checks
 // and downloads from that repo's releases instead, so the whole update flow can be tested against
-// a throwaway release on a fork.
-std::string UpdateRepo()
+// a throwaway release on a fork. A comma-separated list ("someone/old,someone/new") is checked like
+// UPDATE_REPOS, to test the newer-release choice and a renamed repo.
+std::vector<std::string> UpdateRepos()
 {
 #ifdef RIO_UPDATER_TEST_KEYS
-  if (const char* repo = std::getenv("RIO_UPDATE_REPO"); repo && *repo)
-    return repo;
+  if (const char* env = std::getenv("RIO_UPDATE_REPO"); env && *env)
+  {
+    std::vector<std::string> repos;
+    for (const std::string& part : SplitString(env, ','))
+    {
+      const std::string_view repo = StripWhitespace(part);
+      if (!repo.empty())
+        repos.emplace_back(repo);
+    }
+    if (!repos.empty())
+      return repos;
+  }
 #endif
-  return UPDATE_REPO;
+  return {UPDATE_REPOS.begin(), UPDATE_REPOS.end()};
 }
 
-std::string LatestReleaseApiUrl()
+std::string LatestReleaseApiUrl(std::string_view repo)
 {
-  return fmt::format("https://api.github.com/repos/{}/releases/latest", UpdateRepo());
+  return fmt::format("https://api.github.com/repos/{}/releases/latest", repo);
 }
 
-// Every asset of a GitHub release is served from this prefix. Checked before handing a URL to the
-// updater so that a surprising API response can never make us download from somewhere else.
-std::string ReleaseAssetUrlPrefix()
+// Every asset of a GitHub release is served from its repo's download prefix. Checked before handing
+// a URL to the updater so that a surprising API response can never make us download from somewhere
+// else. Either repo's prefix is accepted, since GitHub serves a renamed repo's assets under its
+// current name whichever name was asked for.
+bool IsReleaseAssetUrl(std::string_view url)
 {
-  return fmt::format("https://github.com/{}/releases/download/", UpdateRepo());
+  for (const std::string& repo : UpdateRepos())
+  {
+    if (url.starts_with(fmt::format("https://github.com/{}/releases/download/", repo)))
+      return true;
+  }
+  return false;
 }
 
 #ifdef __APPLE__
@@ -205,7 +228,7 @@ void SelectPackage(const picojson::array& assets, AutoUpdateChecker::NewVersionI
 
     if (name == MANIFEST_NAME || name == MANIFEST_SIGNATURE_NAME)
     {
-      if (url.starts_with(ReleaseAssetUrlPrefix()))
+      if (IsReleaseAssetUrl(url))
         (name == MANIFEST_NAME ? nvi->manifest_url : nvi->manifest_signature_url) = url;
       else
         WARN_LOG_FMT(COMMON, "Auto-update: ignoring asset {} with unexpected URL {}", name, url);
@@ -215,7 +238,7 @@ void SelectPackage(const picojson::array& assets, AutoUpdateChecker::NewVersionI
     const int score = ScoreAssetName(name);
     if (score <= best_score)
       continue;
-    if (!url.starts_with(ReleaseAssetUrlPrefix()))
+    if (!IsReleaseAssetUrl(url))
     {
       WARN_LOG_FMT(COMMON, "Auto-update: ignoring asset {} with unexpected URL {}", name, url);
       continue;
@@ -306,6 +329,116 @@ static u32 GetOwnProcessId()
 #endif
 }
 
+std::string AutoUpdateChecker::MarkDownToRichText(std::string str)
+{
+  std::istringstream stream(str);
+  std::ostringstream result;
+  std::string line;
+  bool inList = false;
+  int currentLevel = 1;
+
+  auto closeList = [&]() {
+    if (inList)
+    {
+      if (currentLevel == 2)
+        result << "</ul>";
+      result << "</ul>";
+      inList = false;
+      currentLevel = 1;
+    }
+  };
+
+  while (std::getline(stream, line))
+  {
+    // Strip trailing \r
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+
+    // Detect indent before stripping for bullet handling
+    size_t firstChar = line.find_first_not_of(" \t");
+
+    // Headings
+    if (firstChar == 0 && line.substr(0, 4) == "### ")
+    {
+      closeList();
+      result << "<h3>" << line.substr(4) << "</h3>";
+    }
+    else if (firstChar == 0 && line.substr(0, 3) == "## ")
+    {
+      closeList();
+      result << "<h2>" << line.substr(3) << "</h2>";
+    }
+    else if (firstChar == 0 && line.substr(0, 2) == "# ")
+    {
+      closeList();
+      result << "<h1>" << line.substr(2) << "</h1>";
+    }
+    // Bullet points
+    else if (firstChar != std::string::npos && (line[firstChar] == '-' || line[firstChar] == '*') &&
+             line.size() > firstChar + 1 && line[firstChar + 1] == ' ')
+    {
+      int level = (firstChar == 0) ? 1 : 2;
+      std::string content = line.substr(firstChar + 2);
+
+      if (!inList)
+      {
+        result << "<ul>";
+        inList = true;
+        currentLevel = 1;
+      }
+
+      if (level > currentLevel)
+      {
+        result << "<ul>";
+        currentLevel = level;
+      }
+      else if (level < currentLevel)
+      {
+        result << "</ul>";
+        currentLevel = level;
+      }
+
+      result << "<li>" << content << "</li>";
+    }
+    // Empty line
+    else if (line.empty() || firstChar == std::string::npos)
+    {
+      if (!inList)
+        result << "<br/>";
+    }
+    // Normal line
+    else
+    {
+      closeList();
+      result << line << "<br/>";
+    }
+  }
+
+  closeList();
+
+  // Inline formatting
+  std::string out = result.str();
+  auto replaceInline = [](std::string& s, const std::string& mdOpen, const std::string& mdClose,
+                          const std::string& htmlOpen, const std::string& htmlClose) {
+    size_t pos = 0;
+    while ((pos = s.find(mdOpen, pos)) != std::string::npos)
+    {
+      s.replace(pos, mdOpen.length(), htmlOpen);
+      size_t end = s.find(mdClose, pos + htmlOpen.length());
+      if (end == std::string::npos)
+        break;
+      s.replace(end, mdClose.length(), htmlClose);
+      pos = end + htmlClose.length();
+    }
+  };
+
+  replaceInline(out, "**", "**", "<strong>", "</strong>");
+  replaceInline(out, "*", "*", "<em>", "</em>");
+  replaceInline(out, "`", "`", "<code>", "</code>");
+
+  return out;
+}
+
 void AutoUpdateChecker::CheckForUpdate(std::string_view update_track,
                                        std::string_view hash_override, const CheckType check_type)
 {
@@ -320,46 +453,86 @@ void AutoUpdateChecker::CheckForUpdate(std::string_view update_track,
   CleanupFromPreviousUpdate();
 #endif
 
-  // This url returns a json containing info about the latest release
-  const std::string url = LatestReleaseApiUrl();
   // The GitHub API rejects requests that don't identify themselves.
   const Common::HttpRequest::Headers headers = {
       {"user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like "
                      "Gecko) Chrome/97.0.4692.71 Safari/537.36"}};
 
-  Common::HttpRequest req{std::chrono::seconds{10}};
-  req.FollowRedirects(10);
-  auto resp = req.Get(url, headers);
-  if (!resp)
+  // Ask each repo for its latest release and keep the newest. The check only fails if no repo gave
+  // a usable release, with the error of the last repo that got furthest.
+  enum class Failure
   {
-    if (is_manual_check)
-      CriticalAlertFmtT("Unable to contact update server.");
-    return;
-  }
-  const std::string contents(reinterpret_cast<char*>(resp->data()), resp->size());
-  INFO_LOG_FMT(COMMON, "Auto-update JSON response: {}", contents);
+    NoResponse,
+    InvalidJson,
+    NoTagName,
+  };
+  Failure failure = Failure::NoResponse;
+  std::string json_error;
+  std::optional<picojson::object> latest;
+  for (const std::string& repo : UpdateRepos())
+  {
+    Common::HttpRequest req{std::chrono::seconds{10}};
+    req.FollowRedirects(10);
+    auto resp = req.Get(LatestReleaseApiUrl(repo), headers);
+    if (!resp)
+    {
+      WARN_LOG_FMT(COMMON, "Auto-update: no release information from {}", repo);
+      continue;
+    }
+    const std::string contents(reinterpret_cast<char*>(resp->data()), resp->size());
+    INFO_LOG_FMT(COMMON, "Auto-update JSON response from {}: {}", repo, contents);
 
-  picojson::value json;
-  const std::string err = picojson::parse(json, contents);
-  // Bad responses (a captive portal's HTML page, a GitHub rate-limit error) only get a popup when
-  // the user asked for the check; the startup check just logs them.
-  if (!err.empty())
+    picojson::value json;
+    const std::string err = picojson::parse(json, contents);
+    // Bad responses (a captive portal's HTML page, a GitHub rate-limit error) only get a popup when
+    // the user asked for the check; the startup check just logs them.
+    if (!err.empty())
+    {
+      ERROR_LOG_FMT(COMMON, "Auto-update: invalid JSON from {}: {}", repo, err);
+      if (failure < Failure::InvalidJson)
+      {
+        failure = Failure::InvalidJson;
+        json_error = err;
+      }
+      continue;
+    }
+    picojson::object obj;
+    if (json.is<picojson::object>())
+      obj = json.get<picojson::object>();
+    if (!obj["tag_name"].is<std::string>())
+    {
+      ERROR_LOG_FMT(COMMON, "Auto-update: response from {} has no tag_name", repo);
+      failure = Failure::NoTagName;
+      continue;
+    }
+
+    if (!latest || IsNewerVersion(obj["tag_name"].get<std::string>(),
+                                  (*latest)["tag_name"].get<std::string>()))
+    {
+      latest = std::move(obj);
+    }
+  }
+
+  if (!latest)
   {
-    ERROR_LOG_FMT(COMMON, "Auto-update: invalid JSON: {}", err);
     if (is_manual_check)
-      CriticalAlertFmtT("Invalid JSON received from auto-update service : {0}", err);
+    {
+      switch (failure)
+      {
+      case Failure::NoResponse:
+        CriticalAlertFmtT("Unable to contact update server.");
+        break;
+      case Failure::InvalidJson:
+        CriticalAlertFmtT("Invalid JSON received from auto-update service : {0}", json_error);
+        break;
+      case Failure::NoTagName:
+        CriticalAlertFmtT("Unexpected response from auto-update service.");
+        break;
+      }
+    }
     return;
   }
-  picojson::object obj;
-  if (json.is<picojson::object>())
-    obj = json.get<picojson::object>();
-  if (!obj["tag_name"].is<std::string>())
-  {
-    ERROR_LOG_FMT(COMMON, "Auto-update: response has no tag_name");
-    if (is_manual_check)
-      CriticalAlertFmtT("Unexpected response from auto-update service.");
-    return;
-  }
+  picojson::object& obj = *latest;
 
   // check if latest version == current
   const std::string latest_version = obj["tag_name"].get<std::string>();
