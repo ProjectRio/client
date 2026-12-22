@@ -1,0 +1,151 @@
+{
+  "about": "ChargePitch 'Perfect'; Contact 'Sour - Left'; SecondaryContactResult 'Batter safe, runner out'; A pitch that curves is no longer a potential DB; 2 more",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "kind": "slap",
+        "contact_frame": 9,
+        "direction": "push",
+        "aim": 20,
+        "star": false,
+        "hit": [
+          1571,
+          123,
+          98
+        ]
+      },
+      "bobble": false,
+      "field": {
+        "throw_to": "HOME"
+      },
+      "run": [
+        [
+          50,
+          [
+            "X"
+          ],
+          [
+            255,
+            128
+          ]
+        ],
+        [
+          77,
+          []
+        ],
+        [
+          127,
+          [
+            "X"
+          ],
+          [
+            255,
+            128
+          ]
+        ],
+        [
+          131,
+          []
+        ],
+        [
+          134,
+          [
+            "Y"
+          ],
+          [
+            255,
+            128
+          ]
+        ],
+        [
+          147,
+          []
+        ],
+        [
+          205,
+          [
+            "Y"
+          ],
+          [
+            128,
+            0
+          ]
+        ],
+        [
+          210,
+          []
+        ]
+      ]
+    },
+    {
+      "do": "at_bat",
+      "pitch": "perfect",
+      "curve": "left",
+      "swing": {
+        "kind": "slap",
+        "contact_frame": 6,
+        "direction": "push",
+        "aim": null,
+        "star": false,
+        "hit": [
+          1300,
+          11,
+          78
+        ]
+      },
+      "bobble": false,
+      "field": {
+        "throw_to": "SECOND"
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "target": "value.ChargePitch.Perfect"
+    },
+    {
+      "target": "value.Contact.Sour - Left"
+    },
+    {
+      "target": "value.SecondaryContactResult.Batter safe, runner out"
+    },
+    {
+      "target": "path.event.PITCH_RESULT.db_cleared"
+    },
+    {
+      "target": "path.logFinalResults.batter_safe_runner_out"
+    },
+    {
+      "target": "path.logFinalResults.foul_after_landing"
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "baserunning"
+  ],
+  "made_by": {
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "bottom",
+      "outs": 0,
+      "balls": 0,
+      "strikes": 2,
+      "runners": "loaded",
+      "lead": -6,
+      "batter": 5,
+      "stars": [
+        0,
+        5
+      ],
+      "stadium": 5,
+      "seed": 670100,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

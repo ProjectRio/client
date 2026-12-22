@@ -1,0 +1,33 @@
+{
+  "about": "a fielder picked with L, by Manual Fielder Select 4.0",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          60,
+          150
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND",
+        "select": "L"
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Pitch/Contact/First Fielder/Fielder Manual Selected": "Closest to Drop"
+      }
+    }
+  ],
+  "categories": [
+    "fielding"
+  ],
+  "made_by": {}
+}

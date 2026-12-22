@@ -1,0 +1,91 @@
+{
+  "about": "PrimaryContactResult 'Fielded'; The ball is fielded on the ground: Primary Fielded",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "curve": "left",
+      "swing": {
+        "kind": "slap",
+        "contact_frame": 4,
+        "direction": "none",
+        "aim": 20,
+        "star": false,
+        "hit": [
+          904,
+          174,
+          104
+        ]
+      },
+      "bobble": false,
+      "field": {
+        "throw_to": "THIRD"
+      },
+      "run": [
+        [
+          56,
+          [
+            "X"
+          ],
+          [
+            128,
+            255
+          ]
+        ],
+        [
+          70,
+          []
+        ],
+        [
+          73,
+          [
+            "X"
+          ],
+          [
+            0,
+            128
+          ]
+        ],
+        [
+          90,
+          []
+        ]
+      ]
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "target": "value.PrimaryContactResult.Fielded"
+    },
+    {
+      "target": "path.logContactResult.fielded"
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "fielding"
+  ],
+  "made_by": {
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "bottom",
+      "outs": 0,
+      "balls": 1,
+      "strikes": 0,
+      "runners": "1",
+      "lead": -6,
+      "batter": 1,
+      "stars": [
+        2,
+        1
+      ],
+      "stadium": 4,
+      "seed": 56140,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

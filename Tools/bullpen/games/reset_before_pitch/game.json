@@ -1,0 +1,52 @@
+{
+  "about": "The console is reset before a pitch: the game is gone, so nobody quit",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          200,
+          150
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND"
+      }
+    },
+    {
+      "do": "reset"
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "game": {
+        "Quitter Team": "None"
+      }
+    },
+    {
+      "stream": "stat/quit.decode.<time>_Bullpen-Vs-Bullpen 2_<GameID>.json",
+      "writes": 1
+    }
+  ],
+  "categories": [
+    "game-flow"
+  ],
+  "made_by": {
+    "by": "leaving.py",
+    "situation": {
+      "innings_selected": 3,
+      "inning": 2,
+      "half": "top",
+      "outs": 1,
+      "runners": "1",
+      "lead": 1,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

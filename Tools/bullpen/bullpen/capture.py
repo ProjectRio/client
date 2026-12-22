@@ -19,9 +19,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-# <prefix><YYYYmmddTHHMMSS>_<away>-Vs-<home>_<game id>.json, prefix "", "decoded.", "quit." or
-# "quit.decode."
-_STAT_NAME = re.compile(r"^(?P<prefix>(?:quit\.)?(?:decoded?\.)?)(?P<time>\d{8}T\d{6})_"
+# <prefix><YYYYmmddTHHMMSS>_<away>-Vs-<home>_<game id>.json, prefix "", "decoded.", or "quit."
+# or "crash." with or without "decode."
+_STAT_NAME = re.compile(r"^(?P<prefix>(?:quit\.|crash\.)?(?:decoded?\.)?)(?P<time>\d{8}T\d{6})_"
                         r"(?P<players>.+)_(?P<game_id>[0-9a-f]+)\.json$")
 
 

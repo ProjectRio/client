@@ -1,0 +1,84 @@
+{
+  "about": "every character, logo and stadium, part 16 of 27",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          -30,
+          110
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          -30,
+          110
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          400,
+          250
+        ]
+      },
+      "field": {
+        "inputs": []
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "event": {
+        "Half Inning": 0,
+        "Result of AB": "Out",
+        "Pitch/Pitcher Char Id": "Toad(Y)",
+        "Pitch/Contact/First Fielder/Fielder Character": "Toad(Y)",
+        "Runner Batter/Runner Char Id": "Koopa(R)",
+        "Runner 1B/Runner Char Id": "Mario",
+        "Runner 2B/Runner Char Id": "Luigi"
+      }
+    },
+    {
+      "event": {
+        "Half Inning": 1,
+        "Result of AB": "Out",
+        "Pitch/Pitcher Char Id": "Toad(G)",
+        "Pitch/Contact/First Fielder/Fielder Character": "Toad(G)",
+        "Runner Batter/Runner Char Id": "Paratroopa(G)"
+      }
+    },
+    {
+      "check": "walk_off"
+    }
+  ],
+  "categories": [
+    "roster"
+  ],
+  "made_by": {
+    "rosters.py": 15
+  }
+}

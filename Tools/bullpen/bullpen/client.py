@@ -6,8 +6,10 @@ See Source/Core/Core/Bullpen.cpp for every command.
 
 from __future__ import annotations
 
+import atexit
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -23,6 +25,15 @@ WORKSPACE = REPO.parent  # the Rio workspace, if this checkout lives in one
 
 class BullpenError(RuntimeError):
     pass
+
+
+class BadStatFile(BullpenError):
+    """The tracker wrote something that can't be read."""
+
+
+def _tracker_regions() -> list[tuple[int, int]]:
+    from .tracker_memory import regions   # it imports this module
+    return regions()
 
 
 def _default_binary() -> Path:
@@ -112,18 +123,34 @@ class Bullpen:
     log_dir: Path | None = None
     # "Null" runs fastest but draws nothing; "Metal" (macOS) or "OGL" can take screenshots
     video: str = "Null"
+    # Do the work of drawing the game even with nothing to show it on. Without it runs are about three
+    # times as fast. The game's luck depends on its timing, so compare only runs with the same setting
+    draw: bool = False
+    # A text file of Gecko codes in Dolphin's format ("$Name [Author]", then its lines), all turned on
+    codes: Path | None = None
     # A folder for a copy of every stat file, HUD and Rio Web payload the tracker writes, in
     # order (see capture.py). The emulator makes it.
     capture: Path | None = None
     # Seconds to wait for any one reply. A long run is ~10 s at Null video speed, so a reply this
     # late means the emulator is stuck (e.g. on an alert), not busy
     reply_timeout: float = 300
+    # A Rio Web server on this machine to send games to, e.g. "http://127.0.0.1:5000". Without it
+    # the emulator sends nothing anywhere
+    rio_web: str | None = None
+    rio_keys: list[str] | None = None   # players 1 and 2's keys on that server
+    tag_set: int | None = None          # and the id of the game mode to play, from that server
+    # Frames between a pad being set and the game reading it, beyond the usual
+    input_delay: int = 0
+    # More command line options, e.g. netplay.py's
+    extra_args: list[str] = field(default_factory=list)
 
     proc: subprocess.Popen | None = None
     _sock: socket.socket | None = None
     _file = None
     _next_id: int = 0
     _own_user_dir: bool = False
+    # The stat files there were at each snapshot, so a restore can drop the later ones
+    _snapshot_files: dict[str, set[str]] = field(default_factory=dict)
 
     def start(self, timeout: float = 30.0) -> "Bullpen":
         if not self.binary.exists():
@@ -133,11 +160,17 @@ class Bullpen:
             raise BullpenError(f"no game at {self.iso}; set BULLPEN_ISO")
         _ensure_sys_dir(self.binary)
         if self.user_dir is None:
-            self.user_dir = Path(tempfile.mkdtemp(prefix="bullpen-user-"))
-            self._own_user_dir = True
+            self.own_user_dir("bullpen-user-")
         self.user_dir = Path(self.user_dir)
         (self.user_dir / "Config").mkdir(parents=True, exist_ok=True)
         (self.user_dir / "Config" / "Dolphin.ini").write_text(_DOLPHIN_INI)
+        if self.codes:
+            text = Path(self.codes).read_text(encoding="utf-8").strip()
+            names = [re.sub(r"\s*\[[^\]]*\]\s*$", "", line) for line in text.splitlines() if line.startswith("$")]
+            settings = self.user_dir / "GameSettings"
+            settings.mkdir(exist_ok=True)
+            (settings / "GYQE01.ini").write_text("\n".join(["[Gecko]", text, "[Gecko_Enabled]", *names, ""]),
+                                                 encoding="utf-8")
         self.log_dir = Path(self.log_dir or self.user_dir)
         self.log_dir.mkdir(parents=True, exist_ok=True)
         self.port = self.port or _free_port()
@@ -150,8 +183,17 @@ class Bullpen:
             args += ["--bullpen-paused"]
         if self.no_replays:
             args += ["--bullpen-no-replays"]
+        if self.draw:
+            args += ["--bullpen-draw"]
         if self.capture:
             args += ["--bullpen-capture", str(Path(self.capture).resolve())]
+        if self.rio_web:
+            args += ["--bullpen-rio-web", self.rio_web]
+        if self.rio_keys:
+            args += ["--bullpen-rio-keys", ",".join(self.rio_keys)]
+        if self.tag_set:
+            args += ["--bullpen-tag-set", str(self.tag_set)]
+        args += self.extra_args
         self.stdout_path = self.log_dir / "emulator_stdout.log"
         self.stderr_path = self.log_dir / "emulator_stderr.log"
         self.proc = subprocess.Popen(args, stdout=open(self.stdout_path, "w"),
@@ -171,7 +213,8 @@ class Bullpen:
                 time.sleep(0.05)
         self._sock.settimeout(self.reply_timeout)
         self._file = self._sock.makefile("rw", encoding="utf-8")
-        while not self.call("status").get("started"):
+        # A paused start stops once the first frame has run
+        while not (st := self.call("status")).get("started") or self.paused and (st["state"] != "paused" or not st["frame"]):
             if time.time() > deadline:
                 raise BullpenError("the game never started")
             time.sleep(0.05)
@@ -232,6 +275,24 @@ class Bullpen:
                 raise
             return self.call(cmd, addr=addr - 0x80000000, **params)
 
+    def step(self, frames: int = 1, *, pads: dict[int, dict | None] | None = None,
+             read: list[tuple[int, int]] | None = None, every: int = 0, until: list[dict] | None = None,
+             mode: str = "any", timeout: float = 300.0) -> dict:
+        """Act, run and look, in one round trip.
+
+        pads: what each controller holds from here on, by port, as pad() takes it ({"buttons": ["A"],
+        "stick": [255, 128]}), or None to let go; a port left out keeps what it had. read: stretches of
+        memory, [(address, length), ...]. The reply's "data" is their bytes, end to end, on the last
+        frame; with every=n, "samples" has them as they were on each nth frame."""
+        r = self.call("run", frames=frames, until=until, mode=mode, timeout=timeout, every=every or None,
+                      pads={str(p): v for p, v in pads.items()} if pads else None,
+                      read=[{"addr": a, "len": n} for a, n in read] if read else None)
+        if "data" in r:
+            r["data"] = bytes.fromhex(r["data"])
+        if "samples" in r:
+            r["samples"] = [bytes.fromhex(s) for s in r["samples"]]
+        return r
+
     def read(self, addr: int, size: int = 1, type: str | None = None, count: int | None = None):
         r = self._memory("read", addr, size=size, type=type, count=count)
         return r["values"] if "values" in r else r["value"]
@@ -242,6 +303,10 @@ class Bullpen:
 
     def write(self, addr: int, value, size: int = 1, type: str | None = None):
         return self._memory("write", addr, value=value, size=size, type=type)["value"]
+
+    def write_code(self, addr: int, instruction: int) -> int:
+        """Change an instruction of the game's code."""
+        return self._memory("write", addr, value=instruction, size=4, code=True)["value"]
 
     def pad(self, port: int = 0, buttons: list[str] | None = None, stick=None, cstick=None):
         return self.call("pad", port=port, buttons=buttons or [], stick=stick, cstick=cstick)
@@ -264,6 +329,60 @@ class Bullpen:
 
     def load_state(self, path) -> dict:
         return self.call("load_state", path=str(path))
+
+    def snapshot(self, name: str = "start") -> dict:
+        """Keep the whole game as it is now in the emulator's memory, stat tracker included."""
+        self._snapshot_files[name] = {p.name for p in self.stat_files_dir.glob("*.json")}
+        return self.call("snapshot", name=name)
+
+    def restore(self, name: str = "start") -> dict:
+        """Go back to a snapshot, as if the frames since had never run. Clears the pads, and deletes
+        the stat files written since, which would otherwise look like the next run's."""
+        reply = self.call("restore", name=name)
+        for path in self.stat_files_dir.glob("*.json"):
+            if path.name not in self._snapshot_files.get(name, set()):
+                path.unlink()
+        return reply
+
+    def drop_snapshot(self, name: str = "start") -> dict:
+        return self.call("drop_snapshot", name=name)
+
+    def movie(self) -> dict:
+        """Everything done to the game so far: the pads held on each frame, and the writes and resets.
+        It follows snapshots, so after restore() it's what led to the game as it is now. movie.py plays
+        it back."""
+        return self.call("movie")
+
+    def play_pads(self, runs: list) -> None:
+        """Script all four pads from here on: [[frames, pads in hex], ...], as movie() gives them."""
+        self.call("play_pads", pads=runs)
+
+    def reset(self) -> dict:
+        """Press the console's reset button. The game reboots over the next second or so of frames."""
+        return self.call("reset")
+
+    def stats(self, decoded: bool = True) -> dict:
+        """The stat file as it would be if the game ended now: finished events only."""
+        text = self.call("stats", decoded=decoded)["json"]
+        try:
+            return json.loads(text)
+        except ValueError as e:
+            line = text.splitlines()[getattr(e, "lineno", 1) - 1].strip()
+            raise BadStatFile(f"the stat file isn't valid JSON: {line}") from None
+
+    def start_capture(self, folder: Path | None) -> dict:
+        """Capture into this folder from here on, or stop with None."""
+        return self.call("capture", dir=str(Path(folder).resolve()) if folder else "")
+
+    def start_recording(self, path: Path) -> dict:
+        """Record what the stat tracker reads, every frame from here on, for replay.py. The tracker
+        has to be recorded from its start, so do this before the game begins."""
+        return self.call("record", path=str(Path(path).resolve()),
+                         regions=[list(r) for r in _tracker_regions()])
+
+    def stop_recording(self) -> int:
+        """Finish the recording; returns its frames."""
+        return self.call("record")["frames"]
 
     def screenshot(self, path, max_frames: int = 10) -> Path:
         """Save the next frame as a PNG. Advances the game a frame or two."""
@@ -301,10 +420,15 @@ class Bullpen:
                 self.proc.kill()
                 self.proc.wait()
         self.proc = None
+        if self._own_user_dir:   # nearly all of it, and there can be thousands of these in a run
+            shutil.rmtree(Path(self.user_dir) / "GC", ignore_errors=True)
 
-    def remove_user_dir(self) -> None:
-        if self._own_user_dir and self.user_dir and Path(self.user_dir).exists():
-            shutil.rmtree(self.user_dir, ignore_errors=True)
+    def own_user_dir(self, prefix: str) -> None:
+        """Make a throwaway user folder. It goes when Python exits, so a game's stat file can still be
+        read once the emulator has closed."""
+        self.user_dir = Path(tempfile.mkdtemp(prefix=prefix))
+        self._own_user_dir = True
+        atexit.register(shutil.rmtree, self.user_dir, ignore_errors=True)
 
     def __enter__(self) -> "Bullpen":
         return self.start() if self.proc is None else self

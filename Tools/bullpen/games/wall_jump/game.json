@@ -1,0 +1,33 @@
+{
+  "about": "the right fielder jumps off the wall and catches a fly ball",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          640,
+          360,
+          160
+        ]
+      },
+      "field": {
+        "wall_jump": true
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Caught",
+        "Pitch/Contact/First Fielder/Fielder Action": "Walljump"
+      }
+    }
+  ],
+  "categories": [
+    "fielding"
+  ],
+  "made_by": {}
+}

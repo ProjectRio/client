@@ -1,0 +1,45 @@
+{
+  "about": "A bunt wins the game with the batter thrown out at first: the game doesn't count that out for the pitcher",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "bunt": {
+        "aim": null,
+        "pull_back": false
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {
+    "from": "explore.py",
+    "found": "box/Outs Pitched: Away # #) Outs Pitched: the events add up to #, the game counted #",
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "bottom",
+      "outs": 0,
+      "balls": 0,
+      "strikes": 0,
+      "runners": "3",
+      "lead": 0,
+      "batter": 8,
+      "stars": [
+        4,
+        1
+      ],
+      "stadium": 0,
+      "seed": 140430,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

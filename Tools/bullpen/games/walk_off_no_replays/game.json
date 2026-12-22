@@ -1,6 +1,22 @@
 {
-  "about": "the same walk-off with replays off (fix 5)",
-  "plan": [],
+  "about": "a single in the bottom of the last inning wins the game, with the client's Disable Replays on",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          704,
+          200,
+          150
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND"
+      }
+    }
+  ],
   "pen": {
     "no_replays": true
   },
@@ -12,18 +28,5 @@
   "categories": [
     "game-flow"
   ],
-  "made_by": {
-    "from": "pr181.walk_off_no_replays",
-    "hud_args": {
-      "lead": 0,
-      "innings_selected": 3,
-      "inning": 3,
-      "half": "top",
-      "outs": 2,
-      "balls": 0,
-      "strikes": 2,
-      "runners": "none"
-    },
-    "boot": false
-  }
+  "made_by": {}
 }

@@ -1,0 +1,38 @@
+{
+  "about": "A star pitch taken for a strike, then a pickoff attempt: the second event has no pitch",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "star"
+    },
+    {
+      "do": "at_bat",
+      "pause": true,
+      "pickoff": "FIRST"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "event": {
+        "Pitch/Star Pitch": 1
+      }
+    }
+  ],
+  "categories": [
+    "web"
+  ],
+  "made_by": {},
+  "known": [
+    {
+      "rule": "web",
+      "about": "Rio Web reads the pitch of an event that has none, and drops the whole game"
+    }
+  ]
+}

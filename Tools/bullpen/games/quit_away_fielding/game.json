@@ -1,0 +1,42 @@
+{
+  "about": "The away team quits while fielding, mid at bat",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    },
+    {
+      "do": "quit",
+      "port": 0
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "game": {
+        "Quitter Team": "Away"
+      }
+    },
+    {
+      "stream": "stat/quit.decode.<time>_Bullpen-Vs-Bullpen 2_<GameID>.json",
+      "writes": 1
+    }
+  ],
+  "categories": [
+    "game-flow"
+  ],
+  "made_by": {
+    "by": "leaving.py",
+    "situation": {
+      "innings_selected": 3,
+      "inning": 2,
+      "half": "bottom",
+      "outs": 1,
+      "runners": "1",
+      "lead": 1,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

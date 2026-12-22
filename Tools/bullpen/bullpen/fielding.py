@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 import struct
 from typing import Callable
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 
 from . import msb
@@ -20,6 +21,8 @@ from .msb import REL_BSS, A, cond
 G_FIELDERS = REL_BSS + 0x2E288        # InMemFielder[9]
 FIELDER_SIZE = 0x268
 G_BALL = REL_BSS + 0x2FA58            # InMemBallType
+BALL_VELOCITY = G_BALL + 0x318       # physicsSubstruct.velocity, x y z
+WALL_DISTANCE = G_BALL + 0x19E0      # wallAndBallIntersectionDistFromHome
 G_FIELDING_LOGIC = REL_BSS + 0x31670  # g_FieldingLogic_s, 0x150 bytes
 
 POSITIONS = ("P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF")
@@ -282,8 +285,80 @@ def trace_play(pen: Bullpen, max_frames: int = 1800, fielders: bool = True,
         if driver is not None:
             driver.step(pen, frame)
     if driver is not None:
-        pen.pad_clear(driver.port)
+        driver.stop(pen)
     return trace
+
+
+class Inputs:
+    """A driver that plays a script: [[frame after contact, buttons, stick (optional)], ...], each
+    held until the next."""
+
+    def __init__(self, port: int, steps: list[list]):
+        self.port, self.steps = port, sorted(steps, key=lambda s: s[0])
+
+    def start(self, pen: Bullpen, frame: Frame) -> None:
+        self.step(pen, frame)
+
+    def step(self, pen: Bullpen, frame: Frame) -> None:
+        while self.steps and self.steps[0][0] <= frame.frame:
+            _, buttons, *stick = self.steps.pop(0)
+            pen.pad(self.port, buttons=buttons, stick=stick[0] if stick else None)
+
+    def stop(self, pen: Bullpen) -> None:
+        pen.pad_clear(self.port)
+
+
+def script(pen: Bullpen, port: int, steps: list[list]) -> None:
+    """Give a controller the same kind of script to play on its own from this frame on."""
+    if not steps:
+        return
+    steps = sorted(steps, key=lambda s: s[0])
+    out = [{"frames": steps[0][0]}] if steps[0][0] else []
+    for i, (at, buttons, *stick) in enumerate(steps):
+        until = steps[i + 1][0] if i + 1 < len(steps) else at + 600
+        if until > at:
+            out.append({"frames": until - at, "buttons": buttons, "stick": stick[0] if stick else None})
+    pen.pad_script(port, out)
+
+
+class Both:
+    """Several drivers at once, one to a controller."""
+
+    def __init__(self, drivers: list):
+        self.drivers = drivers
+
+    def start(self, pen: Bullpen, frame: Frame) -> None:
+        for d in self.drivers:
+            d.start(pen, frame)
+
+    def step(self, pen: Bullpen, frame: Frame) -> None:
+        for d in self.drivers:
+            d.step(pen, frame)
+
+    def stop(self, pen: Bullpen) -> None:
+        for d in self.drivers:
+            d.stop(pen)
+
+
+BOBBLE_ARRAY = 0x4714  # game REL .data: BobbleArray[mode][character class][6], percent chances
+
+
+@contextmanager
+def certain_bobble(pen: Bullpen):
+    """While this is on, a fielder who could drop the ball does (calculateBobble): the first to
+    touch it, off neither a wall nor five frames of rolling. Super Catch still never drops it."""
+    from .symbols import rel_sections
+    table = rel_sections(pen)["game"][".data"] + BOBBLE_ARRAY
+    chances = pen.read_bytes(table, 24)
+    if max(chances) > 20 or min(chances) < 1:
+        raise BullpenError(f"the game's bobble chances aren't where they should be ({table:#x})")
+    for i in range(0, 24, 4):
+        pen.write(table + i, 0x64646464, 4)
+    try:
+        yield
+    finally:
+        for i in range(0, 24, 4):
+            pen.write(table + i, int.from_bytes(chances[i:i + 4], "big"), 4)
 
 
 # --- Fielding for a human team -------------------------------------------------------------------
@@ -397,6 +472,17 @@ class GoodFielder:
       runner from third to touch home, then throw. hold_stick (dx, dz) walks the fielder that
       way while holding, out of a runner's path: a runner who reaches the fielder is tagged out.
 
+    - With select, that button is held from select_at frames after contact until the ball is fielded,
+      for the Manual Fielder Select codes: then it steers whoever the code picked.
+
+    - With wall_jump, a fielder who can jump off the wall (Mario, Luigi, Toadette, Bowser Jr) runs to
+      where the ball crosses it and does, as wallJumpInitialization asks: A while running at the
+      spot, within 7 of it, 25 to 50 frames before the ball gets there.
+
+    - With wild [vx, vy, vz], the first throw leaves the hand at that velocity instead, such as
+      [1.2, 0.5, -0.2] over the first base stands. No fielder throws a ball away by themself; this
+      is how to see what the game does when one leaves the field.
+
     One frame after contact it also records pyrio's plan for every position
     (pyrio.geometry.find_catch on the same flight), to compare with what happened.
     """
@@ -408,7 +494,8 @@ class GoodFielder:
 
     def __init__(self, port: int, *, throw_to: str | None = "FIRST", sprint: bool = True,
                  hold_until: "Callable[[Bullpen, Frame], bool] | None" = None,
-                 hold_stick: tuple[float, float] | None = None):
+                 hold_stick: tuple[float, float] | None = None, select: str | None = None, select_at: int = 20,
+                 wall_jump: bool = False, wild: list[float] | None = None):
         if throw_to not in (None, "FIRST", "SECOND", "THIRD", "HOME"):
             raise BullpenError(f"throw_to is FIRST, SECOND, THIRD, HOME or None, not {throw_to}")
         self.port = port
@@ -416,6 +503,9 @@ class GoodFielder:
         self.sprint = sprint
         self.hold_until = hold_until
         self.hold_stick = hold_stick
+        self.select, self.select_at = select, select_at
+        self.wall_jump = wall_jump
+        self.wild = wild
         self.log = FieldingLog()
         self._path: list[tuple[float, float, float]] = []
         self._plans: dict[int, CatchPlan] = {}
@@ -427,6 +517,9 @@ class GoodFielder:
 
     def start(self, pen: Bullpen, frame: Frame) -> None:
         self._path = [tuple(frame.ball.pos)]
+
+    def stop(self, pen: Bullpen) -> None:
+        pen.pad_clear(self.port)
 
     def _plan(self, pen: Bullpen, frame: Frame) -> None:
         from pyrio import Character, Position
@@ -465,6 +558,11 @@ class GoodFielder:
         self.log.a_presses.append((frame.frame, POSITIONS[who], why))
         return ["A"]
 
+    def _pad(self, pen: Bullpen, frame: Frame, buttons: list[str], stick=None) -> None:
+        if self.select and frame.frame >= self.select_at and frame.ball.state in ("HIT", "LOOSE"):
+            buttons = [*buttons, self.select]
+        pen.pad(self.port, buttons=buttons, stick=stick)
+
     def step(self, pen: Bullpen, frame: Frame) -> None:
         from pyrio import Character
 
@@ -474,6 +572,10 @@ class GoodFielder:
             self._path.append(tuple(ball.pos))
         if t == 1 and frame.fielders:
             self._plan(pen, frame)
+        if self.wild and ball.state == "THROWN":
+            for i, v in enumerate(self.wild):
+                pen.write(BALL_VELOCITY + 4 * i, v, type="f32")
+            self.wild = None
         sel = pen.read(SELECTED_FIELDER, type="s16")
         if sel != self._selected:
             self._selected = sel
@@ -487,22 +589,34 @@ class GoodFielder:
             if ready and self.hold_until is not None and not self.hold_until(pen, frame):
                 self.log.held = [self.log.held[0] if self.log.held else t, t]
                 stick = stick_toward(*self.hold_stick) if self.hold_stick else None
-                pen.pad(self.port, buttons=[], stick=stick)
+                self._pad(pen, frame, buttons=[], stick=stick)
             elif ready:
                 self._thrown = True
                 way = {"FIRST": (1, 0), "SECOND": (0, 1), "THIRD": (-1, 0), "HOME": (0, -1)}
-                pen.pad(self.port, buttons=["A"], stick=stick_toward(*way[self.throw_to]))
+                self._pad(pen, frame, buttons=["A"], stick=stick_toward(*way[self.throw_to]))
             else:
-                pen.pad(self.port, buttons=[])
+                self._pad(pen, frame, buttons=[])
             return
         if not 0 <= sel < 9 or not frame.fielders or ball.state not in ("HIT", "LOOSE"):
-            pen.pad(self.port, buttons=[])
+            self._pad(pen, frame, buttons=[])
             return
         me = frame.fielders[sel]
         if me.catch_animation or me.is_jump:
-            pen.pad(self.port, buttons=[])
+            self._pad(pen, frame, buttons=[])
             return
         future = read_future(pen)
+        if self.wall_jump and ball.contact_result == "IN_AIR" and sel not in self._pressed:
+            wall = pen.read(WALL_DISTANCE, type="f32") - 1
+            k = next((k for k, p in enumerate(future) if math.hypot(p[0], p[2]) > wall), None)
+            if k is not None and k >= 25:
+                dx, dz = future[k][0] - me.pos[0], future[k][2] - me.pos[2]
+                dist = math.hypot(dx, dz)
+                if k < 50 and dist < 6.9:
+                    buttons = self._press(frame, sel, "wall jump")
+                else:
+                    buttons = ["B"] if t % 2 == 0 and dist > 9 else []
+                self._pad(pen, frame, buttons=buttons, stick=stick_toward(dx, dz))
+                return
         jog = Character(me.char_id).attributes.jogging_speed
         cap = jog * (1.4 if self.sprint else 1.0)
         v, run, reach = me.velocity, 0.0, [0.0]
@@ -561,4 +675,4 @@ class GoodFielder:
             if self.log.took_over is None:
                 self.log.took_over = t
         self.log.steps.append((t, POSITIONS[sel], target_k, stick, buttons))
-        pen.pad(self.port, buttons=buttons, stick=stick)
+        self._pad(pen, frame, buttons=buttons, stick=stick)

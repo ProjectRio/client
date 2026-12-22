@@ -34,8 +34,10 @@ Each item:
                   {"write": {"stream": glob, "text": regex}}  some captured write of a stream
                                           (e.g. "web/ongoing_update"), optionally with text matching
                   {"all": [detector, ...]} every one of them
+                  {"not": detector}       it isn't so
                 or null until one is written. A sweep item with no detector and a note in
-                "needs" is one the tracker gives no sign of: it needs a Bullpen-only trace.
+                "needs" is one the tracker gives no sign of: it needs a Bullpen-only trace
+                (Bullpen::Trace in the tracker, a "Bullpen: ..." line in the log).
     gap         set for a known gap no game can reach yet (e.g. "quit", "netplay")
 
 --from-tracker rewrites only the items it made ("source": "tracker"). To change one's class,
@@ -324,6 +326,8 @@ def detect(det: dict | None, stat, huds: list, log: str, writes: list) -> bool:
     if not det:
         return False
     from . import games  # games imports nothing from here, so no cycle
+    if "not" in det:
+        return not detect(det["not"], stat, huds, log, writes)
     if "all" in det:
         return all(detect(d, stat, huds, log, writes) for d in det["all"])
     if "value" in det:
@@ -362,7 +366,7 @@ def _plain(stat):
 def problems_in(items: list[dict]) -> list[str]:
     """Mistakes in the inventory: repeated ids, unknown categories or reach, detectors of no kind."""
     out, seen = [], set()
-    kinds = ("value", "log", "event", "check", "write", "all")
+    kinds = ("value", "log", "event", "check", "write", "all", "not")
     for i in items:
         if i["id"] in seen:
             out.append(f"{i['id']} is listed twice")
@@ -378,7 +382,7 @@ def problems_in(items: list[dict]) -> list[str]:
             d = stack.pop()
             if not any(k in d for k in kinds):
                 out.append(f"{i['id']} has a detector of no known kind: {d}")
-            stack += d.get("all", [])
+            stack += d.get("all", []) + ([d["not"]] if "not" in d else [])
     return out
 
 

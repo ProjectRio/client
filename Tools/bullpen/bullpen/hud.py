@@ -139,13 +139,14 @@ def boot_hud(out_dir: Path, *, innings_selected: int, inning: int, half: str, ou
              roster_away: list[str] | None = None, roster_home: list[str] | None = None,
              captains: tuple[int, int] = (0, 0), positions: list[int] = DEFAULT_POSITIONS,
              stadium: int = 0, stars: tuple[int, int] = (0, 0), star_skills: bool = True,
-             mercy: bool = True, seed: int | None = None) -> Path:
+             mercy: bool = True, logos: tuple[int, int] | None = None, seed: int | None = None) -> Path:
     """Write hud.json for a situation straight away, with no game played up to it.
 
     Same situation arguments as make_hud. batter: the batting side's slot at the plate; the
     runners are the batters before it, the most recent on the lowest base. Rosters default to
     two fixed teams; seed picks 18 other characters at random instead (captains first in each
-    team's list), for a search that wants other pitchers, fielders and runners.
+    team's list), for a search that wants other pitchers, fielders and runners. logos are the team
+    names the game gives the rosters, unless given (away, home).
     """
     import random
     from pyrio import Character
@@ -185,7 +186,7 @@ def boot_hud(out_dir: Path, *, innings_selected: int, inning: int, half: str, ou
         logo = team_name(lineup, lineup[cap])
         if logo is None:
             raise BullpenError(f"{lineup[cap].label} can't captain a team")
-        hud[f"{label} Logo"] = int(logo)
+        hud[f"{label} Logo"] = int(logo) if logos is None else logos[0 if label == "Away" else 1]
         for slot, char in enumerate(lineup):
             a = char.attributes
             hud[f"{label} Roster {slot}"] = {

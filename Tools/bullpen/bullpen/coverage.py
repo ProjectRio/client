@@ -61,8 +61,8 @@ def collect(run_dir: Path, label: str | None = None) -> dict:
         use = label if label in labels else labels[0]
         writes = capture.load(game_dir / use / "capture")
         stat = games.decoded_stat_file(writes)
-        if stat is None:
-            continue
+        if stat is None:    # a run that wrote no stat file still counts for what its log shows
+            stat = jsondiff.parse("{}")[0]
         played.append(game_dir.name)
         for path in FIELDS:
             for v in games._values(stat, path):

@@ -8875,8 +8875,8 @@
       "codes": [
         255
       ],
-      "class": "target",
-      "reason": "",
+      "class": "internal",
+      "reason": "Only written for a type other than 255, so the stat file never says Miss",
       "categories": [
         "at-bat"
       ],
@@ -8895,6 +8895,10 @@
           ],
           "equals": "Miss"
         }
+      },
+      "override": {
+        "class": "internal",
+        "reason": "Only written for a type other than 255, so the stat file never says Miss"
       }
     },
     {
@@ -10124,8 +10128,8 @@
       "codes": [
         1
       ],
-      "class": "target",
-      "reason": "",
+      "class": "internal",
+      "reason": "logFielderBobble only logs a bobble above 1, so the stat file never says it",
       "categories": [
         "fielding"
       ],
@@ -10145,6 +10149,10 @@
           ],
           "equals": "Slide/stun lock"
         }
+      },
+      "override": {
+        "class": "internal",
+        "reason": "logFielderBobble only logs a bobble above 1, so the stat file never says it"
       }
     },
     {
@@ -10475,8 +10483,8 @@
       "codes": [
         1
       ],
-      "class": "target",
-      "reason": "",
+      "class": "unreasonable",
+      "reason": "The game turns a requested steal into a normal or perfect one before the pitch reaches the batter, and a pickoff clears it. Pressing it on every frame of a pitch and of a pickoff never left it as Ready",
       "categories": [
         "baserunning"
       ],
@@ -10494,6 +10502,10 @@
           ],
           "equals": "Ready"
         }
+      },
+      "override": {
+        "class": "unreasonable",
+        "reason": "The game turns a requested steal into a normal or perfect one before the pitch reaches the batter, and a pickoff clears it. Pressing it on every frame of a pitch and of a pickoff never left it as Ready"
       }
     },
     {
@@ -12142,8 +12154,7 @@
       "categories": [
         "game-flow"
       ],
-      "reach": "record",
-      "gap": "quit",
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -12168,8 +12179,7 @@
       "categories": [
         "game-flow"
       ],
-      "reach": "record",
-      "gap": "quit",
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -12194,8 +12204,7 @@
       "categories": [
         "game-flow"
       ],
-      "reach": "record",
-      "gap": "quit",
+      "reach": "search",
       "detector": {
         "value": {
           "stream": "stat",
@@ -13062,8 +13071,25 @@
         "game-flow"
       ],
       "reach": "search",
-      "detector": null,
-      "needs": "a run that isn't a match, checking nothing is written; Bullpen only boots matches"
+      "detector": {
+        "all": [
+          {
+            "log": "Bullpen: event state UNDEFINED -> INIT_EVENT"
+          },
+          {
+            "not": {
+              "log": "PREGAME->INGAME"
+            }
+          },
+          {
+            "not": {
+              "write": {
+                "stream": "*"
+              }
+            }
+          }
+        ]
+      }
     },
     {
       "id": "path.game.INGAME_to_ENDGAME",
@@ -13189,8 +13215,22 @@
         "game-flow"
       ],
       "reach": "search",
-      "detector": null,
-      "needs": "two games in one emulator (back-to-back games, a next step)"
+      "detector": {
+        "all": [
+          {
+            "write": {
+              "stream": "stat/quit.decode.*",
+              "text": "\"Loaded from HUD\": 1"
+            }
+          },
+          {
+            "write": {
+              "stream": "stat/quit.decode.*",
+              "text": "\"Loaded from HUD\": 0"
+            }
+          }
+        ]
+      }
     },
     {
       "id": "path.event.INIT_EVENT.at_bat_starts",
@@ -13221,10 +13261,10 @@
       "categories": [
         "game-flow"
       ],
-      "reach": "record",
-      "detector": null,
-      "needs": "a Bullpen-only trace of state changes: the tracker logs nothing that tells this path apart",
-      "gap": "quit"
+      "reach": "search",
+      "detector": {
+        "log": "Quit detected(?:(?!event state)[\\s\\S])*?event state INIT_EVENT -> GAME_OVER"
+      }
     },
     {
       "id": "path.event.WAITING_FOR_EVENT.quit",
@@ -13238,10 +13278,10 @@
       "categories": [
         "game-flow"
       ],
-      "reach": "record",
-      "detector": null,
-      "needs": "a Bullpen-only trace of state changes: the tracker logs nothing that tells this path apart",
-      "gap": "quit"
+      "reach": "search",
+      "detector": {
+        "log": "Quit detected(?:(?!event state)[\\s\\S])*?event state WAITING_FOR_EVENT -> GAME_OVER"
+      }
     },
     {
       "id": "path.event.WAITING_FOR_EVENT.ongoing_update",
@@ -13602,8 +13642,9 @@
         "game-flow"
       ],
       "reach": "search",
-      "detector": null,
-      "needs": "a Bullpen-only trace of state changes: the tracker logs nothing that tells this path apart"
+      "detector": {
+        "log": "Bullpen: waiting out a replay"
+      }
     },
     {
       "id": "path.event.FINAL_RESULT.quit_in_replay",
@@ -13617,10 +13658,10 @@
       "categories": [
         "game-flow"
       ],
-      "reach": "record",
-      "detector": null,
-      "needs": "a Bullpen-only trace of state changes: the tracker logs nothing that tells this path apart",
-      "gap": "quit"
+      "reach": "search",
+      "detector": {
+        "log": "Quit detected(?:(?!event state)[\\s\\S])*?event state FINAL_RESULT -> GAME_OVER"
+      }
     },
     {
       "id": "path.event.FINAL_RESULT.first_post",
@@ -13813,8 +13854,8 @@
       "about": "A HUD write before the inning is read is {}",
       "where": "MSB_StatTracker.cpp getHUDJSON, inning 0",
       "how": "a HUD written before logGameInfo reads the inning",
-      "class": "target",
-      "reason": "",
+      "class": "unreasonable",
+      "reason": "Both HUD writes come after logGameInfo has read the inning",
       "categories": [
         "hud"
       ],
@@ -13839,10 +13880,10 @@
       "categories": [
         "hud"
       ],
-      "reach": "record",
-      "detector": null,
-      "needs": "two Bullpens in netplay",
-      "gap": "netplay"
+      "reach": "search",
+      "detector": {
+        "log": "Bullpen: no HUD written after a desync"
+      }
     },
     {
       "id": "path.logPitch.no_swing",
@@ -13890,9 +13931,10 @@
       "categories": [
         "at-bat"
       ],
-      "reach": "record",
-      "detector": null,
-      "needs": "the SWING log line, read with the team's stars: a check, not a pattern"
+      "reach": "search",
+      "detector": {
+        "log": "Bullpen: star swing without enough stars"
+      }
     },
     {
       "id": "path.logContactResult.landed",
@@ -14194,8 +14236,9 @@
         "at-bat"
       ],
       "reach": "search",
-      "detector": null,
-      "needs": "whether logContactResult saw LANDED first; a trace, or a check of the HUD 'b' write"
+      "detector": {
+        "log": "Bullpen: foul after landing"
+      }
     },
     {
       "id": "path.logFinalResults.force_credits_fielder",
@@ -14210,8 +14253,9 @@
         "fielding"
       ],
       "reach": "search",
-      "detector": null,
-      "needs": "a check of Outs Per Position against the play's first fielder"
+      "detector": {
+        "log": "Bullpen: force out credited to the first fielder"
+      }
     },
     {
       "id": "path.logRunnerEvents.out",
@@ -14317,7 +14361,7 @@
       "categories": [
         "game-flow"
       ],
-      "reach": "record",
+      "reach": "search",
       "detector": {
         "all": [
           {
@@ -14329,8 +14373,7 @@
             }
           }
         ]
-      },
-      "gap": "quit"
+      }
     },
     {
       "id": "path.onGameQuit.after_reset",
@@ -14344,10 +14387,20 @@
       "categories": [
         "game-flow"
       ],
-      "reach": "record",
-      "detector": null,
-      "needs": "a quit item reading Quitter Team for a reset; Bullpen can't reset mid game yet",
-      "gap": "quit"
+      "reach": "search",
+      "detector": {
+        "all": [
+          {
+            "write": {
+              "stream": "stat/quit.decode.*",
+              "text": "\"Quitter Team\": \"None\""
+            }
+          },
+          {
+            "log": "Quit detected"
+          }
+        ]
+      }
     },
     {
       "id": "path.onGameQuit.drops_event",
@@ -14361,10 +14414,10 @@
       "categories": [
         "game-flow"
       ],
-      "reach": "record",
-      "detector": null,
-      "needs": "a check that the last event is a finished one",
-      "gap": "quit"
+      "reach": "search",
+      "detector": {
+        "log": "Init event \\d+(?:(?!Logging Final Result)[\\s\\S])*?Quit detected"
+      }
     },
     {
       "id": "path.fielders.collect",

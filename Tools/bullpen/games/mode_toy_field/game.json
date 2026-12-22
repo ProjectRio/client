@@ -1,0 +1,28 @@
+{
+  "about": "Toy field isn't recorded: nothing is written",
+  "plan": [
+    {
+      "do": "mode",
+      "mode": "toy field"
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "stream": "hud/decoded.hud.json",
+      "writes": 0
+    },
+    {
+      "stream": "web/populate_db",
+      "writes": 0
+    }
+  ],
+  "categories": [
+    "game-flow"
+  ],
+  "made_by": {
+    "by": "leaving.py"
+  }
+}

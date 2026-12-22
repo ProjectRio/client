@@ -1,0 +1,44 @@
+{
+  "about": "the fielder closest to the ball picked with R, by the code Rio gives players now",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          60,
+          150
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND",
+        "select": "R"
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Pitch/Contact/First Fielder/Fielder Manual Selected": {
+          "not": "No Selected Char"
+        }
+      }
+    }
+  ],
+  "categories": [
+    "fielding"
+  ],
+  "made_by": {},
+  "known": [
+    {
+      "rule": "event",
+      "event": {
+        "Pitch/Contact/First Fielder/Fielder Manual Selected": "Closest to Ball"
+      },
+      "about": "The Manual Fielder Select code players have now numbers its buttons differently, so R is recorded as Pitcher, Y as Catcher and X as Closest to Ball"
+    }
+  ]
+}

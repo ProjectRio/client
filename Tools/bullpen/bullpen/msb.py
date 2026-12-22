@@ -175,7 +175,20 @@ def wait_for_game_start(pen: Bullpen, max_frames: int = 6000) -> dict:
     r = pen.run(until=[cond(A.GameHasStarted, 1)], frames=max_frames)
     if not r["matched"]:
         raise BullpenError("the game never reached its first at bat")
+    _flush_runner_clear(pen)
     return r
+
+
+# running_resetRunners' stores, which Boot To Match skips while it loads a HUD's runners (ProjectRio-Modding
+# docs/boot_to_match.md) and then puts back without ICInvalidateRange. Until it does that, the skipping
+# version can go on running: Yoshi Park and DK Jungle start every half-inning with the last one's runners
+_RUNNER_CLEAR = {0x806C9420: 0xB0650234, 0x806C9450: 0xB06500E0, 0x806C9480: 0xB06500E0}
+
+
+def _flush_runner_clear(pen: Bullpen) -> None:
+    for addr, instruction in _RUNNER_CLEAR.items():
+        if pen.read(addr, 4) == instruction:
+            pen.write_code(addr, instruction)
 
 
 def wait_for_pitch_ready(pen: Bullpen, max_frames: int = 4000) -> dict:

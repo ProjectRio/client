@@ -1,0 +1,52 @@
+{
+  "about": "Bobble 'Fireball'",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          704,
+          60,
+          150
+        ],
+        "star": true
+      },
+      "field": {
+        "throw_to": null
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "target": "value.Bobble.Fireball"
+    }
+  ],
+  "categories": [
+    "fielding"
+  ],
+  "made_by": {
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "lead": 6,
+      "home_player": "Bullpen 2",
+      "outs": 0,
+      "runners": "none",
+      "stars": [
+        5,
+        5
+      ],
+      "batter": 0,
+      "captains": [
+        0,
+        0
+      ]
+    }
+  }
+}

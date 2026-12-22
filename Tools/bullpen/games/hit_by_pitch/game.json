@@ -1,0 +1,44 @@
+{
+  "about": "AtBatResult 'Walk (HBP)'; PITCH_RESULT to PLAY_OVER: a hit by pitch",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "curve": "left"
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "target": "value.AtBatResult.Walk (HBP)"
+    },
+    {
+      "target": "path.event.PITCH_RESULT.hbp"
+    }
+  ],
+  "categories": [
+    "at-bat"
+  ],
+  "made_by": {
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "bottom",
+      "outs": 2,
+      "balls": 1,
+      "strikes": 2,
+      "runners": "loaded",
+      "lead": -6,
+      "batter": 3,
+      "stars": [
+        2,
+        3
+      ],
+      "stadium": 0,
+      "seed": 203385,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

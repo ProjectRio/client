@@ -36,7 +36,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import capture, changes, games, jsondiff, report, situations
+from . import answer_key, capture, changes, games, jsondiff, report, situations
 from .client import BullpenError
 
 
@@ -66,6 +66,8 @@ class GameReport:
     errors: dict[str, str] = field(default_factory=dict)          # label: why it couldn't be played
     expectations: dict[str, list[str]] = field(default_factory=dict)  # label: failures
     run_problems: dict[str, list[str]] = field(default_factory=dict)  # label: problems within one run
+    # label: where the stats are wrong by the answer key, but no more wrong than the base's
+    known_wrong: dict[str, list[str]] = field(default_factory=dict)
     differences: dict[str, list[Finding]] = field(default_factory=dict)  # label: vs the base
     allowed: dict[str, list[Finding]] = field(default_factory=dict)
     notes: dict[str, list[Finding]] = field(default_factory=dict)  # formatting only, unless --strict
@@ -85,7 +87,7 @@ class GameReport:
             return {k: [x.describe() for x in v] for k, v in d.items()}
         return {"about": self.about, "ok": self.ok, "seconds": self.seconds, "writes": self.writes,
                 "errors": self.errors, "expectations": self.expectations,
-                "run_problems": self.run_problems, "differences": f(self.differences),
+                "run_problems": self.run_problems, "known_wrong": self.known_wrong, "differences": f(self.differences),
                 "allowed": f(self.allowed), "notes": f(self.notes)}
 
 
@@ -106,9 +108,13 @@ class Options:
 
 def run_problems(writes: list[capture.Write]) -> list[str]:
     """What's wrong inside one build's output, whatever the other build did: output that isn't
-    JSON, a run-to-run field of the wrong form, or more than one game id."""
+    JSON, a run-to-run field of the wrong form, or more than one game id (unless one game wrote its
+    stat file before the next began)."""
     problems = []
     ids: dict[str, set[str]] = {}
+    current: str | None = None
+    over: set[str] = set()      # games whose stat file is written
+    mixed = False
     for w in writes:
         value, error = jsondiff.parse(w.text)
         if error:
@@ -118,11 +124,18 @@ def run_problems(writes: list[capture.Write]) -> list[str]:
         problems += [f"{w.stream} (seq {w.seq}): {p}" for p in m.problems]
         for gid in m.game_ids:
             ids.setdefault(gid, set()).add(w.stream)
-        if w.group == "stat":
-            gid = capture.stat_name_game_id(w.name)
-            if gid:
-                ids.setdefault(gid, set()).add(f"{w.stream} (file name)")
-    if len(ids) > 1:
+        named = capture.stat_name_game_id(w.name) if w.group == "stat" else None
+        if named:
+            ids.setdefault(named, set()).add(f"{w.stream} (file name)")
+        here = set(m.game_ids) | ({named} if named else set())
+        mixed |= len(here) > 1
+        for gid in here:
+            # A new game may start once the last one's file is written, and the last one is then done
+            mixed |= current is not None and gid != current and (current not in over or gid in over)
+            current = gid
+        if named:
+            over.add(named)
+    if mixed:
         problems.append("outputs carry different game ids: " +
                         "; ".join(f"{gid} in {', '.join(sorted(s))}" for gid, s in sorted(ids.items())))
     return problems
@@ -248,6 +261,7 @@ def run_game(game: games.Game, labels: list[tuple[str, Path]], out_dir: Path, op
         runs = [games.Run(game.name, label, game_dir / label / "capture", game_dir / label / "user")
                 for label, _ in labels]
     writes = {}
+    wrong: dict[str, list[str]] = {}
     for run in runs:
         rep.seconds[run.label] = run.seconds
         if run.error:
@@ -259,9 +273,14 @@ def run_game(game: games.Game, labels: list[tuple[str, Path]], out_dir: Path, op
             continue
         writes[run.label] = w
         rep.writes[run.label] = len(w)
-        rep.expectations[run.label] = games.check_expectations(game, w)
+        rep.expectations[run.label] = games.check_expectations(game, w, run.log())
         rep.run_problems[run.label] = run_problems(w) + run.disk_problems
+        wrong[run.label] = [str(p) for p in answer_key.check_run(game_dir / run.label)]
     base_label = labels[0][0]
+    for label, problems in wrong.items():
+        known = problems if label == base_label else [p for p in problems if p in wrong.get(base_label, [])]
+        rep.known_wrong[label] = known
+        rep.run_problems[label] += [f"answer key: {p}" for p in problems if p not in known]
     if base_label in writes:
         locate, rep.event_tags, rep.event_summary = situations.for_run(writes[base_label])
         for label, w in writes.items():
@@ -312,6 +331,9 @@ def print_report(rep: GameReport, base_label: str) -> None:
     for label, probs in rep.run_problems.items():
         for p in probs:
             print(f"    {label}: {p}")
+    for label, probs in rep.known_wrong.items():
+        for p in probs:
+            print(f"    {label}: wrong by the answer key{'' if label == base_label else ', as in ' + base_label}: {p}")
     for label, diffs in rep.differences.items():
         lines = grouped(diffs)
         for line in lines[:40]:

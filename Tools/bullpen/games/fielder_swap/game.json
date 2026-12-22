@@ -1,0 +1,34 @@
+{
+  "about": "the pitcher and third baseman trade places, and the new pitcher catches a pop-up",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          896,
+          90
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      },
+      "swap": "UP"
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Pitch/Contact/First Fielder/Fielder Swap": 1
+      }
+    }
+  ],
+  "categories": [
+    "fielding",
+    "pause"
+  ],
+  "made_by": {}
+}
