@@ -45,6 +45,7 @@ static void CloseSocket(socket_t s)
 
 #include "Common/BitUtils.h"
 #include "Common/FileUtil.h"
+#include "Common/IOFile.h"
 #include "Common/SocketContext.h"
 #include "Common/StringUtil.h"
 #include "Common/Thread.h"
@@ -875,6 +876,54 @@ bool PrepareHudBoot(const std::string& path)
           p2.empty() ? "CPU" : p2.c_str());
   return true;
 }
+
+// ---- Capture: a copy of every stat tracker output, in write order ----
+//
+// Each output goes to <capture dir>/<seq>_<group>_<name>, and index.jsonl gets a line
+// {"seq", "frame", "group", "name", "file"}: group is hud or stat for files the tracker writes
+// (name is the file's name) and web for a Rio Web payload (name is its kind).
+
+std::string s_capture_dir;
+std::string s_hud_dir;
+std::string s_stat_dir;
+std::mutex s_capture_mutex;
+u32 s_capture_seq = 0;
+
+void WriteCapture(const std::string& group, const std::string& name, std::string_view payload)
+{
+  u64 frame;
+  {
+    std::lock_guard lk(s_mutex);
+    frame = s_frame;
+  }
+  std::lock_guard lk(s_capture_mutex);
+  ++s_capture_seq;
+  const std::string file = fmt::format("{:05}_{}_{}", s_capture_seq, group, name);
+  File::IOFile(s_capture_dir + file, "wb").WriteBytes(payload.data(), payload.size());
+
+  picojson::object line;
+  line["seq"] = Num(s_capture_seq);
+  line["frame"] = Num(static_cast<double>(frame));
+  line["group"] = picojson::value(group);
+  line["name"] = picojson::value(name);
+  line["file"] = picojson::value(file);
+  const std::string text = picojson::value(line).serialize() + "\n";
+  File::IOFile(s_capture_dir + "index.jsonl", "ab").WriteBytes(text.data(), text.size());
+}
+
+// File::WriteStringToFile's observer: keeps the files written to the HUD and stat file folders
+void OnFileWrite(const std::string& filename, std::string_view str, bool append)
+{
+  for (const auto& [dir, group] : {std::pair{&s_hud_dir, "hud"}, std::pair{&s_stat_dir, "stat"}})
+  {
+    if (filename.size() > dir->size() && filename.compare(0, dir->size(), *dir) == 0)
+    {
+      // The tracker never appends to these, so an append would be a change to look at
+      WriteCapture(group, (append ? "append." : "") + filename.substr(dir->size()), str);
+      return;
+    }
+  }
+}
 }  // namespace
 
 bool Start(const Options& options)
@@ -886,6 +935,22 @@ bool Start(const Options& options)
 
   if (!options.hud_path.empty() && !PrepareHudBoot(options.hud_path))
     return false;
+
+  if (!options.capture_dir.empty())
+  {
+    s_capture_dir = options.capture_dir;
+    if (s_capture_dir.back() != '/' && s_capture_dir.back() != '\\')
+      s_capture_dir += '/';
+    if (!File::CreateFullPath(s_capture_dir))
+    {
+      fprintf(stderr, "Bullpen: can't make the capture folder %s\n", s_capture_dir.c_str());
+      return false;
+    }
+    s_hud_dir = File::GetUserPath(D_HUDFILES_IDX);
+    s_stat_dir = File::GetUserPath(D_MSSBFILES_IDX);
+    s_capture_seq = 0;
+    File::SetWriteObserver(OnFileWrite);
+  }
 
   s_socket_context.emplace();
   s_listen_socket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -930,6 +995,7 @@ void Shutdown()
 {
   if (!s_active)
     return;
+  File::SetWriteObserver(nullptr);
   s_running = false;
   s_active = false;
   s_cv.notify_all();
@@ -947,6 +1013,18 @@ void Shutdown()
 bool IsActive()
 {
   return s_active;
+}
+
+bool IsCapturing()
+{
+  return s_active && !s_capture_dir.empty();
+}
+
+void CaptureOutput(const char* kind, std::string_view payload)
+{
+  if (!IsCapturing())
+    return;
+  WriteCapture("web", kind, payload);
 }
 
 void OnFrame(const Core::CPUThreadGuard& guard)

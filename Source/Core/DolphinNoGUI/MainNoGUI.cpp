@@ -224,6 +224,9 @@ int main(int argc, char* argv[])
   parser->add_option("--bullpen-no-replays")
       .action("store_true")
       .help("Bullpen: turn on Disable Replays, so plays aren't replayed");
+  parser->add_option("--bullpen-capture")
+      .action("store")
+      .help("Bullpen: keep a copy of every stat file, HUD and Rio Web payload in this folder");
 
   optparse::Values& options = CommandLineParse::ParseArguments(parser.get(), argc, argv);
   std::vector<std::string> args = parser->args();
@@ -324,6 +327,8 @@ int main(int argc, char* argv[])
       pen.hud_path = static_cast<const char*>(options.get("bullpen_hud"));
     pen.start_paused = options.is_set("bullpen_paused");
     pen.no_replays = options.is_set("bullpen_no_replays");
+    if (options.is_set("bullpen_capture"))
+      pen.capture_dir = static_cast<const char*>(options.get("bullpen_capture"));
     if (!Bullpen::Start(pen))
       return 1;
   }

@@ -9,6 +9,7 @@
 //For LocalPLayers
 #include "Common/CommonPaths.h"
 #include "Common/IniFile.h"
+#include "Core/Bullpen.h"
 #include "Core/Core.h"
 #include "Core/LocalPlayersConfig.h"
 #include "Common/Version.h"
@@ -614,6 +615,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                                      500, OSD::Color::RED);
 
                 json = getStatJSON(false, false);
+                Bullpen::CaptureOutput("populate_db", json);
                 if (shouldSubmitGame())
                 {
                     m_http.Post("https://api.projectrio.app/populate_db/", json,
@@ -2319,7 +2321,9 @@ std::string StatTracker::decode(std::string type, u8 value, bool decode){
 }
 
 void StatTracker::postOngoingGame(Event& in_curr_event){
-    if (!shouldSubmitGame()){ return; }
+    // Bullpen builds the payload for games that aren't submitted too, to compare it between builds
+    const bool submit = shouldSubmitGame();
+    if (!submit && !Bullpen::IsCapturing()){ return; }
 
     std::cout << "postOngoingGame()\n";
 
@@ -2453,10 +2457,14 @@ void StatTracker::postOngoingGame(Event& in_curr_event){
     // Hand the finished payload off to the background worker so the blocking POST
     // does not stall the emulation thread. The string is passed by value, so the
     // worker never touches game state the emulation thread is still mutating.
-    m_ongoing_game_submitter.QueuePost(json_stream.str());
+    Bullpen::CaptureOutput("ongoing_post", json_stream.str());
+    if (submit)
+        m_ongoing_game_submitter.QueuePost(json_stream.str());
 }
 void StatTracker::updateOngoingGame(Event& in_curr_event){
-    if (!shouldSubmitGame()){ return; }
+    // See postOngoingGame
+    const bool submit = shouldSubmitGame();
+    if (!submit && !Bullpen::IsCapturing()){ return; }
     
     std::stringstream json_stream;
 
@@ -2554,7 +2562,9 @@ void StatTracker::updateOngoingGame(Event& in_curr_event){
     json_stream << "}\n";
 
     // Hand the finished payload off to the background worker (see postOngoingGame).
-    m_ongoing_game_submitter.QueueUpdate(json_stream.str());
+    Bullpen::CaptureOutput("ongoing_update", json_stream.str());
+    if (submit)
+        m_ongoing_game_submitter.QueueUpdate(json_stream.str());
 }
 
 StatTracker::OngoingGameSubmitter::~OngoingGameSubmitter()

@@ -4,6 +4,7 @@
 #include "Common/FileUtil.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -1012,12 +1013,25 @@ std::string GetThemeDir(const std::string& theme_name)
   return GetSysDirectory() + THEMES_DIR "/" DEFAULT_THEME_DIR "/";
 }
 
+static std::atomic<WriteObserver> s_write_observer{nullptr};
+
+void SetWriteObserver(WriteObserver observer)
+{
+  s_write_observer = observer;
+}
+
 bool WriteStringToFile(const std::string& filename, std::string_view str, bool append)
 {
+  bool ok;
   if (append){
-    return File::IOFile(filename, "ab").WriteBytes(str.data(), str.size());
+    ok = File::IOFile(filename, "ab").WriteBytes(str.data(), str.size());
   }
-  return File::IOFile(filename, "wb").WriteBytes(str.data(), str.size());
+  else{
+    ok = File::IOFile(filename, "wb").WriteBytes(str.data(), str.size());
+  }
+  if (const WriteObserver observer = s_write_observer.load())
+    observer(filename, str, append);
+  return ok;
 }
 
 bool ReadFileToString(const std::string& filename, std::string& str)

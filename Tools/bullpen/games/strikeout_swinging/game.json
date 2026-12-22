@@ -1,0 +1,25 @@
+{
+  "about": "strike three on a swing and a miss",
+  "plan": [
+    {
+      "do": "swing",
+      "delay": 0,
+      "middle": true
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Strikeout",
+        "Pitch/Type of Swing": {
+          "not": "None"
+        }
+      }
+    }
+  ],
+  "categories": [
+    "at-bat"
+  ],
+  "made_by": {}
+}

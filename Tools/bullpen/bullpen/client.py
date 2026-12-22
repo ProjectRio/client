@@ -11,6 +11,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -28,6 +29,9 @@ def _default_binary() -> Path:
     env = os.environ.get("BULLPEN_BINARY")
     if env:
         return Path(env)
+    if sys.platform == "win32":
+        # The Visual Studio build (Source/dolphin-emu.sln) puts every binary in Binary/x64
+        return REPO / "Binary" / "x64" / "DolphinNoGUI.exe"
     for build in ("build-bullpen", "build"):
         p = REPO / build / "Binaries" / "dolphin-emu-nogui"
         if p.exists():
@@ -39,8 +43,11 @@ def _default_iso() -> Path:
     env = os.environ.get("BULLPEN_ISO")
     if env:
         return Path(env)
-    for p in (WORKSPACE / "game").glob("*.iso"):
-        return p
+    # The game folder can hold other games' images too
+    isos = sorted((WORKSPACE / "game").glob("*.iso"))
+    for p in isos:
+        if "superstar baseball" in p.name.lower():
+            return p
     return WORKSPACE / "game" / "Mario Superstar Baseball (USA).iso"
 
 
@@ -62,6 +69,7 @@ Backend = No Audio Output
 [Interface]
 ConfirmStop = False
 PauseOnFocusLost = False
+UsePanicHandlers = False
 [Analytics]
 Enabled = False
 PermissionAsked = True
@@ -70,7 +78,7 @@ PermissionAsked = True
 
 def _ensure_sys_dir(binary: Path) -> None:
     """On macOS a bare executable looks for Sys at <exe dir>/Contents/Resources/Sys."""
-    if os.uname().sysname != "Darwin":
+    if sys.platform != "darwin":
         return
     sys_link = binary.parent / "Contents" / "Resources" / "Sys"
     if sys_link.exists():
@@ -104,6 +112,12 @@ class Bullpen:
     log_dir: Path | None = None
     # "Null" runs fastest but draws nothing; "Metal" (macOS) or "OGL" can take screenshots
     video: str = "Null"
+    # A folder for a copy of every stat file, HUD and Rio Web payload the tracker writes, in
+    # order (see capture.py). The emulator makes it.
+    capture: Path | None = None
+    # Seconds to wait for any one reply. A long run is ~10 s at Null video speed, so a reply this
+    # late means the emulator is stuck (e.g. on an alert), not busy
+    reply_timeout: float = 300
 
     proc: subprocess.Popen | None = None
     _sock: socket.socket | None = None
@@ -136,6 +150,8 @@ class Bullpen:
             args += ["--bullpen-paused"]
         if self.no_replays:
             args += ["--bullpen-no-replays"]
+        if self.capture:
+            args += ["--bullpen-capture", str(Path(self.capture).resolve())]
         self.stdout_path = self.log_dir / "emulator_stdout.log"
         self.stderr_path = self.log_dir / "emulator_stderr.log"
         self.proc = subprocess.Popen(args, stdout=open(self.stdout_path, "w"),
@@ -153,7 +169,7 @@ class Bullpen:
                     self.close()
                     raise BullpenError("the emulator never opened its Bullpen port")
                 time.sleep(0.05)
-        self._sock.settimeout(None)
+        self._sock.settimeout(self.reply_timeout)
         self._file = self._sock.makefile("rw", encoding="utf-8")
         while not self.call("status").get("started"):
             if time.time() > deadline:
@@ -180,7 +196,11 @@ class Bullpen:
         params = {k: v for k, v in params.items() if v is not None}
         self._file.write(json.dumps({"id": self._next_id, "cmd": cmd, **params}) + "\n")
         self._file.flush()
-        line = self._file.readline()
+        try:
+            line = self._file.readline()
+        except TimeoutError:
+            raise BullpenError(f"{cmd}: no reply in {self.reply_timeout:.0f} s, so the emulator is "
+                               "stuck:\n" + self.stdout_tail(15)) from None
         if not line:
             raise BullpenError("the emulator closed the connection:\n" + self.stderr_tail())
         reply = json.loads(line)

@@ -1,0 +1,24 @@
+{
+  "about": "a single",
+  "plan": [
+    {
+      "do": "swing",
+      "delay": 36,
+      "middle": true
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Single"
+      }
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "fielding",
+    "hud"
+  ],
+  "made_by": {}
+}

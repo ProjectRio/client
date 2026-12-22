@@ -1,0 +1,35 @@
+{
+  "about": "a runner picked off first for the second out; the at bat goes on (fix 4)",
+  "plan": [
+    {
+      "do": "pickoff"
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Runner 1B/Out Type": {
+          "not": "None"
+        }
+      }
+    }
+  ],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {
+    "from": "pr181.pickoff_out",
+    "hud_args": {
+      "lead": 4,
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "outs": 1,
+      "balls": 0,
+      "strikes": 0,
+      "runners": "1"
+    },
+    "boot": false
+  }
+}

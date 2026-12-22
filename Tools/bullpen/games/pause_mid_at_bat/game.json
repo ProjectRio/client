@@ -1,0 +1,35 @@
+{
+  "about": "the game paused before the second pitch of an at bat, then resumed",
+  "plan": [
+    {
+      "do": "take",
+      "middle": true
+    },
+    {
+      "do": "take",
+      "middle": true,
+      "pause": true,
+      "pause_frames": 120
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Strikeout"
+      }
+    },
+    {
+      "stream": "web/ongoing_update",
+      "writes": {
+        ">=": 2
+      }
+    }
+  ],
+  "categories": [
+    "pause",
+    "web",
+    "hud"
+  ],
+  "made_by": {}
+}
