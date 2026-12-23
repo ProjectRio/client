@@ -2545,6 +2545,9 @@ bool NetPlayServer::SyncCodes()
     std::ranges::copy_if(codes, std::back_inserter(player_codes),
                          [](const auto& code) { return !code.built_in_code; });
     AchievementManager::GetInstance().FilterApprovedGeckoCodes(player_codes, game_id, revision);
+    // The filter removes every code when it can't read its list of approved ones
+    if (player_codes.empty())
+      std::erase_if(codes, [](const auto& code) { return !code.built_in_code; });
     auto player_code = player_codes.begin();
     for (Gecko::GeckoCode& code : codes)
     {
