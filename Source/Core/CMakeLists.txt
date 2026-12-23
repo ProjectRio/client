@@ -32,7 +32,8 @@ if (WIN32 AND ENABLE_AUTOUPDATE)
 endif()
 
 if (APPLE AND ENABLE_QT)
-  set(DOLPHIN_MAC_BUNDLE "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/Dolphin.app")
+  # Project Rio: the updater in every installed copy looks for these two bundle names.
+  set(DOLPHIN_MAC_BUNDLE "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ProjectRio.app")
 
   add_custom_target(build_final_bundle ALL
     COMMAND ${CMAKE_COMMAND} -E remove_directory
@@ -43,13 +44,13 @@ if (APPLE AND ENABLE_QT)
     ${DOLPHIN_MAC_BUNDLE}
 
     # HACK: The Updater does not support setting the executable bit on new files,
-    # so don't use the new executable name, and instead continue to use "Dolphin".
+    # so don't use the new executable name, and instead continue to use "ProjectRio".
     COMMAND ${CMAKE_COMMAND} -E rename
     ${DOLPHIN_MAC_BUNDLE}/Contents/MacOS/DolphinQt
-    ${DOLPHIN_MAC_BUNDLE}/Contents/MacOS/Dolphin
+    ${DOLPHIN_MAC_BUNDLE}/Contents/MacOS/ProjectRio
 
     COMMAND plutil
-    -replace CFBundleExecutable -string Dolphin
+    -replace CFBundleExecutable -string ProjectRio
     ${DOLPHIN_MAC_BUNDLE}/Contents/Info.plist
     
     DEPENDS dolphin-emu)
@@ -64,7 +65,7 @@ if (APPLE AND ENABLE_QT)
 
       COMMAND cp -R
       "$<TARGET_BUNDLE_DIR:MacUpdater>"
-      "${DOLPHIN_MAC_BUNDLE}/Contents/Helpers/Dolphin Updater.app")
+      "${DOLPHIN_MAC_BUNDLE}/Contents/Helpers/Project Rio Updater.app")
 
     if (MACOS_CODE_SIGNING)
       add_custom_command(TARGET build_final_bundle
@@ -72,7 +73,7 @@ if (APPLE AND ENABLE_QT)
         COMMAND "${CMAKE_SOURCE_DIR}/Tools/mac-codesign.sh"
         "-t"
         "${MACOS_CODE_SIGNING_IDENTITY}"
-        "${DOLPHIN_MAC_BUNDLE}/Contents/Helpers/Dolphin Updater.app")
+        "${DOLPHIN_MAC_BUNDLE}/Contents/Helpers/Project Rio Updater.app")
     endif()
   endif()
 

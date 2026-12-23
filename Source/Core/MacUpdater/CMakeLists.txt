@@ -17,11 +17,11 @@ add_dependencies(MacUpdater dolphin_scmrev)
 set_target_properties(MacUpdater PROPERTIES
   MACOSX_BUNDLE true
   MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
-  OUTPUT_NAME "Dolphin Updater")
+  OUTPUT_NAME "Project Rio Updater")
 
 # Copy icon into the bundle
-target_sources(MacUpdater PRIVATE "${CMAKE_SOURCE_DIR}/Data/Dolphin.icns")
-set_source_files_properties("${CMAKE_SOURCE_DIR}/Data/Dolphin.icns" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+target_sources(MacUpdater PRIVATE "${CMAKE_SOURCE_DIR}/Data/ProjectRio.icns")
+set_source_files_properties("${CMAKE_SOURCE_DIR}/Data/ProjectRio.icns" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 
 target_link_libraries(MacUpdater PRIVATE
   "-framework Cocoa"

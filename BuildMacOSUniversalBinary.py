@@ -73,7 +73,7 @@ DEFAULT_CONFIG = {
     "ccache": False,
 
     # The distributor for this build.
-    "distributor": "None"
+    "distributor": "project-rio"
 }
 
 # Architectures to build for. This is explicitly left out of the command line
@@ -297,7 +297,7 @@ def build(config):
                 "-DCMAKE_PREFIX_PATH="+prefix_path,
                 "-DCMAKE_SYSTEM_PROCESSOR="+arch,
                 "-DCMAKE_IGNORE_PATH="+ignore_path,
-                "-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0.0",
+                "-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0",
                 "-DMACOS_CODE_SIGNING_IDENTITY="
                 + config["codesign_identity"],
                 '-DMACOS_CODE_SIGNING="ON"',
@@ -344,14 +344,14 @@ def build(config):
             "-t",
             "-e", "preserve",
             config["codesign_identity"],
-            dst_app+"/Dolphin.app/Contents/Helpers/Dolphin Updater.app"])
+            dst_app+"/ProjectRio.app/Contents/Helpers/Project Rio Updater.app"])
 
     subprocess.check_call([
         "../Tools/mac-codesign.sh",
         "-t",
         "-e", "preserve",
         config["codesign_identity"],
-        dst_app+"/Dolphin.app"])
+        dst_app+"/ProjectRio.app"])
 
     print("Built Universal Binary successfully!")
 
