@@ -35,9 +35,11 @@ class GameCount;
 class GameList;
 class GBATASInputWindow;
 class GCTASInputWindow;
+class GeckoDialog;
 class HotkeyScheduler;
 class InfinityBaseWindow;
 class JITWidget;
+class LocalPlayersWindow;
 class LogConfigWidget;
 class LogWidget;
 class MappingWindow;
@@ -51,6 +53,7 @@ class RenderWidget;
 class SearchBar;
 class SettingsWindow;
 class SkylanderPortalWindow;
+class TexturePackManagerDialog;
 class ThreadWidget;
 class ToolBar;
 class WatchWidget;
@@ -187,6 +190,12 @@ private:
   void ShowCheatsManager();
   void ShowRiivolutionBootWidget(const UICommon::GameFile& game);
 
+  // Project Rio
+  void ShowLocalPlayersWindow();
+  void ShowGeckoCodes();
+  void ShowTexturePackManager();
+  void ShowDiscordMenu();
+
 #ifdef USE_RETRO_ACHIEVEMENTS
   void ShowAchievementsWindow();
   void ShowAchievementSettings();
@@ -263,6 +272,12 @@ private:
   LogitechMicWindow* m_logitech_mic_window = nullptr;
   MappingWindow* m_hotkey_window = nullptr;
   FreeLookWindow* m_freelook_window = nullptr;
+
+  // Project Rio
+  GeckoDialog* m_gecko_dialog = nullptr;
+  TexturePackManagerDialog* m_texture_pack_dialog = nullptr;
+  LocalPlayersWindow* m_local_players_window = nullptr;
+  QMenu* discord_menu = nullptr;
 
   HotkeyScheduler* m_hotkey_scheduler;
   NetPlayDialog* m_netplay_dialog;

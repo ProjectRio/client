@@ -60,7 +60,6 @@ void ToolBar::OnEmulationStateChanged(Core::State state)
   bool running = state != Core::State::Uninitialized;
   m_stop_action->setEnabled(running);
   m_fullscreen_action->setEnabled(running);
-  m_screenshot_action->setEnabled(running);
 
   bool playing = running && state != Core::State::Paused;
   UpdatePausePlayButtonState(playing);
@@ -86,6 +85,12 @@ void ToolBar::OnDebugModeToggled(bool enabled)
   m_skip_action->setVisible(enabled);
   m_show_pc_action->setVisible(enabled);
   m_set_pc_action->setVisible(enabled);
+
+  // Project Rio: only shown in debug mode
+  m_open_action->setVisible(enabled);
+  m_refresh_action->setVisible(enabled);
+  m_pause_play_action->setVisible(enabled);
+  m_stop_action->setVisible(enabled);
 
   const bool paused = Core::GetState(Core::System::GetInstance()) == Core::State::Paused;
   m_step_action->setEnabled(paused);
@@ -116,13 +121,13 @@ void ToolBar::MakeActions()
   m_refresh_action = addAction(tr("Refresh"), [this] { emit RefreshPressed(); });
   m_refresh_action->setEnabled(false);
 
-  addSeparator();
-
   m_pause_play_action = addAction(tr("Play"), this, &ToolBar::PlayPressed);
 
   m_stop_action = addAction(tr("Stop"), this, &ToolBar::StopPressed);
-  m_fullscreen_action = addAction(tr("FullScr"), this, &ToolBar::FullScreenPressed);
-  m_screenshot_action = addAction(tr("ScrShot"), this, &ToolBar::ScreenShotPressed);
+
+  // Project Rio: our own buttons, with FullScr moved to the end and ScrShot left out
+  m_local_play_action = addAction(tr("Rio Config"), this, &ToolBar::ViewLocalPlayers);
+  m_start_netplay_action = addAction(tr("Online Play"), this, &ToolBar::StartNetPlayPressed);
 
   addSeparator();
 
@@ -130,13 +135,21 @@ void ToolBar::MakeActions()
   m_graphics_action = addAction(tr("Graphics"), this, &ToolBar::GraphicsPressed);
   m_controllers_action = addAction(tr("Controllers"), this, &ToolBar::ControllersPressed);
 
+  m_view_gecko_codes_action = addAction(tr("Mods"), this, &ToolBar::ViewGeckoCodes);
+  m_view_texture_packs_action = addAction(tr("Textures"), this, &ToolBar::ViewTexturePacks);
+
+  addSeparator();
+
+  m_discord_action = addAction(tr("Discord"), this, &ToolBar::DiscordPressed);
+  m_fullscreen_action = addAction(tr("FullScr"), this, &ToolBar::FullScreenPressed);
+
   // Ensure every button has about the same width
   std::vector<QWidget*> items;
   for (const auto& action :
-       {m_open_action, m_pause_play_action, m_stop_action, m_stop_action, m_fullscreen_action,
-        m_screenshot_action, m_config_action, m_graphics_action, m_controllers_action,
-        m_step_action, m_step_over_action, m_step_out_action, m_skip_action, m_show_pc_action,
-        m_set_pc_action})
+       {m_open_action, m_pause_play_action, m_stop_action, m_stop_action, m_local_play_action,
+        m_start_netplay_action, m_discord_action, m_fullscreen_action, m_config_action,
+        m_graphics_action, m_controllers_action, m_step_action, m_step_over_action,
+        m_step_out_action, m_skip_action, m_show_pc_action, m_set_pc_action})
   {
     items.emplace_back(widgetForAction(action));
   }
@@ -145,9 +158,18 @@ void ToolBar::MakeActions()
   std::ranges::transform(items, std::back_inserter(widths),
                          [](QWidget* item) { return item->sizeHint().width(); });
 
-  const int min_width = *std::ranges::max_element(widths) * 0.85;
+  // Project Rio: full width, and the same height for every button
+  std::vector<int> heights;
+  std::ranges::transform(items, std::back_inserter(heights),
+                         [](QWidget* item) { return item->sizeHint().height(); });
+
+  const int min_width = *std::ranges::max_element(widths);
+  const int min_height = *std::ranges::max_element(heights);
   for (QWidget* widget : items)
+  {
     widget->setMinimumWidth(min_width);
+    widget->setMinimumHeight(min_height);
+  }
 }
 
 void ToolBar::UpdatePausePlayButtonState(const bool playing_state)
@@ -189,8 +211,14 @@ void ToolBar::UpdateIcons()
 
   m_stop_action->setIcon(Resources::GetThemeIcon("stop"));
   m_fullscreen_action->setIcon(Resources::GetThemeIcon("fullscreen"));
-  m_screenshot_action->setIcon(Resources::GetThemeIcon("screenshot"));
   m_config_action->setIcon(Resources::GetThemeIcon("config"));
   m_controllers_action->setIcon(Resources::GetThemeIcon("classic"));
   m_graphics_action->setIcon(Resources::GetThemeIcon("graphics"));
+
+  // Project Rio
+  m_start_netplay_action->setIcon(Resources::GetThemeIcon("wifi"));
+  m_view_gecko_codes_action->setIcon(Resources::GetThemeIcon("debugger_add_breakpoint@2x"));
+  m_view_texture_packs_action->setIcon(Resources::GetThemeIcon("brush"));
+  m_local_play_action->setIcon(Resources::GetThemeIcon("rio"));
+  m_discord_action->setIcon(Resources::GetThemeIcon("discord"));
 }

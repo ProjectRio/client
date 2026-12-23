@@ -33,6 +33,13 @@ signals:
   void ControllersPressed();
   void GraphicsPressed();
 
+  // Project Rio
+  void StartNetPlayPressed();
+  void ViewGeckoCodes();
+  void ViewTexturePacks();
+  void ViewLocalPlayers();
+  void DiscordPressed();
+
   void StepPressed();
   void StepOverPressed();
   void StepOutPressed();
@@ -53,10 +60,16 @@ private:
   QAction* m_pause_play_action;
   QAction* m_stop_action;
   QAction* m_fullscreen_action;
-  QAction* m_screenshot_action;
   QAction* m_config_action;
   QAction* m_controllers_action;
   QAction* m_graphics_action;
+
+  // Project Rio
+  QAction* m_local_play_action;
+  QAction* m_start_netplay_action;
+  QAction* m_view_gecko_codes_action;
+  QAction* m_view_texture_packs_action;
+  QAction* m_discord_action;
 
   QAction* m_step_action;
   QAction* m_step_over_action;
