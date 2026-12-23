@@ -30,6 +30,7 @@
 #include "Common/SFMLHelper.h"
 #include "Common/TagSet.h"
 #include "Common/Version.h"
+#include "Core/Boot/Boot.h"
 #include "Core/Config/NetplaySettings.h"
 #include "Core/GeckoCodeConfig.h"
 #include "Core/LocalPlayers.h"
