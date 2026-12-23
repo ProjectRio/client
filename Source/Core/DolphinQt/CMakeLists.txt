@@ -57,6 +57,8 @@ add_executable(dolphin-emu
   Achievements/AchievementSettingsWidget.h
   Achievements/AchievementsWindow.cpp
   Achievements/AchievementsWindow.h
+  Config/AddLocalPlayers.cpp
+  Config/AddLocalPlayers.h
   Config/ARCodeWidget.cpp
   Config/ARCodeWidget.h
   Config/CheatCodeEditor.cpp
@@ -112,6 +114,8 @@ add_executable(dolphin-emu
   Config/GamecubeControllersWidget.h
   Config/GeckoCodeWidget.cpp
   Config/GeckoCodeWidget.h
+  Config/GeckoDialog.cpp
+  Config/GeckoDialog.h
   Config/Graphics/AdvancedWidget.cpp
   Config/Graphics/AdvancedWidget.h
   Config/Graphics/EnhancementsWidget.cpp
@@ -134,6 +138,10 @@ add_executable(dolphin-emu
   Config/HardcoreWarningWidget.h
   Config/InfoWidget.cpp
   Config/InfoWidget.h
+  Config/LocalPlayersWidget.cpp
+  Config/LocalPlayersWidget.h
+  Config/LocalPlayersWindow.cpp
+  Config/LocalPlayersWindow.h
   Config/LogConfigWidget.cpp
   Config/LogConfigWidget.h
   Config/LogWidget.cpp
@@ -222,6 +230,8 @@ add_executable(dolphin-emu
   Config/ToolTipControls/ToolTipSpinBox.cpp
   Config/ToolTipControls/ToolTipSpinBox.h
   Config/ToolTipControls/ToolTipWidget.h
+  Config/TexturePackManagerDialog.cpp
+  Config/TexturePackManagerDialog.h
   Config/VerifyWidget.cpp
   Config/VerifyWidget.h
   Config/WiimoteControllersWidget.cpp

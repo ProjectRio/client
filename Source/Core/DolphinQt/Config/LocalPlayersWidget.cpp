@@ -37,6 +37,7 @@
 #include "Core/GeckoCodeConfig.h"
 #include "Core/MSB_HUDStateLoader.h"
 #include "Core/NetPlayProto.h"
+#include "Core/RioFunctions.h"
 
 #include "DolphinQt/Settings.h"
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
