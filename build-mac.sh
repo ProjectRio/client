@@ -1,76 +1,113 @@
-#!/bin/bash -e
-# build-mac.sh
-
-DATA_SYS_PATH="./Data/Sys/"
-BINARY_PATH="./build/Binaries/ProjectRio.app/Contents/Resources/"
-
-BREW_PREFIX=$(brew --prefix)
-export LIBRARY_PATH=$LIBRARY_PATH:${BREW_PREFIX}/lib:/usr/local/lib:/usr/lib/
-
-# Build against Homebrew's Qt unless QT_PATH names another Qt install, such as Qt's official
-# macOS build (the folder that holds lib/cmake/Qt6). CI uses QT_PATH for both macOS builds.
-if [ -n "${QT_PATH}" ]; then
-    CMAKE_FLAGS="-DCMAKE_PREFIX_PATH=${QT_PATH} -DQt6_DIR=${QT_PATH}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
-else
-    QT_BREW_PATH=$(brew --prefix qt@6)
-    if [ -d "${QT_BREW_PATH}/lib/cmake/Qt6" ]; then
-        CMAKE_FLAGS="-DQt6_DIR=${QT_BREW_PATH}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
-    else
-        # Homebrew splits Qt into formulae per module (qtbase, qtsvg, ...). Without the `qt`
-        # meta-package, opt/qt doesn't exist (brew --prefix prints it anyway), but every module
-        # is linked into the Homebrew prefix itself, so point CMake there.
-        echo "No Qt at ${QT_BREW_PATH}, using Homebrew's Qt modules in ${BREW_PREFIX}"
-        CMAKE_FLAGS="-DCMAKE_PREFIX_PATH=${BREW_PREFIX} -DQt6_DIR=${BREW_PREFIX}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
-    fi
-fi
-
-# Disable CMake's POST_BUILD codesign step. Any signature it produced would be
-# invalidated by the framework layout pass below, so we ad-hoc sign once at the
-# end of this script instead.
-CMAKE_FLAGS+=' -DMACOS_CODE_SIGNING="OFF"'
-
-CMAKE_FLAGS+=' -DCMAKE_POLICY_VERSION_MINIMUM=3.5'
-
-# Always build the SDL in Externals/ rather than using Homebrew's. Homebrew's sdl2 (pulled in by
-# ffmpeg) is sdl2-compat, a shim that dlopen()s libSDL3 at runtime. fixup_bundle only follows link
-# dependencies, so the shim gets bundled without the SDL3 it needs and the app dies with
-# "Failed loading SDL3 library" on any Mac that doesn't have Homebrew's SDL3 installed.
-CMAKE_FLAGS+=' -DUSE_SYSTEM_SDL2=OFF'
-
-# Use ccache if available
-if command -v ccache &> /dev/null; then
-    CMAKE_FLAGS+=' -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
-fi
-
-mkdir -p build
-pushd build
-cmake ${CMAKE_FLAGS} ..
-cmake --build . --target dolphin-emu -- -j$(sysctl -n hw.logicalcpu)
-# The auto-updater. It ships as its own bundle next to ProjectRio.app, because that is where
-# AutoUpdateChecker::UpdaterPath() looks for it (GetExeDirectory() is the directory *containing*
-# the bundle on macOS). Both have to be in the release archive for updates to work.
-cmake --build . --target MacUpdater -- -j$(sysctl -n hw.logicalcpu)
-popd
-
-echo "Copying Sys files into the bundle"
-cp -Rfn "${DATA_SYS_PATH}" "${BINARY_PATH}"
-
-# fixup_bundle expands every framework/dylib symlink into a full file copy:
-#   - Versioned dylib aliases (libfoo.62.dylib + libfoo.62.28.101.dylib) become
-#     two identical full-size files instead of one file + one symlink.
-#   - Qt frameworks end up with the binary duplicated at Versions/A/Foo,
-#     Versions/Current/Foo, and Foo.framework/Foo, and Versions/Current is a
-#     real directory instead of a symlink to A. That layout is structurally
-#     invalid for a macOS framework and Gatekeeper rejects it as "damaged",
-#     regardless of code signing.
+#!/bin/bash
+# build-mac.sh: builds the macOS app and makes it ready to ship.
 #
-# Restore the canonical layout: for each framework, keep Versions/<X> as the
-# only real copy and replace Versions/Current and the top-level entries with
-# the symlinks Apple's framework spec requires. For loose dylib aliases,
-# keep the most-specific version as the real file and symlink the shorter
-# aliases to it (mirroring Homebrew's own layout).
+#   ./build-mac.sh             for this Mac's own chip, into build/Binaries
+#   ./build-mac.sh universal   for Apple silicon and Intel, into build/universal
+#
+# QT_PATH names the Qt to use, the folder that holds lib/cmake/Qt6. CI uses Qt's official build for
+# both. The universal build needs that one, and an Apple silicon Mac. The other falls back to
+# Homebrew's Qt, but the app then only runs on this Mac's version of macOS or newer.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+# The names of the app and the updater.
+while IFS='=' read -r key value; do
+    case "${key}" in ''|'#'*) ;; *) export "${key}=${value}" ;; esac
+done < Tools/package-names.env
+
+NATIVE_ARCH=$(uname -m)
+JOBS=$(sysctl -n hw.logicalcpu)
+CCACHE=OFF
+if command -v ccache > /dev/null; then CCACHE=ON; fi
+
+CHECK_FLAGS=()
+
+if [ "${1:-}" = "universal" ]; then
+    ARCHS=(arm64 x86_64)
+else
+    ARCHS=("${NATIVE_ARCH}")
+fi
+
+# For AVI frame dumps. CMake looks where FFMPEG_DIR says.
+export FFMPEG_DIR=${FFMPEG_DIR:-${PWD}/build/ffmpeg}
+for arch in "${ARCHS[@]}"; do
+    if ! lipo "${FFMPEG_DIR}/lib/libavcodec.a" -verify_arch "${arch}" 2>/dev/null; then
+        Tools/build-mac-ffmpeg.sh "${FFMPEG_DIR}" "${ARCHS[@]}"
+        break
+    fi
+done
+
+if [ "${#ARCHS[@]}" -gt 1 ]; then
+    OUTPUT=build/universal
+    : "${QT_PATH:?The universal build needs QT_PATH set to a universal Qt}"
+    for arch in "${ARCHS[@]}"; do
+        lipo "${QT_PATH}/lib/QtCore.framework/Versions/A/QtCore" -verify_arch "${arch}" \
+            || { echo "The Qt in ${QT_PATH} has no ${arch} code"; exit 1; }
+    done
+
+    # Mainline's own script builds each half and merges them. It works in folders inside the current
+    # one. The CMake prefixes point nowhere so neither half picks up a Homebrew library, which would
+    # only have code for one chip.
+    mkdir -p build
+    CCACHE_FLAG=--no-ccache
+    if [ "${CCACHE}" = ON ]; then CCACHE_FLAG=--ccache; fi
+    (cd build && python3 ../BuildMacOSUniversalBinary.py -G Ninja "${CCACHE_FLAG}" \
+        --distributor "${DISTRIBUTOR}" --dst_app universal \
+        --arm64_qt5_path "${QT_PATH}" --x86_64_qt5_path "${QT_PATH}" \
+        --arm64_cmake_prefix /var/empty --x86_64_cmake_prefix /var/empty)
+
+    # The merge only warns when it can't combine two files, so look at both halves too.
+    for arch in "${ARCHS[@]}"; do
+        echo "${arch} half:"
+        lipo -archs "build/${arch}/Binaries/${MAC_APP}/Contents/Frameworks/libMoltenVK.dylib"
+        lipo "build/${arch}/Binaries/${MAC_APP}/Contents/Frameworks/libMoltenVK.dylib" \
+            -verify_arch "${arch}" || { echo "The ${arch} half has no ${arch} MoltenVK"; exit 1; }
+    done
+else
+    OUTPUT=build/Binaries
+    if [ -z "${QT_PATH:-}" ]; then
+        QT_PATH=$(brew --prefix)
+        CHECK_FLAGS+=(--any-macos)
+    fi
+
+    CMAKE_FLAGS=(
+        -DCMAKE_BUILD_TYPE=Release
+        "-DCMAKE_PREFIX_PATH=${QT_PATH}"
+        "-DQt6_DIR=${QT_PATH}/lib/cmake/Qt6"
+        "-DDISTRIBUTOR=${DISTRIBUTOR}"
+        "-DENABLE_CCACHE=${CCACHE}"
+        # The same choices as BuildMacOSUniversalBinary.py: libraries from Externals, so nothing
+        # from Homebrew ends up in the app, and macOS's own for these three.
+        -DUSE_SYSTEM_LIBS=OFF
+        -DUSE_SYSTEM_ICONV=ON
+        -DUSE_SYSTEM_BZIP2=ON
+        -DUSE_SYSTEM_CURL=ON
+        # Copies Qt into the app.
+        -DPOSTPROCESS_BUNDLE=ON
+        # Signing happens at the end of this script. The steps before it would undo CMake's.
+        -DMACOS_CODE_SIGNING=OFF
+    )
+    if command -v ninja > /dev/null; then CMAKE_FLAGS+=(-G Ninja); fi
+    cmake -S . -B build "${CMAKE_FLAGS[@]}"
+    cmake --build build --parallel "${JOBS}"
+fi
+
+# CMake only prints a line when it can't use FFmpeg, and leaves frame dumping out.
+if [ "${#ARCHS[@]}" -gt 1 ]; then BUILDS=("${ARCHS[@]/#/build/}"); else BUILDS=(build); fi
+for build in "${BUILDS[@]}"; do
+    grep -q "^FFmpeg_LIBRARY_avcodec:FILEPATH=${FFMPEG_DIR}/" "${build}/CMakeCache.txt" \
+        || { echo "${build} was built without the FFmpeg in ${FFMPEG_DIR}"; exit 1; }
+done
+
+APP="${OUTPUT}/${MAC_APP}"
+UPDATER="${OUTPUT}/${MAC_UPDATER}"
+
+# Copying the libraries into the app follows symlinks, so a library known by two names (libfoo.62
+# and libfoo.62.28.101) arrives as two full copies, and the app would load both. Keep the
+# most specific name as the real file and point the others at it. Frameworks must also have
+# Versions/Current and the top-level entries as symlinks, or Gatekeeper calls the app damaged.
 echo "Restoring framework symlinks and deduplicating..."
-python3 - "./build/Binaries/ProjectRio.app/Contents/Frameworks" <<'PYEOF'
+python3 - "${APP}/Contents/Frameworks" <<'PYEOF'
 import os, sys, shutil, hashlib
 
 def sha256(path):
@@ -80,22 +117,6 @@ def sha256(path):
             h.update(chunk)
     return h.hexdigest()
 
-def tree_size(path):
-    if os.path.islink(path) or not os.path.exists(path):
-        return 0
-    if os.path.isfile(path):
-        return os.path.getsize(path)
-    total = 0
-    for dp, _, fns in os.walk(path):
-        for f in fns:
-            fp = os.path.join(dp, f)
-            if not os.path.islink(fp):
-                try:
-                    total += os.path.getsize(fp)
-                except OSError:
-                    pass
-    return total
-
 def remove(path):
     if os.path.islink(path) or os.path.isfile(path):
         os.unlink(path)
@@ -103,11 +124,6 @@ def remove(path):
         shutil.rmtree(path)
 
 frameworks = sys.argv[1]
-if not os.path.isdir(frameworks):
-    sys.exit(0)
-
-layout_freed = 0
-dedup_freed = 0
 
 # Pass 1: rebuild proper framework layout (Versions/Current symlink + top-level symlinks).
 for entry in sorted(os.listdir(frameworks)):
@@ -119,119 +135,73 @@ for entry in sorted(os.listdir(frameworks)):
         continue
 
     # Find the actual version directory (anything that isn't "Current" and is a real dir).
-    real_version = None
-    for v in sorted(os.listdir(versions_dir)):
-        if v == 'Current':
-            continue
-        vp = os.path.join(versions_dir, v)
-        if os.path.isdir(vp) and not os.path.islink(vp):
-            real_version = v
-            break
-    if real_version is None:
+    versions = [v for v in sorted(os.listdir(versions_dir)) if v != 'Current' and
+                os.path.isdir(os.path.join(versions_dir, v)) and
+                not os.path.islink(os.path.join(versions_dir, v))]
+    if not versions:
         continue
-    real_version_path = os.path.join(versions_dir, real_version)
 
-    # Replace Versions/Current with a symlink to the real version directory.
     current = os.path.join(versions_dir, 'Current')
-    if os.path.lexists(current):
-        layout_freed += tree_size(current)
+    if not os.path.islink(current):
         remove(current)
-    os.symlink(real_version, current)
+        os.symlink(versions[0], current)
+        print(f"  Relinked: {entry}/Versions/Current")
 
-    # For each top-level entry inside Versions/<X>, ensure a matching symlink at
-    # the framework root pointing at Versions/Current/<entry>.
-    for child in os.listdir(real_version_path):
+    for child in os.listdir(os.path.join(versions_dir, versions[0])):
         top = os.path.join(fw, child)
         if os.path.islink(top):
             continue
-        if os.path.lexists(top):
-            layout_freed += tree_size(top)
-            remove(top)
+        remove(top)
         os.symlink(os.path.join('Versions', 'Current', child), top)
+        print(f"  Relinked: {entry}/{child}")
 
-# Pass 2: dedup any remaining content-identical real files (mostly versioned
-# dylib aliases at the top of Frameworks/). os.walk does not follow symlinks
-# by default, so framework internals are visited exactly once via Versions/<X>.
+# Pass 2: dedup the remaining identical files, which are the versioned dylib names. os.walk doesn't
+# follow symlinks, so it visits a framework's insides once, through Versions/<X>.
 file_hashes = {}
 for dp, _, fns in os.walk(frameworks):
     for fn in fns:
         fp = os.path.join(dp, fn)
-        if os.path.islink(fp):
-            continue
-        try:
+        if not os.path.islink(fp) and fn.endswith('.dylib'):
             file_hashes.setdefault(sha256(fp), []).append(fp)
-        except OSError:
-            pass
 
-def canonical_score(p):
-    # Prefer files living inside a Versions/<X>/ directory (the proper home for
-    # a framework binary). Otherwise prefer the longest filename, which for
-    # dylib aliases is the most-specific version (libfoo.62.28.101.dylib over
-    # libfoo.62.dylib).
-    rel = os.path.relpath(p, frameworks)
-    in_version = '/Versions/' in rel and '/Versions/Current/' not in rel
-    return (in_version, len(os.path.basename(p)))
-
-linked = 0
 for paths in file_hashes.values():
-    if len(paths) < 2:
-        continue
-    paths.sort(key=canonical_score, reverse=True)
-    keep = paths[0]
+    paths.sort(key=lambda p: len(os.path.basename(p)), reverse=True)
     for dup in paths[1:]:
-        rel_target = os.path.relpath(keep, os.path.dirname(dup))
-        dedup_freed += os.path.getsize(dup)
+        target = os.path.relpath(paths[0], os.path.dirname(dup))
         os.unlink(dup)
-        os.symlink(rel_target, dup)
-        linked += 1
-        print(f"  Linked: {os.path.relpath(dup, frameworks)} -> {rel_target}")
-
-total_freed = layout_freed + dedup_freed
-print(f"Framework layout fix freed {layout_freed / 1024 / 1024:.1f} MB; "
-      f"deduped {linked} file(s) freed {dedup_freed / 1024 / 1024:.1f} MB "
-      f"(total {total_freed / 1024 / 1024:.1f} MB)")
+        os.symlink(target, dup)
+        print(f"  Linked: {os.path.relpath(dup, frameworks)} -> {target}")
 PYEOF
 
-# Ad-hoc sign the bundle AFTER the layout fix so the signature covers the final
-# state. fixup_bundle rewrites install names on Homebrew dylibs (invalidating
-# their original signatures) and the layout pass above further modifies the
-# bundle, so without a fresh signature macOS marks the app as "damaged".
-#
-# Signing is done inside-out (Apple's recommended pattern, replacing the now-
-# deprecated --deep flag): every nested .dylib and .framework is signed first
-# (deepest paths first, via `find -depth`), then the outer .app is signed last
-# so its signature seals over the already-signed nested code. All nested items
-# are passed to a single codesign invocation via xargs so we pay process-startup
-# overhead once instead of once per file — the Intel CI runner is slow enough
-# that the per-call overhead dominated total build time when this was a loop.
-#
-# This script only ad-hoc signs; release signing + notarization is not wired up
-# yet. When it is, add the cert import, identity, hardened-runtime opts, and
-# entitlements as one cohesive change rather than half-scaffolded here.
-APP="./build/Binaries/ProjectRio.app"
-echo "Ad-hoc signing bundle (inside-out)..."
+# Qt's official build has code for both chips. Only the universal app needs that.
+if [ "${#ARCHS[@]}" -eq 1 ]; then
+    echo "Keeping only ${ARCHS[0]} code..."
+    BEFORE=$(du -sk "${APP}" | cut -f1)
+    while IFS= read -r -d '' file; do
+        FOUND=$(lipo -archs "${file}" 2>/dev/null) || continue
+        if [ "${FOUND}" != "${ARCHS[0]}" ]; then
+            echo "  ${file#"${APP}/"}: ${FOUND}"
+            lipo -thin "${ARCHS[0]}" "${file}" -output "${file}.thin"
+            # Written in place so the file keeps its permissions.
+            cat "${file}.thin" > "${file}"
+            rm "${file}.thin"
+        fi
+    done < <(find "${APP}/Contents/MacOS" "${APP}/Contents/Frameworks" -type f -print0)
+    echo "  $((BEFORE / 1024)) MB -> $(($(du -sk "${APP}" | cut -f1) / 1024)) MB"
+fi
 
-# Pipe all nested items into one codesign invocation so process-startup cost is paid once.
-find "${APP}/Contents" -depth \( -name "*.dylib" -o -name "*.framework" \) -print0 \
-    | xargs -0 codesign --force --sign -
-
-codesign --force --sign - "${APP}"
-
-# Verify so a broken bundle fails the build instead of shipping. The outer
-# seal's CodeResources hashes already cover every nested file, so verifying
-# without --deep catches the failure modes we care about (corrupted bundle,
-# missed signature on the main binary). --deep would re-hash every nested
-# Mach-O a second time — not worth the time on CI for ad-hoc builds.
-codesign --verify --strict --verbose=2 "${APP}"
-
-# Sign the updater too. It is a separate bundle beside ProjectRio.app rather than something nested
-# inside it, so the seal above does not cover it. It links everything statically and has no
-# embedded frameworks, so one pass over the bundle is enough.
-UPDATER="./build/Binaries/Project Rio Updater.app"
+# Sign last, from the inside out, because every step above breaks a signature. This is an ad-hoc
+# signature ("-"): no certificate or notarization yet.
+echo "Signing..."
+IDENTITY=${MACOS_CODE_SIGNING_IDENTITY:--}
+ENTITLEMENTS=Source/Core/DolphinQt/DolphinEmu.entitlements
 if [ -d "${UPDATER}" ]; then
-    echo "Ad-hoc signing updater bundle..."
-    codesign --force --sign - "${UPDATER}"
-    codesign --verify --strict --verbose=2 "${UPDATER}"
-else
-    echo "Updater bundle not found, skipping (auto-update will fall back to a download prompt)."
+    Tools/mac-codesign.sh "${IDENTITY}" "${UPDATER}"
+fi
+Tools/mac-codesign.sh -e "${ENTITLEMENTS}" "${IDENTITY}" "${APP}"
+
+# A broken app fails the build here instead of shipping.
+Tools/check-mac-app.sh ${CHECK_FLAGS[@]+"${CHECK_FLAGS[@]}"} "${APP}" "${ARCHS[@]}"
+if [ -d "${UPDATER}" ]; then
+    Tools/check-mac-app.sh ${CHECK_FLAGS[@]+"${CHECK_FLAGS[@]}"} "${UPDATER}" "${ARCHS[@]}"
 fi
