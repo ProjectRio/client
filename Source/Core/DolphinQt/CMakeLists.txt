@@ -55,6 +55,8 @@ add_executable(dolphin-emu
   Achievements/AchievementSettingsWidget.h
   Achievements/AchievementsWindow.cpp
   Achievements/AchievementsWindow.h
+  Config/AddLocalPlayers.cpp
+  Config/AddLocalPlayers.h
   Config/ARCodeWidget.cpp
   Config/ARCodeWidget.h
   Config/CheatCodeEditor.cpp
@@ -134,6 +136,10 @@ add_executable(dolphin-emu
   Config/HardcoreWarningWidget.h
   Config/InfoWidget.cpp
   Config/InfoWidget.h
+  Config/LocalPlayersWidget.cpp
+  Config/LocalPlayersWidget.h
+  Config/LocalPlayersWindow.cpp
+  Config/LocalPlayersWindow.h
   Config/LogConfigWidget.cpp
   Config/LogConfigWidget.h
   Config/LogWidget.cpp
