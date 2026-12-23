@@ -1,0 +1,109 @@
+name: Dolphin upstream
+
+# Keeps the distance to mainline Dolphin small. See docs/merging_dolphin.md.
+on:
+  pull_request:
+    branches:
+      - "**_release"
+      - "master"
+  push:
+    branches:
+      - "mainline-2609b"
+      - "mainline-ci"
+  schedule:
+    # Mondays. GitHub only runs schedules from the default branch.
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changed-files:
+    name: "Dolphin files we change"
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Fetch the Dolphin release we're based on"
+        run: |
+          read -r TAG COMMIT < Tools/dolphin-base.txt
+          echo "Dolphin ${TAG}"
+          git fetch --depth 1 https://github.com/dolphin-emu/dolphin.git "${COMMIT}"
+      - name: "Check every changed Dolphin file is listed"
+        run: python3 Tools/check-dolphin-files.py
+
+  trial-merge:
+    name: "Trial merge with Dolphin master"
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: "Merge in memory"
+        id: merge
+        run: |
+          git fetch --no-tags --filter=blob:none https://github.com/dolphin-emu/dolphin.git master:refs/dolphin/master
+          read -r TAG COMMIT < Tools/dolphin-base.txt
+          LATEST=$(git ls-remote --tags --refs https://github.com/dolphin-emu/dolphin.git \
+            | sed 's#.*refs/tags/##' | grep -E '^[0-9]{4}[a-z]?$' | sort | tail -1)
+          STATUS=0
+          git merge-tree --write-tree --name-only --messages HEAD refs/dolphin/master > merge.txt || STATUS=$?
+          if [ "${STATUS}" -gt 1 ]; then
+            cat merge.txt; echo "::error::The trial merge could not run"; exit 1
+          fi
+          {
+            echo "## Trial merge with Dolphin master"
+            echo
+            echo "- We are on Dolphin **${TAG}**. The latest release is **${LATEST}**."
+            echo "- Dolphin master is $(git rev-list --count HEAD..refs/dolphin/master) commits ahead."
+            if [ "${STATUS}" -eq 0 ]; then
+              echo "- It merges with no conflicts."
+            else
+              echo "- Conflicts: $(grep -c '^CONFLICT' merge.txt)"
+              echo; echo '```'; grep -m 100 '^CONFLICT' merge.txt; echo '```'
+            fi
+          } | tee -a "${GITHUB_STEP_SUMMARY}"
+          if [ "${LATEST}" != "${TAG}" ]; then
+            echo "::warning::Dolphin ${LATEST} is out and we are on ${TAG}"
+          fi
+          echo "tree=$(head -1 merge.txt)" >> "${GITHUB_OUTPUT}"
+          [ "${STATUS}" -eq 0 ] || { echo "::error::Dolphin master conflicts with our changes"; exit 1; }
+      - name: "Check out the merge"
+        env:
+          TREE: ${{ steps.merge.outputs.tree }}
+        run: |
+          git config user.name "trial merge"
+          git config user.email "trial-merge@localhost"
+          git checkout --detach "$(git commit-tree "${TREE}" -p HEAD -m 'Trial merge')"
+          git submodule update --init --recursive --depth 1 --jobs 4
+      - name: "Prepare"
+        uses: ./.github/actions/prepare
+        with:
+          # The Linux job's cache in main.yml.
+          cache-name: linux-x86_64
+      - name: "Install prerequisites"
+        run: .github/scripts/install-linux-packages.sh
+      - name: "Build"
+        run: |
+          # The same as the Linux job in main.yml.
+          ./build-linux.sh -DENABLE_LLVM=OFF
+          cmake --build build --target tests
+      - name: "Run unit tests"
+        run: .github/scripts/run-unit-tests.sh "Trial merge" build/Binaries/Tests/tests
