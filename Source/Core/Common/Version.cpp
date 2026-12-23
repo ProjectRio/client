@@ -19,6 +19,16 @@ namespace Common
 #define BUILD_TYPE_STR ""
 #endif
 
+// Project Rio: always exactly three numbers. CI only builds tags in that form, and the auto-updater
+// can't order a version with a suffix such as -hotfix, so it would never offer that release.
+#define RIO_REV_STR "2.3.0"
+
+const std::string& GetRioRevStr()
+{
+  static const std::string rio_rev_str = RIO_REV_STR;
+  return rio_rev_str;
+}
+
 const std::string& GetEmulatorName()
 {
   static const std::string emulator_name = EMULATOR_NAME;

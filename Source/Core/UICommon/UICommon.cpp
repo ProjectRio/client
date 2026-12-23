@@ -290,6 +290,11 @@ void CreateDirectories()
   File::CreateFullPath(File::GetUserPath(D_SHADERS_IDX) + ANAGLYPH_DIR DIR_SEP);
   File::CreateFullPath(File::GetUserPath(D_RETROACHIEVEMENTSCACHE_IDX));
   File::CreateFullPath(File::GetUserPath(D_STATESAVES_IDX));
+  // Project Rio: stat files and HUD files
+  File::CreateFullPath(File::GetUserPath(D_STATFILES_IDX));
+  File::CreateFullPath(File::GetUserPath(D_MSSBFILES_IDX));
+  File::CreateFullPath(File::GetUserPath(D_HUDFILES_IDX));
+  File::CreateFullPath(File::GetUserPath(D_STATELOGGER_IDX));
   File::CreateFullPath(File::GetUserPath(D_ASM_ROOT_IDX));
   File::CreateFullPath(File::GetUserPath(D_WFSROOT_IDX));
 #ifndef ANDROID
