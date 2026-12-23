@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <mutex>
 #include <optional>
 
@@ -164,6 +165,9 @@ static std::optional<Config::ConfigChangedCallbackID> s_config_callback_id = std
 static bool s_is_adapter_wanted = false;
 static std::array<bool, SerialInterface::MAX_SI_CHANNELS> s_config_rumble_enabled{};
 
+// Successful reads from the adapter. Written by the read thread, read by the config dialog.
+static std::atomic<u64> s_read_count = 0;
+
 static void ReadThreadFunc()
 {
   Common::SetCurrentThreadName("GCAdapter Read Thread");
@@ -206,8 +210,13 @@ static void ReadThreadFunc()
     std::array<u8, CONTROLLER_INPUT_PAYLOAD_EXPECTED_SIZE> input_buffer;
 
     int payload_size = 0;
+
     int error = libusb_interrupt_transfer(s_handle, s_endpoint_in, input_buffer.data(),
                                           int(input_buffer.size()), &payload_size, USB_TIMEOUT_MS);
+
+    if (error == LIBUSB_SUCCESS)
+      s_read_count.fetch_add(1, std::memory_order_relaxed);
+
     if (error != LIBUSB_SUCCESS)
     {
       ERROR_LOG_FMT(CONTROLLERINTERFACE, "Read: libusb_interrupt_transfer failed: {}",
@@ -481,6 +490,11 @@ void StopScanThread()
 #endif
     s_adapter_detect_thread.join();
   }
+}
+
+u64 ReadCount()
+{
+  return s_read_count.load(std::memory_order_relaxed);
 }
 
 static void Setup()

@@ -22,9 +22,16 @@ if (POLICY CMP0141)
   cmake_policy(SET CMP0141 NEW) # MSVC debug information format flags are selected by an abstraction.
 endif()
 
-# Minimum OS X version.
-# This is inserted into the Info.plist as well.
-set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0.0" CACHE STRING "")
+# The oldest macOS Rio runs on. The Qt libraries we bundle need macOS 14, and Xcode 27 can't build
+# for anything older than macOS 12. This goes in the bundle's Info.plist, which the updater checks.
+set(RIO_MACOS_MINIMUM_VERSION "14.0")
+# Build everything for that macOS, MoltenVK and the updater included. A build folder configured
+# before the minimum went up still has the old target in its cache, so raise that one too.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "${RIO_MACOS_MINIMUM_VERSION}" CACHE STRING "")
+if(CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS RIO_MACOS_MINIMUM_VERSION)
+  message(STATUS "Raising CMAKE_OSX_DEPLOYMENT_TARGET from ${CMAKE_OSX_DEPLOYMENT_TARGET} to ${RIO_MACOS_MINIMUM_VERSION}")
+  set(CMAKE_OSX_DEPLOYMENT_TARGET "${RIO_MACOS_MINIMUM_VERSION}" CACHE STRING "" FORCE)
+endif()
 
 set(CMAKE_USER_MAKE_RULES_OVERRIDE "CMake/FlagsOverride.cmake")
 
@@ -104,6 +111,7 @@ option(ENABLE_VULKAN "Enables vulkan video backend" ON)
 option(USE_DISCORD_PRESENCE "Enables Discord Rich Presence, show the current game on Discord" ON)
 option(USE_MGBA "Enables GBA controllers emulation using libmgba" ON)
 option(ENABLE_AUTOUPDATE "Enables support for automatic updates" ON)
+option(RIO_UPDATER_TEST_KEYS "Makes the updater trust only the test key. Never use this for a release" OFF)
 option(STEAM "Creates a build for Steam" OFF)
 option(USE_RETRO_ACHIEVEMENTS "Enables integration with retroachievements.org" ON)
 
@@ -595,6 +603,11 @@ if(ENABLE_ANALYTICS)
   add_definitions(-DUSE_ANALYTICS=1)
 endif()
 
+if(RIO_UPDATER_TEST_KEYS)
+  message(WARNING "The updater trusts only the test key. Don't release this build.")
+  add_definitions(-DRIO_UPDATER_TEST_KEYS)
+endif()
+
 if(ENABLE_AUTOUPDATE)
   message(STATUS "Enabling automatic update support")
   add_definitions(-DAUTOUPDATE=1)
@@ -794,7 +807,7 @@ include(CMake/ScmRevGen.cmake)
 
 add_custom_target(
 	dolphin_scmrev
-	${CMAKE_COMMAND} -DPROJECT_SOURCE_DIR=${PROJECT_SOURCE_DIR} -DPROJECT_BINARY_DIR=${PROJECT_BINARY_DIR} -DDISTRIBUTOR=${DISTRIBUTOR} -DDOLPHIN_DEFAULT_UPDATE_TRACK=${DOLPHIN_DEFAULT_UPDATE_TRACK} -DGIT_FOUND=${GIT_FOUND} -DGIT_EXECUTABLE=${GIT_EXECUTABLE} -DDOLPHIN_WC_REVISION=${DOLPHIN_WC_REVISION} -DDOLPHIN_WC_DESCRIBE=${DOLPHIN_WC_DESCRIBE} -DDOLPHIN_WC_BRANCH=${DOLPHIN_WC_BRANCH} -P ${CMAKE_SOURCE_DIR}/CMake/ScmRevGen.cmake
+	${CMAKE_COMMAND} -DPROJECT_SOURCE_DIR=${PROJECT_SOURCE_DIR} -DPROJECT_BINARY_DIR=${PROJECT_BINARY_DIR} -DDISTRIBUTOR=${DISTRIBUTOR} -DDOLPHIN_DEFAULT_UPDATE_TRACK=${DOLPHIN_DEFAULT_UPDATE_TRACK} -DRIO_SCM_REVISION=${RIO_SCM_REVISION} -DGIT_FOUND=${GIT_FOUND} -DGIT_EXECUTABLE=${GIT_EXECUTABLE} -DDOLPHIN_WC_REVISION=${DOLPHIN_WC_REVISION} -DDOLPHIN_WC_DESCRIBE=${DOLPHIN_WC_DESCRIBE} -DDOLPHIN_WC_BRANCH=${DOLPHIN_WC_BRANCH} -P ${CMAKE_SOURCE_DIR}/CMake/ScmRevGen.cmake
 	BYPRODUCTS ${CMAKE_CURRENT_BINARY_DIR}/Source/Core/Common/scmrev.h
 	VERBATIM
 )

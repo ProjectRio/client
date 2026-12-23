@@ -546,6 +546,7 @@
     <ClInclude Include="InputCommon\InputConfig.h" />
     <ClInclude Include="InputCommon\InputProfile.h" />
     <ClInclude Include="InputCommon\KeyboardStatus.h" />
+    <ClInclude Include="UICommon\Announcements.h" />
     <ClInclude Include="UICommon\AutoUpdate.h" />
     <ClInclude Include="UICommon\CommandLineParse.h" />
     <ClInclude Include="UICommon\Disassembler.h" />
@@ -560,6 +561,9 @@
     <ClInclude Include="UICommon\USBUtils.h" />
     <ClInclude Include="UpdaterCommon\UI.h" />
     <ClInclude Include="UpdaterCommon\UpdaterCommon.h" />
+    <ClInclude Include="UpdaterCommon\UpdateKeys.h" />
+    <ClInclude Include="UpdaterCommon\MoveIntoPlace.h" />
+    <ClInclude Include="UpdaterCommon\UpdateManifest.h" />
     <ClInclude Include="VideoBackends\D3D\D3DBase.h" />
     <ClInclude Include="VideoBackends\D3D\D3DBoundingBox.h" />
     <ClInclude Include="VideoBackends\D3D\D3DPerfQuery.h" />
@@ -1200,6 +1204,7 @@
     <ClCompile Include="InputCommon\ImageOperations.cpp" />
     <ClCompile Include="InputCommon\InputConfig.cpp" />
     <ClCompile Include="InputCommon\InputProfile.cpp" />
+    <ClCompile Include="UICommon\Announcements.cpp" />
     <ClCompile Include="UICommon\AutoUpdate.cpp" />
     <ClCompile Include="UICommon\CommandLineParse.cpp" />
     <ClCompile Include="UICommon\Disassembler.cpp" />
@@ -1213,6 +1218,8 @@
     <ClCompile Include="UICommon\UICommon.cpp" />
     <ClCompile Include="UICommon\USBUtils.cpp" />
     <ClCompile Include="UpdaterCommon\UpdaterCommon.cpp" />
+    <ClCompile Include="UpdaterCommon\MoveIntoPlace.cpp" />
+    <ClCompile Include="UpdaterCommon\UpdateManifest.cpp" />
     <ClCompile Include="VideoBackends\D3D\D3DBase.cpp" />
     <ClCompile Include="VideoBackends\D3D\D3DBoundingBox.cpp" />
     <ClCompile Include="VideoBackends\D3D\D3DMain.cpp" />

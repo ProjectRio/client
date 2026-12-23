@@ -29,6 +29,7 @@
 #include "Core/Core.h"
 #include "Core/DolphinAnalytics.h"
 
+#include "DolphinQt/Announcements.h"
 #include "DolphinQt/Host.h"
 #include "DolphinQt/MainWindow.h"
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
@@ -147,6 +148,16 @@ int main(int argc, char* argv[])
 #if (QT_VERSION >= QT_VERSION_CHECK(6, 3, 0))
   setenv("QT_XCB_NO_XI2", "1", true);
 #endif
+#endif
+
+#ifdef __APPLE__
+  // Since Qt 6.10, a window's content layer sits inside a "container" layer that Qt sizes itself.
+  // Our video backends put their own CAMetalLayer on the render widget's NSView, which Qt then
+  // wraps in that container, and after a fullscreen toggle the game picture stays stretched
+  // until the window is nudged (Qt 6.11.1+ on macOS 26, Qt 6.12.1 on macOS 27). Qt's documented
+  // opt-out keeps our layer as the view's own layer, as it was before Qt 6.10. It has to be set
+  // before Qt creates any window.
+  setenv("QT_MAC_NO_CONTAINER_LAYER", "1", false);
 #endif
 
   QCoreApplication::setOrganizationName(QStringLiteral("Dolphin Emulator"));
@@ -285,8 +296,16 @@ int main(int argc, char* argv[])
 
     if (!Settings::Instance().IsBatchModeEnabled())
     {
+      // Both checks run in the background, so a slow or unreachable server never holds up launch.
+      // Announcements are fetched now but shown only once the update check is done, so the two
+      // popups never overlap, and not at all if the user chose to update now, which closes Rio.
+      auto* announcements = new Announcements(&win);
+      announcements->Start();
+
       auto* updater = new Updater(&win, Config::Get(Config::MAIN_AUTOUPDATE_UPDATE_TRACK),
                                   Config::Get(Config::MAIN_AUTOUPDATE_HASH_OVERRIDE));
+      QObject::connect(updater, &QThread::finished, announcements,
+                       &Announcements::OnUpdateCheckFinished);
       updater->start();
     }
 

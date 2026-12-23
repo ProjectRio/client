@@ -63,6 +63,7 @@ public:
   void OnMsgPowerButton() override;
   void OnPlayerConnect(const std::string& player) override;
   void OnPlayerDisconnect(const std::string& player) override;
+  void OnPadMappingChanged() override;
   void OnPadBufferChanged(u32 buffer) override;
   void OnHostInputAuthorityChanged(bool enabled) override;
   void OnDesync(u32 frame, const std::string& player) override;
@@ -158,7 +159,7 @@ private:
   QMenu* m_game_digest_menu;
   QMenu* m_other_menu;
   //QMenu* m_gecko_menu;
-  QPushButton* m_game_button;
+  QLabel* m_game_label;
   QPushButton* m_start_button;
   QLabel* m_buffer_label;
   QSpinBox* m_buffer_size_box;

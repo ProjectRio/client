@@ -7,8 +7,22 @@ BINARY_PATH="./build/Binaries/ProjectRio.app/Contents/Resources/"
 BREW_PREFIX=$(brew --prefix)
 export LIBRARY_PATH=$LIBRARY_PATH:${BREW_PREFIX}/lib:/usr/local/lib:/usr/lib/
 
-QT_BREW_PATH=$(brew --prefix qt@6)
-CMAKE_FLAGS="-DQt6_DIR=${QT_BREW_PATH}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
+# Build against Homebrew's Qt unless QT_PATH names another Qt install, such as Qt's official
+# macOS build (the folder that holds lib/cmake/Qt6). CI uses QT_PATH for both macOS builds.
+if [ -n "${QT_PATH}" ]; then
+    CMAKE_FLAGS="-DCMAKE_PREFIX_PATH=${QT_PATH} -DQt6_DIR=${QT_PATH}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
+else
+    QT_BREW_PATH=$(brew --prefix qt@6)
+    if [ -d "${QT_BREW_PATH}/lib/cmake/Qt6" ]; then
+        CMAKE_FLAGS="-DQt6_DIR=${QT_BREW_PATH}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
+    else
+        # Homebrew splits Qt into formulae per module (qtbase, qtsvg, ...). Without the `qt`
+        # meta-package, opt/qt doesn't exist (brew --prefix prints it anyway), but every module
+        # is linked into the Homebrew prefix itself, so point CMake there.
+        echo "No Qt at ${QT_BREW_PATH}, using Homebrew's Qt modules in ${BREW_PREFIX}"
+        CMAKE_FLAGS="-DCMAKE_PREFIX_PATH=${BREW_PREFIX} -DQt6_DIR=${BREW_PREFIX}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
+    fi
+fi
 
 # Disable CMake's POST_BUILD codesign step. Any signature it produced would be
 # invalidated by the framework layout pass below, so we ad-hoc sign once at the
@@ -16,6 +30,12 @@ CMAKE_FLAGS="-DQt6_DIR=${QT_BREW_PATH}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
 CMAKE_FLAGS+=' -DMACOS_CODE_SIGNING="OFF"'
 
 CMAKE_FLAGS+=' -DCMAKE_POLICY_VERSION_MINIMUM=3.5'
+
+# Always build the SDL in Externals/ rather than using Homebrew's. Homebrew's sdl2 (pulled in by
+# ffmpeg) is sdl2-compat, a shim that dlopen()s libSDL3 at runtime. fixup_bundle only follows link
+# dependencies, so the shim gets bundled without the SDL3 it needs and the app dies with
+# "Failed loading SDL3 library" on any Mac that doesn't have Homebrew's SDL3 installed.
+CMAKE_FLAGS+=' -DUSE_SYSTEM_SDL2=OFF'
 
 # Use ccache if available
 if command -v ccache &> /dev/null; then
@@ -26,6 +46,10 @@ mkdir -p build
 pushd build
 cmake ${CMAKE_FLAGS} ..
 cmake --build . --target dolphin-emu -- -j$(sysctl -n hw.logicalcpu)
+# The auto-updater. It ships as its own bundle next to ProjectRio.app, because that is where
+# AutoUpdateChecker::UpdaterPath() looks for it (GetExeDirectory() is the directory *containing*
+# the bundle on macOS). Both have to be in the release archive for updates to work.
+cmake --build . --target MacUpdater -- -j$(sysctl -n hw.logicalcpu)
 popd
 
 echo "Copying Sys files into the bundle"
@@ -199,3 +223,15 @@ codesign --force --sign - "${APP}"
 # missed signature on the main binary). --deep would re-hash every nested
 # Mach-O a second time — not worth the time on CI for ad-hoc builds.
 codesign --verify --strict --verbose=2 "${APP}"
+
+# Sign the updater too. It is a separate bundle beside ProjectRio.app rather than something nested
+# inside it, so the seal above does not cover it. It links everything statically and has no
+# embedded frameworks, so one pass over the bundle is enough.
+UPDATER="./build/Binaries/Project Rio Updater.app"
+if [ -d "${UPDATER}" ]; then
+    echo "Ad-hoc signing updater bundle..."
+    codesign --force --sign - "${UPDATER}"
+    codesign --verify --strict --verbose=2 "${UPDATER}"
+else
+    echo "Updater bundle not found, skipping (auto-update will fall back to a download prompt)."
+fi

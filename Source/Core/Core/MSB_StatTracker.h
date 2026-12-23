@@ -10,6 +10,7 @@
 #include <queue>
 #include <mutex>
 #include <thread>
+#include <atomic>
 #include <condition_variable>
 #include "Core/HW/Memmap.h"
 #include <picojson.h>
@@ -63,6 +64,110 @@ enum class DEAD_BALL_REASON
     FOUL_BALL,
     GROUND_RULE_DOUBLE,
     BALL_DEAD
+};
+
+enum class SPECIAL_LIVE_BALL_REASON : u8
+{
+    NONE    = 0,
+    PICKOFF = 1,
+    STEAL   = 2
+};
+
+// Runner.outType in mssb-dtk
+enum class OUT_TYPE : u8
+{
+    NONE             = 0x00,
+    CAUGHT           = 0x01, // Batter only
+    FORCE            = 0x02,
+    TAG              = 0x03,
+    WHILE_TAGGING_UP = 0x04, // Failed to return after a catch
+    STRIKEOUT        = 0x10  // Set by the stat tracker, never written by the game
+};
+
+// AT_BAT_RESULT in mssb-dtk
+// OUT_ON_PLAY and FIELDING_ERROR avoid the OUT and ERROR macros in the Windows headers
+enum class AT_BAT_RESULT : u8
+{
+    NONE              = 0x00,
+    STRIKEOUT         = 0x01,
+    WALK              = 0x02,
+    HIT_BY_PITCH      = 0x03,
+    OUT_ON_PLAY       = 0x04,
+    CAUGHT_LINE_DRIVE = 0x05,
+    CAUGHT            = 0x06,
+    SINGLE            = 0x07,
+    DOUBLE            = 0x08,
+    TRIPLE            = 0x09,
+    HOME_RUN          = 0x0A,
+    FIELDING_ERROR    = 0x0B,
+    FIELDERS_CHOICE   = 0x0C,
+    BUNT              = 0x0D, // Successful sacrifice-style bunt, the batter may still be out
+    SAC_FLY           = 0x0E,
+    DOUBLE_PLAY       = 0x0F, // Ball not caught, includes triple plays
+    FOUL_CATCH        = 0x10  // AT_BAT_RESULT_CAUGHT_FOUL in mssb-dtk
+};
+
+// BALL_RESULT_TYPE in mssb-dtk. The game stores this as an s16, we read the low byte
+enum class BALL_RESULT_TYPE : u8
+{
+    IN_AIR  = 0x00,
+    LANDED  = 0x01,
+    FIELDED = 0x02,
+    CAUGHT  = 0x03,
+    FOUL    = 0xFF
+};
+
+// Tracker only, not game values. Decoded by cPrimaryContactResult
+// CAUGHT avoids the OUT macro in the Windows headers
+enum class PRIMARY_CONTACT_RESULT : u8
+{
+    CAUGHT  = 0x00,
+    FOUL    = 0x01,
+    FAIR    = 0x02,
+    FIELDED = 0x03
+};
+
+// Tracker only, not game values. Decoded by cSecondaryContactResult
+// 0x07 to 0x0F are also used, copied directly from AT_BAT_RESULT
+enum class SECONDARY_CONTACT_RESULT : u8
+{
+    OUT_CAUGHT             = 0x00,
+    OUT_FORCE              = 0x01,
+    OUT_TAG                = 0x02,
+    FOUL                   = 0x03,
+    BATTER_SAFE_RUNNER_OUT = 0x04,
+    NONE                   = 0xFF
+};
+
+// From Nuche
+enum class GAME_CONTROL_STATE : u8
+{
+    DEFAULT                              = 0x0,
+    AT_BAT                               = 0x1,
+    LIVE_BALL                            = 0x2,
+    INNING_TRANSITION                    = 0x3,
+    LOAD_GAME                            = 0x4,
+    GAME_START_MOVIE                     = 0x5,
+    TRANSITION_TO_MINIGAME_START         = 0x6,
+    TRANSITION_PREPARE_NEXT_PLAY         = 0x7,
+    TRANSITION                           = 0x8,
+    END_OF_GAME                          = 0x9,
+    PAUSED                               = 0xb,
+    HOW_TO_PLAY_SCREEN                   = 0xd,
+    MVP_END_GAME_SCREEN                  = 0xe,
+    MINIGAME_POST_GAME_TRANSITION        = 0xf,
+    HOME_RUN_END                         = 0x13,
+    HOME_RUN_LAP                         = 0x14,
+    POST_REPLAY_BATTER_CELEBRATION       = 0x15,
+    STAR_CHANCE_VS_SCREEN                = 0x16,
+    CHAMPIONSHIP_SCREEN                  = 0x17,
+    MINIGAME_NEW_ROUND                   = 0x19,
+    MINIGAME_TRANSITION_TO_BATTING_1     = 0x1a,
+    MINIGAME_SELECT_SCREEN               = 0x1c,
+    TOY_FIELD_STADIUM_LOAD_SCREEN        = 0x1d,
+    CHARACTER_SELECT_MINIGAME_TOY_FIELD  = 0x1e,
+    READY_MINIGAME_SCREEN                = 0x21,
+    POST_MINIGAME_MENU                   = 0x22
 };
 
 static std::map<EVENT_STATE, std::string> c_event_state = {
@@ -242,6 +347,7 @@ static const std::map<u8, std::string> cPitchTypeToHR = {
 
 static const std::map<u8, std::string> cChargePitchTypeToHR = {
     {0, "N/A"},
+    {1, "Charged Captain Star"},
     {2, "Slider"},
     {3, "Perfect"}
 };
@@ -252,6 +358,21 @@ static const std::map<u8, std::string> cTypeOfSwing = {
     {2, "Charge"},
     {3, "Star"},
     {4, "Bunt"}
+};
+
+// moonShotInd in mssb-dtk, plus FAILED_ATTEMPT. Decoded by cMoonShotStatus
+// FAILED_ATTEMPT avoids the FAILED macro in the Windows headers
+enum class MOON_SHOT_STATUS : u8
+{
+    NONE           = 0x00,
+    MOONSHOT       = 0x01,
+    FAILED_ATTEMPT = 0x02  // Non-perfect contact. Set by the stat tracker, never written by the game
+};
+
+static const std::map<u8, std::string> cMoonShotStatus = {
+    {0, "None"},
+    {1, "Moonshot"},
+    {2, "Failed Moonshot"}
 };
 
 static const std::map<u8, std::string> cPosition = {
@@ -329,12 +450,12 @@ static const std::map<u8, std::string> cSecondaryContactResult = {
     {0x8,  "Double"},
     {0x9,  "Triple"},
     {0xA,  "HR"},
-    {0xB,  "Error - Input"},
-    {0xC,  "Error - Chem"},
+    {0xB,  "Error"},
+    {0xC,  "Batter safe, throw elsewhere"},
     {0xD,  "Bunt"},
     {0xE,  "SacFly"},
     {0xF,  "Ground ball double Play"},
-    {0x10, "Foul catch"}
+    {0xFF, "None"}
 };
 
 static const std::map<u8, std::string> cAtBatResult = {
@@ -343,14 +464,14 @@ static const std::map<u8, std::string> cAtBatResult = {
     {0x2,  "Walk (BB)"},
     {0x3,  "Walk (HBP)"},
     {0x4,  "Out"},
-    {0x5,  "Caught"},
-    {0x6,  "Caught line-drive"},
+    {0x5,  "Caught line-drive"},
+    {0x6,  "Caught"},
     {0x7,  "Single"},
     {0x8,  "Double"},
     {0x9,  "Triple"},
     {0xA,  "HR"},
-    {0xB,  "Error - Input"},
-    {0xC,  "Error - Chem"},
+    {0xB,  "Error"},
+    {0xC,  "Batter safe, throw elsewhere"},
     {0xD,  "Bunt"},
     {0xE,  "SacFly"},
     {0xF,  "Ground ball double Play"},
@@ -373,34 +494,33 @@ static const std::map<u8, std::string> cManualSelectDecode = {
     {0x4,  "Closest to Drop"},
 };
 
-// From Nuche
-static const std::map<u8, std::string> cGameControlState = {
-    {0x0,  "default"},
-    {0x1,  "AtBat"},
-    {0x2,  "LiveBall"},
-    {0x3,  "InningTransition"},
-    {0x4,  "LoadGame"},
-    {0x5,  "GameStartMovie"},
-    {0x6,  "TransitionToMinigameStart"},
-    {0x7,  "TransitionPrepareNextGame"},
-    {0x8,  "TransitionMainFunction"},
-    {0x9,  "EndOfGame?"},
-    {0xb,  "Paused"},
-    {0xd,  "HowToPlayScreen"},
-    {0xe,  "MVP/EndGameScreen"},
-    {0xf,  "MinigamePostGameTransition"},
-    {0x13, "HomeRunEnd"},
-    {0x14, "HomeRunLap"},
-    {0x15, "PostReplayBatterCelebration"},
-    {0x16, "StarChanceVsScreen"},
-    {0x17, "ChampionshipScreen"},
-    {0x19, "MinigameNewRound?"},
-    {0x1a, "MinigameTransitionToBatting1"},
-    {0x1c, "MinigameSelectScreen"},
-    {0x1d, "ToyFieldStadiumLoadScreen"},
-    {0x1e, "CharacterSelectMinigameToyField"},
-    {0x21, "ReadyMinigameScreen"},
-    {0x22, "PostMinigameMenu"},
+static const std::map<GAME_CONTROL_STATE, std::string> cGameControlState = {
+    {GAME_CONTROL_STATE::DEFAULT,                              "DEFAULT"},
+    {GAME_CONTROL_STATE::AT_BAT,                               "AT_BAT"},
+    {GAME_CONTROL_STATE::LIVE_BALL,                            "LIVE_BALL"},
+    {GAME_CONTROL_STATE::INNING_TRANSITION,                    "INNING_TRANSITION"},
+    {GAME_CONTROL_STATE::LOAD_GAME,                            "LOAD_GAME"},
+    {GAME_CONTROL_STATE::GAME_START_MOVIE,                     "GAME_START_MOVIE"},
+    {GAME_CONTROL_STATE::TRANSITION_TO_MINIGAME_START,         "TRANSITION_TO_MINIGAME_START"},
+    {GAME_CONTROL_STATE::TRANSITION_PREPARE_NEXT_PLAY,         "TRANSITION_PREPARE_NEXT_PLAY"},
+    {GAME_CONTROL_STATE::TRANSITION,                           "TRANSITION"},
+    {GAME_CONTROL_STATE::END_OF_GAME,                          "END_OF_GAME"},
+    {GAME_CONTROL_STATE::PAUSED,                               "PAUSED"},
+    {GAME_CONTROL_STATE::HOW_TO_PLAY_SCREEN,                   "HOW_TO_PLAY_SCREEN"},
+    {GAME_CONTROL_STATE::MVP_END_GAME_SCREEN,                  "MVP_END_GAME_SCREEN"},
+    {GAME_CONTROL_STATE::MINIGAME_POST_GAME_TRANSITION,        "MINIGAME_POST_GAME_TRANSITION"},
+    {GAME_CONTROL_STATE::HOME_RUN_END,                         "HOME_RUN_END"},
+    {GAME_CONTROL_STATE::HOME_RUN_LAP,                         "HOME_RUN_LAP"},
+    {GAME_CONTROL_STATE::POST_REPLAY_BATTER_CELEBRATION,       "POST_REPLAY_BATTER_CELEBRATION"},
+    {GAME_CONTROL_STATE::STAR_CHANCE_VS_SCREEN,                "STAR_CHANCE_VS_SCREEN"},
+    {GAME_CONTROL_STATE::CHAMPIONSHIP_SCREEN,                  "CHAMPIONSHIP_SCREEN"},
+    {GAME_CONTROL_STATE::MINIGAME_NEW_ROUND,                   "MINIGAME_NEW_ROUND"},
+    {GAME_CONTROL_STATE::MINIGAME_TRANSITION_TO_BATTING_1,     "MINIGAME_TRANSITION_TO_BATTING_1"},
+    {GAME_CONTROL_STATE::MINIGAME_SELECT_SCREEN,               "MINIGAME_SELECT_SCREEN"},
+    {GAME_CONTROL_STATE::TOY_FIELD_STADIUM_LOAD_SCREEN,        "TOY_FIELD_STADIUM_LOAD_SCREEN"},
+    {GAME_CONTROL_STATE::CHARACTER_SELECT_MINIGAME_TOY_FIELD,  "CHARACTER_SELECT_MINIGAME_TOY_FIELD"},
+    {GAME_CONTROL_STATE::READY_MINIGAME_SCREEN,                "READY_MINIGAME_SCREEN"},
+    {GAME_CONTROL_STATE::POST_MINIGAME_MENU,                   "POST_MINIGAME_MENU"},
 };
 
 //Const for structs
@@ -409,16 +529,21 @@ static const int cNumOfTeams = 2;
 static const int cNumOfPositions = 9;
 
 //Addrs for triggering evts
-static const u32 aGameId           = 0x802EBF8C;
 static const u32 aEndOfGameFlag    = 0x80892AB3;
-static const u32 aWhoQuit          = 0x802EBF93;
+static const u32 aPauseOwnerTeam   = 0x80895D70; //(u32) team index (0 or 1) that owns the pause menu. Not cleared when the menu closes
+static const u32 aIsPaused         = 0x80895F45; //set from the pause press until the game resumes. Stays set while exiting from the pause menu
 static const u32 aGameControlStateCurr = 0x80892aaa;
 static const u32 aGameControlStatePrev = 0x80892aab;
+static const u32 aLoadedRel        = 0x800E877C; //(halfword) Core::RelNumber
+static const u32 aGameHasStarted   = 0x80892AB5; //set by the game at the first at bat. Only valid while the game rel is loaded
+static const u32 aFramesExitingToMenu = 0x80892AAE; //counts up while the game fades out of the match to the main menu; 0 otherwise
+static const u32 aGameTypeSelected = 0x800E8703; //4 == title screen demo
 
-static const u32 aAB_PitchThrown     = 0x8088A81B;
-static const u32 aAB_ContactResult   = 0x808926B3; //0=InAir, 1=Landed, 2=Fielded, 3=Caught, FF=Foul
-static const u32 aAB_ContactMade     = 0x808909a1; //Boolean, from Roeming
-static const u32 aAB_PickoffAttempt  = 0x80892857; //0=None, 1=Pickoff, 2=Steal
+static const u32 aAB_PitchThrown            = 0x8088A81B; // 1 when windup starts, cleared when pitch over or steal attempt completed.
+static const u32 aAB_ReplayInd              = 0x8088A81A; // g_Stats.replayInd: nonzero while the game replays a play
+static const u32 aAB_ContactResult          = 0x808926B3; //BALL_RESULT_TYPE
+static const u32 aAB_ContactMade            = 0x808909a1; //Boolean, from Roeming
+static const u32 aAB_SpecialLiveBallReason  = 0x80892857; //0=None, 1=Pickoff, 2=Steal
 
 static const u32 aAB_GameIsLive  = 0x8036F3A9; //0 at beginning of game and inbetween innings/changes
 static const u32 aAB_PlayIsReadyToStart  = 0x808909AA; //Key addr that tells us when all addrs have been initialized for the play
@@ -438,6 +563,9 @@ static const u32 aTeam1_Captain_Roster_Loc = 0x80892A87;
 
 static const u32 aAwayTeam_Score = 0x808928A4;
 static const u32 aHomeTeam_Score = 0x808928CA;
+
+static const u32 aAwayTeam_Hits = 0x808928F0;
+static const u32 aHomeTeam_Hits = 0x80892916;
 
 static const u32 aInningsSelected = 0x8089294A;
 static const u32 aFirstBattingTeam = 0x803c5f40;
@@ -495,14 +623,13 @@ static const u8 c_offensive_stat_offset = 0x26;
 
 
 //Event Scenario 
-static const u32 aAB_BatterPort      = 0x802EBF95;
-static const u32 aAB_PitcherPort     = 0x802EBF94;
 static const u32 aAB_BatterRosterID  = 0x80890971;
 static const u32 aAB_Inning          = 0x808928A3;
 static const u32 aAB_HalfInning      = 0x8089294D;
 static const u32 aAB_Balls           = 0x8089296F;
 static const u32 aAB_Strikes         = 0x8089296B;
 static const u32 aAB_Outs            = 0x80892973;
+static const u32 aAB_ForcedOutToEndInning = 0x8089297B; //g_BallsStrikesOuts.forcedOutToEndInningInd (int, low byte): the third out was a force, so no run on the play counts
 static const u32 aAB_P1_Stars        = 0x80892AD6;
 static const u32 aAB_P2_Stars        = 0x80892AD7;
 static const u32 aAB_IsStarChance    = 0x80892AD8;
@@ -519,8 +646,8 @@ static const u32 aAB_HomeBatter     = 0x80892a6c; //always valid; will show up t
 static const u32 aAB_PitcherRosterID       = 0x80890AD9;
 static const u32 aAB_PitcherID             = 0x80890ADB;
 static const u32 aAB_PitcherHandedness     = 0x80890B01;
-static const u32 aAB_PitchType             = 0x80890B21; //0=Curve, Charge=1, ChangeUp=2
-static const u32 aAB_ChargePitchType       = 0x80890B1F; //2=Slider, 3=Perfect
+static const u32 aAB_PitchType             = 0x80890B21; //0=Curve, Charge=1, ChangeUp=2. On charge star, remains as the default 0.
+static const u32 aAB_ChargePitchType       = 0x80890B1F; //1=Charged Captain Star Pitch, 2=Slider, 3=Perfect
 static const u32 aAB_StarPitch_Captain     = 0x80890B25;
 static const u32 aAB_StarPitch_NonCaptain  = 0x80890B34;
 static const u32 aAB_PitchSpeed            = 0x80890B0A;
@@ -564,7 +691,9 @@ static const u32 aAB_ChargeDown     = 0x8089096C;
 static const u32 aAB_BatterHand     = 0x8089098B; //Right=0, Left=1
 static const u32 aAB_InputDirection = 0x808909B9; //0=None, 1=PullingStickTowardsHitting, 2=PushStickAway
 static const u32 aAB_StarSwing      = 0x808909b1; 
-static const u32 aAB_MoonShot       = 0x808909B5;
+static const u32 aAB_MoonShot       = 0x808909B5; //Cleared by the game on non-perfect contact
+static const u32 aAB_FullyCharged   = 0x808909AE; //Stays set on a star swing, unlike aAB_ChargeUp/aAB_ChargeDown
+static const u8 cMoonShot_StarCost  = 5;
 static const u32 aAB_TypeOfContact  = 0x808909A2; //0=Sour, 1=Nice, 2=Perfect, 3=Nice, 4=Sour
 static const u32 aAB_RBI            = 0x80893B9A; //RBI for the AB
 static const u32 aAB_FramesUnitlBallArrivesBatter  = 0x80890AF2;
@@ -592,14 +721,12 @@ static const u32 aAB_NumOutsDuringPlay = 0x808938AD;
 static const u32 aAB_HitByPitch = 0x808909A3;
 
 static const u32 aAB_DeadBallReason = 0x80892709; //0 = n/a, 1 = HR, 2=foul, 3=ground rule double, 4 = ball dead
-static const u32 aAB_FinalResult = 0x80893BAA;
+static const u32 aAB_FinalResult = 0x80893BAA; //AT_BAT_RESULT
 
 //Frame Data. Capture once play is over
 static const u32 aAB_FrameOfSwing = 0x80890976; //(halfword) frame of swing animation; stops increasing when contact is made
 static const u32 aAB_FrameOfPitchSeqUponSwing    = 0x80890978; //(halfword) frame of pitch that the batter swung
 
-static const u32 aAB_FieldingPort = 0x802EBF94;
-static const u32 aAB_BattingPort = 0x802EBF95;
 
 //Fielder addrs
 //All of these addrs start with the pitcher. The rest are 0x268 away
@@ -628,7 +755,7 @@ static const u8 cRoster_Offset = 0x8;
 static const u32 aRunner_BasepathPercentage = 0x8088EE7C;
 static const u32 aRunner_RosterLoc = 0x8088EEF9;
 static const u32 aRunner_CharId = 0x8088EEFB;
-static const u32 aRunner_OutType = 0x8088EF44;
+static const u32 aRunner_OutType = 0x8088EF44; //OUT_TYPE
 static const u32 aRunner_OutLoc = 0x8088EF3F; //Technically holds the next base
 static const u32 aRunner_CurrentBase = 0x8088EF3D;
 static const u32 aRunner_Stealing = 0x8088EF66;
@@ -660,7 +787,7 @@ public:
     };
 
     struct EndGameRosterOffensiveStats{
-        u32 game_id;
+        u64 game_id;
         u32 team_id;
         u32 roster_id;
 
@@ -707,7 +834,7 @@ public:
         u8 fielder_roster_loc;
         u8 fielder_pos;
         u8 fielder_char_id;
-        u8 fielder_swapped_for_batter;
+        u8 fielder_swapped_for_batter = 0;
         u8 fielder_action = 0; //2=slide, 3=walljump
         u8 fielder_jump = 0; //1=Jump
         u8 fielder_manual_select_arg; //0=No one selected, 1=Other player selected, 2=This player selected
@@ -739,6 +866,7 @@ public:
 
         //Hit Status
         TrackerAdr<u8> type_of_contact = TrackerAdr<u8>("Type of Contact", aAB_TypeOfContact, 0xFF);
+        //MOON_SHOT_STATUS
         TrackerAdr<u8> moon_shot = TrackerAdr<u8>("Star Swing Five-Star", aAB_MoonShot, 0xFF);
 
         //Charge Power
@@ -759,22 +887,11 @@ public:
         TrackerAdr<u32> ball_max_height = TrackerAdr<u32>("Ball Max Height", 0x8089250c, 0xFFFFFFFF);
         TrackerAdr<u16> ball_hang_time = TrackerAdr<u16>("Ball Hang Time", 0x80892696, 0xFFFF);
 
-        //0=Out
-        //1=Foul
-        //2=Fair
-        //3=Unknown
+        //PRIMARY_CONTACT_RESULT
         u8 primary_contact_result;
 
-        //0=Out-caught
-        //1=Out-force
-        //2=Out-tag
-        //3=foul
-        //7=single
-        //8=double
-        //9=triple
-        //A=HR
-        //A+=other (sac-fly??, sac-bunt??, GRD??)
-        u8 secondary_contact_result;
+        //SECONDARY_CONTACT_RESULT, or AT_BAT_RESULT from SINGLE to DOUBLE_PLAY
+        u8 secondary_contact_result = static_cast<u8>(SECONDARY_CONTACT_RESULT::NONE);
 
         std::optional<Fielder> first_fielder;
         std::optional<Fielder> collect_fielder;
@@ -827,6 +944,8 @@ public:
         u8 half_inning;
         u16 away_score;
         u16 home_score;
+        u16 away_hits = 0;
+        u16 home_hits = 0;
         u8 is_star_chance;
         u8 away_stars;
         u8 home_stars;
@@ -861,6 +980,8 @@ public:
         u8 rbi;
         u8 dead_ball_reason;
         u8 result_of_atbat;
+        //BALL_RESULT_TYPE when the play ended. Unlike dead_ball_reason, this is set on every foul
+        u8 final_ball_result = static_cast<u8>(BALL_RESULT_TYPE::IN_AIR);
 
         //Partial game. indicates this game has not been finished
         std::pair<bool, bool> write_hud_ab = {true, true};
@@ -876,7 +997,7 @@ public:
     };
     
     struct GameInfo{
-        u32 game_id;
+        u64 game_id;
         bool init_game = true;
         bool game_active = false;
         std::string start_unix_date_time;
@@ -1130,6 +1251,18 @@ public:
         m_event_state = EVENT_STATE::INIT_EVENT;
     }
 
+    //Not reset by init(): the flag stays set until the game rel is reloaded, so the finished game must not start a new one
+    bool m_game_has_started_prev = false;
+    bool m_saw_game_start_movie = false;
+
+    //Host's game id waiting to be applied by the CPU thread (0 == none). Not reset by init(): it can
+    //arrive before this client's game has started
+    std::atomic<u64> m_pending_netplay_game_id{0};
+    u64 generateGameID();
+    static std::string gameIDToHex(u64 game_id);
+    void applyPendingNetplayGameID();
+    bool hasLeftGame(const Core::CPUThreadGuard& guard);
+
     GAME_STATE  m_game_state  = GAME_STATE::PREGAME;
     GAME_STATE  m_game_state_prev = GAME_STATE::UNDEFINED;
     EVENT_STATE m_event_state = EVENT_STATE::INIT_EVENT;
@@ -1155,7 +1288,9 @@ public:
     void setAvgPing(int avgPing);
     void setLagSpikes(int nLagSpikes);
     void setNetplayerUserInfo(std::map<int, LocalPlayers::LocalPlayers::Player> userInfo);
-    void setGameID(u32 gameID);
+    // Called from the netplay thread when the host's id for the current game arrives
+    void setNetplayGameID(u64 gameID);
+    bool isGameInProgress() const { return m_game_state == GAME_STATE::INGAME; }
     // void setTags(std::vector tags);
     // void setTagSet(int tagset);
 

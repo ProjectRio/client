@@ -1,6 +1,7 @@
 
 #include "Core/MSB_StatTracker.h"
 
+#include <algorithm>
 #include <iomanip>
 #include <fstream>
 #include <ctime>
@@ -8,9 +9,11 @@
 //For LocalPLayers
 #include "Common/CommonPaths.h"
 #include "Common/IniFile.h"
+#include "Core/Core.h"
 #include "Core/LocalPlayersConfig.h"
 #include "Common/Version.h"
 
+#include "Common/Random.h"
 #include "Common/Swap.h"
 #include "Common/Thread.h"
 
@@ -25,6 +28,7 @@
 #include "Common/TagSet.h"
 
 #include "Core/GeckoCodeConfig.h"
+#include "Core/NetPlayClient.h"
 #include "Core/NetPlayServer.h"
 
 void StatTracker::Run(const Core::CPUThreadGuard& guard)
@@ -46,7 +50,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
             // Add state of current event to event.history for logging purposes
             m_game_info.getCurrentEvent().history.push_back(m_event_state);
 
-            if (m_event_state == EVENT_STATE::FINAL_RESULT) {
+            if (m_event_state == EVENT_STATE::FINAL_RESULT && Config::Get(Config::MAIN_ENABLE_DEBUGGING)) {
             // Write state details on play over
                 state_logger.writeToFile(fmt::format(
                     "Game State: {}\n"
@@ -68,7 +72,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 ));
             
                             
-                if (m_game_info.getCurrentEvent().result_of_atbat != 0) {
+                if (m_game_info.getCurrentEvent().result_of_atbat != static_cast<u8>(AT_BAT_RESULT::NONE)) {
                     u8 half_inning = m_game_info.getCurrentEvent().half_inning;
 
                     u8 batter_char_id = m_game_info.character_summaries[half_inning][m_game_info.getCurrentEvent().batter_roster_loc].char_id;
@@ -167,6 +171,51 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
         }
     }
 
+    //Only matches that play the game start movie are recorded (as before: not practice,
+    //minigames or the title screen demo). Remember it for as long as the game rel stays loaded
+    const bool game_rel_loaded = static_cast<Core::RelNumber>(PowerPC::MMU::HostRead_U16(guard, aLoadedRel)) == Core::RelNumber::InGame;
+    if (!game_rel_loaded)
+        m_saw_game_start_movie = false;
+    else if (static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr)) == GAME_CONTROL_STATE::GAME_START_MOVIE)
+        m_saw_game_start_movie = true;
+
+    //Start recording on the frame the game flags the match as started (the first at bat).
+    //This runs before the At Bat State Machine so the first event is created on this same frame
+    bool game_has_started = game_rel_loaded && m_saw_game_start_movie &&
+                            (PowerPC::MMU::HostRead_U8(guard, aGameTypeSelected) != 4) &&
+                            (PowerPC::MMU::HostRead_U8(guard, aGameHasStarted) != 0);
+    if (m_game_state == GAME_STATE::PREGAME && game_has_started && !m_game_has_started_prev) {
+        //Sample settings
+
+        // Capture fast-reset-from-HUD at game start (the HUD gecko code is already applied
+        // at boot, so this flag is authoritative by now), then immediately clear the global.
+        // isLoadingFromHUD is a one-shot intent for the game being booted; clearing it here
+        // prevents the value leaking into the next game played in the same session, which
+        // previously left "Loaded from HUD": 1 on subsequent normal games.
+        m_game_info.fastResetFromHUD = Gecko::isLoadingFromHUD;
+        Gecko::setFastResetFromHUD(false);
+
+        m_game_info.netplay = m_state.m_netplay_session;
+        m_game_info.netplay_opponent_alias = m_state.m_netplay_opponent_alias;
+        m_game_info.tag_set_id =
+            m_state.m_netplay_session ? m_state.tag_set_id_netplay : m_state.tag_set_id_local;
+
+        m_game_info.game_id = generateGameID();
+
+        m_game_state = GAME_STATE::INGAME;
+
+        std::string tag_set_id_str = "-1";
+        if (m_game_info.tag_set_id.has_value()){
+            tag_set_id_str = std::to_string(m_game_info.tag_set_id.value());
+        }
+        std::cout << "PREGAME->INGAME (GameID=" << gameIDToHex(m_game_info.game_id) << ", TagSetID=" << tag_set_id_str <<")\n";
+        std::cout << "                (Netplay=" << m_game_info.netplay << ")\n";
+    }
+    m_game_has_started_prev = game_has_started;
+
+    if (m_game_state == GAME_STATE::INGAME)
+        applyPendingNetplayGameID();
+
     //At Bat State Machine
     if (m_game_state == GAME_STATE::INGAME){
         switch(m_event_state){
@@ -174,8 +223,8 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 //Create new event, collect runner data
 
                 //Capture the rising edge of the AtBat Scene
-        if (PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr) == 0x1 &&
-            PowerPC::MMU::HostRead_U8(guard, aGameControlStatePrev) != 0x1)
+        if (static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr)) == GAME_CONTROL_STATE::AT_BAT &&
+            static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead_U8(guard, aGameControlStatePrev)) != GAME_CONTROL_STATE::AT_BAT)
         {
 
                     m_game_info.events[m_game_info.event_num] = Event();
@@ -218,26 +267,16 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
 
                     std::cout << "Init event " << std::to_string(m_game_info.event_num) << "\n";
                 }
-                else if (PowerPC::MMU::HostRead_U32(guard, aGameId) == 0){
+                else if (hasLeftGame(guard)){
                     onGameQuit(guard);
-
-                    //Remove current event, wasn't finished
-                    auto it = m_game_info.events.find(m_game_info.event_num);
-                    m_game_info.events.erase(it);
-
                     m_event_state = EVENT_STATE::GAME_OVER;
                 }
                 break;
             //Look for Pitch
-            case (EVENT_STATE::WAITING_FOR_EVENT):
+            case (EVENT_STATE::WAITING_FOR_EVENT): {
                 //Handle quit to main menu
-                if (PowerPC::MMU::HostRead_U32(guard, aGameId) == 0){
+                if (hasLeftGame(guard)){
                     onGameQuit(guard);
-
-                    //Remove current event, wasn't finished
-                    auto it = m_game_info.events.find(m_game_info.event_num);
-                    m_game_info.events.erase(it);
-
                     m_event_state = EVENT_STATE::GAME_OVER;
                     break;
                 }
@@ -252,7 +291,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 //1. Are runners stealing and pitcher stepped off the mound
                 //2. Has pitch started?
                 //3. Has game been paused, reinit 
-                if (PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr) == 0xb){
+                if (static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr)) == GAME_CONTROL_STATE::PAUSED){
                     std::cout << "Game paused, need to re-init event " << std::to_string(m_game_info.event_num) << "\n";
                     logGameInfo(guard);
 
@@ -264,8 +303,9 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     
                     m_event_state = EVENT_STATE::INIT_EVENT;
                 }
-                //Watch for Runners Stealing
-                if (PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown) || PowerPC::MMU::HostRead_U8(guard, aAB_PickoffAttempt)){
+                //Start the next event on a pitch or pickoff (writes HUD 'a')
+                const auto special_live_ball_reason = static_cast<SPECIAL_LIVE_BALL_REASON>(PowerPC::MMU::HostRead_U8(guard, aAB_SpecialLiveBallReason));
+                if (PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown) || special_live_ball_reason == SPECIAL_LIVE_BALL_REASON::PICKOFF){
                     //If HUD not produced for this event, produce HUD JSON
                     logGameInfo(guard);
 
@@ -307,13 +347,14 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                         //Pitch has started
                         m_event_state = EVENT_STATE::PITCH_RESULT;
                     }
-                    else if(PowerPC::MMU::HostRead_U8(guard, aAB_PickoffAttempt)) {
+                    else if (special_live_ball_reason == SPECIAL_LIVE_BALL_REASON::PICKOFF){
                         std::cout << "Pick off attempt detected!\n";
                         m_event_state = EVENT_STATE::MONITOR_RUNNERS;
                         m_game_info.getCurrentEvent().pick_off_attempt = true;
                     }
                 }
                 break;
+            }
             case (EVENT_STATE::PITCH_RESULT): //Look for contact or end of pitch
 
                 // === Monitor ===
@@ -364,7 +405,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
 
                 break;
             case (EVENT_STATE::CONTACT_RESULT):                
-                if (PowerPC::MMU::HostRead_U8(guard, aAB_ContactResult) != 0){
+                if (PowerPC::MMU::HostRead_U8(guard, aAB_ContactResult) != static_cast<u8>(BALL_RESULT_TYPE::IN_AIR)){
                     //Indicate that pitch resulted in contact and log contact details
                     m_game_info.getCurrentEvent().pitch->pitch_result = 6;
                     logContactResult(guard, &m_game_info.getCurrentEvent().pitch->contact.value()); //Land vs Caught vs Foul, Landing POS.
@@ -392,10 +433,21 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 }
 
                 break;
-            case (EVENT_STATE::MONITOR_RUNNERS):
-                if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown) && !PowerPC::MMU::HostRead_U8(guard, aAB_PickoffAttempt)){
+            case (EVENT_STATE::MONITOR_RUNNERS): {
+                // The pickoff reason is only cleared when the next at-bat starts, so a pickoff for
+                // the game's last out ends its play with the end-of-game flag instead
+                const bool pickoff = static_cast<SPECIAL_LIVE_BALL_REASON>(PowerPC::MMU::HostRead_U8(guard, aAB_SpecialLiveBallReason)) == SPECIAL_LIVE_BALL_REASON::PICKOFF;
+                const bool game_over_on_pickoff = pickoff && PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1;
+                if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown) && (!pickoff || game_over_on_pickoff)){
+                    // The game sets the runner's out and the end-of-game flag on the same frame
+                    if (game_over_on_pickoff){
+                        for (std::optional<Runner>* runner : {&m_game_info.getCurrentEvent().runner_1, &m_game_info.getCurrentEvent().runner_2, &m_game_info.getCurrentEvent().runner_3}){
+                            if (runner->has_value()) { logRunnerEvents(guard, &runner->value()); }
+                        }
+                    }
                     m_game_info.getCurrentEvent().dead_ball_reason = PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason);
                     m_game_info.getCurrentEvent().result_of_atbat = PowerPC::MMU::HostRead_U8(guard, aAB_FinalResult);
+                    m_game_info.getCurrentEvent().final_ball_result = PowerPC::MMU::HostRead_U8(guard, aAB_ContactResult);
                     m_event_state = EVENT_STATE::PLAY_OVER;
                 }
                 else {
@@ -420,6 +472,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     }
                 }
                 break;
+            }
             case (EVENT_STATE::PLAY_OVER):
                 if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown)){
                     m_game_info.getCurrentEvent().rbi = PowerPC::MMU::HostRead_U8(guard, aAB_RBI);
@@ -435,14 +488,28 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
 
                     // Clear result of AB for pickoffs
                     if (m_game_info.getCurrentEvent().pick_off_attempt) {
-                        m_game_info.getCurrentEvent().result_of_atbat = 0;
+                        m_game_info.getCurrentEvent().result_of_atbat = static_cast<u8>(AT_BAT_RESULT::NONE);
                     }
 
                     m_event_state = EVENT_STATE::FINAL_RESULT;
                     std::cout << "Play over\n";
                 }
                 break;
-            case (EVENT_STATE::FINAL_RESULT):
+            case (EVENT_STATE::FINAL_RESULT): {
+                // A replay loads the state saved at the pitch's windup, so the stats, score and
+                // end-of-game flag read as they were before the play, and replaying a game-ending
+                // play sets the end-of-game flag again. Wait for the game to put the real state
+                // back after the replay before writing the HUD or ending the game.
+                if (PowerPC::MMU::HostRead_U8(guard, aAB_ReplayInd) != 0){
+                    if (hasLeftGame(guard)){
+                        // The play is finished, so keep its event: onGameQuit drops the current one
+                        ++m_game_info.event_num;
+                        onGameQuit(guard);
+                        m_event_state = EVENT_STATE::GAME_OVER;
+                    }
+                    break;
+                }
+
                 //Log post event HUD to file
                 if (m_game_info.getCurrentEvent().write_hud_ab.second){
 
@@ -478,7 +545,8 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
 
                 // === Transitions ===
 
-                if (PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr) == 0x7){
+                const auto game_control_state = static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr));
+                if (game_control_state == GAME_CONTROL_STATE::TRANSITION_PREPARE_NEXT_PLAY){
                     //Increment event count
                     ++m_game_info.event_num;
                     //Save position as prev position
@@ -489,24 +557,25 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     m_game_info.update_ongoing_game = true;
                     std::cout << "Logging Final Result\n" << "Starting next AB\n\n";
                 }
-                else if (PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr) == 0x1 && !m_game_info.previous_state.value().pitch.has_value()){
+                else if (game_control_state == GAME_CONTROL_STATE::AT_BAT && !m_game_info.previous_state.value().pitch.has_value()){
                     //Increment event count
                     ++m_game_info.event_num;
                     m_event_state = EVENT_STATE::INIT_EVENT;
                     std::cout << "Logging Final Result\n" << "Pickoff over\n\n";
                 }
-                else if ((PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr) == 0xE) || (PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1)){ //MVP screen
+                else if ((game_control_state == GAME_CONTROL_STATE::MVP_END_GAME_SCREEN) || (PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1)){
                     //Increment event count
                     m_event_state = EVENT_STATE::GAME_OVER;
                     std::cout << "Logging Final Result\n" << "Game Over\n\n";
                 }
-                else if ((m_game_info.getCurrentEvent().outs + m_game_info.getCurrentEvent().num_outs_during_play.get_value() < 3) &&
-                         m_game_info.getCurrentEvent().result_of_atbat == 0) {
+                //The at-bat goes on even if a runner made the third out (caught stealing), as the same batter leads off next inning
+                else if (m_game_info.getCurrentEvent().result_of_atbat == static_cast<u8>(AT_BAT_RESULT::NONE)) {
                     ++m_game_info.event_num;
                     m_event_state = EVENT_STATE::INIT_EVENT;
                     std::cout << "Logging Final Result\n" << "Starting next pitch of AB\n\n";
                 }
                 break;
+            }
             case (EVENT_STATE::GAME_OVER):
                 std::cout << "Game Over. Waiting for next game\n";
                 break;
@@ -524,35 +593,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
     //Game State Machine
     switch (m_game_state){ // crashed here in debugging "Access violation reading location 0xFFFFFFFFFFFFFFFF"
         case (GAME_STATE::PREGAME):
-            //Start recording when GameId is set AND record button is pressed AND game has started
-            //std::cout << std::hex << "GameId=" << PowerPC::MMU::HostRead_U32(guard, aGameId) << "GameState=" <<  PowerPC::MMU::HostRead_U8(aGameControlStateCurr) << '\n';
-            if ((PowerPC::MMU::HostRead_U32(guard, aGameId) != 0) && (PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr) == 0x5) ) {
-                m_game_info.game_id = PowerPC::MMU::HostRead_U32(guard, aGameId);
-                //Sample settings
-
-                // Capture fast-reset-from-HUD at game start (the HUD gecko code is already applied
-                // at boot, so this flag is authoritative by now), then immediately clear the global.
-                // isLoadingFromHUD is a one-shot intent for the game being booted; clearing it here
-                // prevents the value leaking into the next game played in the same session, which
-                // previously left "Loaded from HUD": 1 on subsequent normal games.
-                m_game_info.fastResetFromHUD = Gecko::isLoadingFromHUD;
-                Gecko::setFastResetFromHUD(false);
-
-                m_game_info.netplay = m_state.m_netplay_session;
-                m_game_info.netplay_opponent_alias = m_state.m_netplay_opponent_alias;
-                m_game_info.tag_set_id =
-                    m_state.m_netplay_session ? m_state.tag_set_id_netplay : m_state.tag_set_id_local;
-
-
-                m_game_state = GAME_STATE::INGAME;
-
-                std::string tag_set_id_str = "-1";
-                if (m_game_info.tag_set_id.has_value()){
-                    tag_set_id_str = std::to_string(m_game_info.tag_set_id.value());
-                }
-                std::cout << "PREGAME->INGAME (GameID=" << std::to_string(m_game_info.game_id) << ", TagSetID=" << tag_set_id_str <<")\n";
-                std::cout << "                (Netplay=" << m_game_info.netplay << ")\n";
-            }
+            //Handled above the At Bat State Machine
             break;
         case (GAME_STATE::INGAME):
             if (m_event_state == EVENT_STATE::GAME_OVER){
@@ -569,27 +610,15 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 //TODO: See if user has signed up for beta test features in future
                 File::WriteStringToFile(jsonPath, json);
 
-                //File::WriteStringToFile(jsonPath, json);
-                //https://api.projectrio.app/populate_db
+                OSD::AddTypedMessage(OSD::MessageType::GameStateInfo, "Submitting game to server",
+                                     500, OSD::Color::RED);
 
-                //Print server warning message
-                OSD::AddTypedMessage(OSD::MessageType::GameStateInfo, fmt::format(
-                    "Submitting game to server \n",
-                    "DO NOT LEAVE THE GAME OR CLOSE RIO"           
-                ), 500, OSD::Color::RED);
-                
                 json = getStatJSON(false, false);
-                if (shouldSubmitGame()) {
-                    const Common::HttpRequest::Response response =
+                if (shouldSubmitGame())
+                {
                     m_http.Post("https://api.projectrio.app/populate_db/", json,
-                        {
-                            {"Content-Type", "application/json"},
-                        }
-                    );
-
-                    // Print server warning message
-                    OSD::AddTypedMessage(OSD::MessageType::GameStateInfo,
-                                         fmt::format("Done submitting game \n", "SAFE TO QUIT"),
+                                {{"Content-Type", "application/json"}});
+                    OSD::AddTypedMessage(OSD::MessageType::GameStateInfo, "Done submitting game",
                                          5000, OSD::Color::GREEN);
                 }
 
@@ -666,7 +695,7 @@ void StatTracker::logDefensiveStats(const Core::CPUThreadGuard& guard, int in_te
 
     stat.batters_faced       = PowerPC::MMU::HostRead_U8(guard, aPitcher_BattersFaced + offset);
     stat.runs_allowed        = PowerPC::MMU::HostRead_U16(guard, aPitcher_RunsAllowed + offset);
-    stat.earned_runs         = PowerPC::MMU::HostRead_U16(guard, aPitcher_RunsAllowed + offset);
+    stat.earned_runs         = PowerPC::MMU::HostRead_U16(guard, aPitcher_EarnedRuns + offset);
     stat.batters_walked      = PowerPC::MMU::HostRead_U16(guard, aPitcher_BattersWalked + offset);
     stat.batters_hit         = PowerPC::MMU::HostRead_U16(guard, aPitcher_BattersHit + offset);
     stat.hits_allowed        = PowerPC::MMU::HostRead_U16(guard, aPitcher_HitsAllowed + offset);
@@ -719,6 +748,10 @@ void StatTracker::logEventState(const Core::CPUThreadGuard& guard, Event& in_eve
     //Figure out scores
     in_event.away_score = PowerPC::MMU::HostRead_U16(guard, aAwayTeam_Score);
     in_event.home_score = PowerPC::MMU::HostRead_U16(guard, aHomeTeam_Score);
+
+    // Team hits
+    in_event.away_hits = PowerPC::MMU::HostRead_U16(guard, aAwayTeam_Hits);
+    in_event.home_hits = PowerPC::MMU::HostRead_U16(guard, aHomeTeam_Hits);
 
     in_event.balls           = PowerPC::MMU::HostRead_U8(guard, aAB_Balls);
     in_event.strikes         = PowerPC::MMU::HostRead_U8(guard, aAB_Strikes);
@@ -792,6 +825,14 @@ void StatTracker::logContact(const Core::CPUThreadGuard& guard, Event& in_event)
     contact->input_direction_push_pull.read_value(guard);
     contact->frame_of_swing.read_value(guard);
 
+    //The game clears aAB_MoonShot on non-perfect contact, so detect the attempt from its trigger conditions.
+    //Uses the stars from the start of the event since the swing has already spent them.
+    u8 batter_stars = (in_event.half_inning == 0) ? in_event.away_stars : in_event.home_stars;
+    if (contact->moon_shot.get_value() == static_cast<u8>(MOON_SHOT_STATUS::NONE) && PowerPC::MMU::HostRead_U8(guard, aAB_StarSwing) != 0
+        && PowerPC::MMU::HostRead_U8(guard, aAB_FullyCharged) != 0 && batter_stars >= cMoonShot_StarCost) {
+        contact->moon_shot.set_value(static_cast<u8>(MOON_SHOT_STATUS::FAILED_ATTEMPT));
+    }
+
     //More ball flight info
     contact->ball_max_height.read_value(guard);
     contact->ball_hang_time.read_value(guard);
@@ -828,26 +869,32 @@ void StatTracker::logPitch(const Core::CPUThreadGuard& guard, Event& in_event){
 
     //First slap,charge,star,bunt
     u8 swing_type = PowerPC::MMU::HostRead_U8(guard, aAB_TypeOfSwing);  // 0=Slap, 1=charge, 3=bunt
+    u8 miss_type = PowerPC::MMU::HostRead_U8(guard, aAB_Miss_SwingOrBunt); // 0=NoSwing, 1=Swing, 2=Bunt
     u8 star_swing = PowerPC::MMU::HostRead_U8(guard, aAB_StarSwing);
     u8 adjusted_swing = 0; //0=miss, 1=slap, 2=charge, 3=star, 4=bunt
     //Adjust swing to definition
     if (star_swing != 0 && hasEnoughStarsForStarSwing(guard, in_event)){
         adjusted_swing = 3;
     }
+    else if (miss_type == 2) { // non-contact bunts don't set swing type, causing the need for this extra check
+        adjusted_swing = 4;
+    }
     else {
         adjusted_swing = swing_type + 1;
     }
 
-    //Use adjusted swing if swing and miss, else 0 (or 4 for bunt)
+    //Use adjusted swing if the batter swung, else 0. Bunts are the exception: aAB_AnySwing
+    //only reports slap/charge/star swings, so every bunt reads 0 there and must be kept.
     u8 any_swing = PowerPC::MMU::HostRead_U8(guard, aAB_AnySwing);  // 0=No swing, 1=swing
-    if (any_swing == 0) {
-        in_event.pitch->type_of_swing = 0;
-    }
-    else if (any_swing >= 1){
+    if (any_swing >= 1 || adjusted_swing == 4) {
         in_event.pitch->type_of_swing = adjusted_swing;
+    }
+    else {
+        in_event.pitch->type_of_swing = 0;
     }
 
     std::cout << "SWING: Swing Type=" << std::to_string(swing_type) << " Star Swing=" << std::to_string(star_swing) 
+              << " Miss type=" << std::to_string(miss_type) 
               << " AnySwing=" << std::to_string(PowerPC::MMU::HostRead_U8(guard, aAB_AnySwing)) << " Final=" << std::to_string(in_event.pitch->type_of_swing) << "\n";
 }
 
@@ -857,18 +904,19 @@ void StatTracker::logContactResult(const Core::CPUThreadGuard& guard, Contact* i
     u8 result = PowerPC::MMU::HostRead_U8(guard, aAB_ContactResult);
 
     //Log primary contact result (and secondary if possible)
-    if (result == 1 || result == 2){
-        in_contact->primary_contact_result = result+1; //Landed Fair
+    if (result == static_cast<u8>(BALL_RESULT_TYPE::LANDED) || result == static_cast<u8>(BALL_RESULT_TYPE::FIELDED)){
+        in_contact->primary_contact_result = static_cast<u8>(result == static_cast<u8>(BALL_RESULT_TYPE::LANDED) ?
+                                                             PRIMARY_CONTACT_RESULT::FAIR : PRIMARY_CONTACT_RESULT::FIELDED);
         in_contact->ball_x_pos.read_value(guard);
         in_contact->ball_y_pos.read_value(guard);
         in_contact->ball_z_pos.read_value(guard);
 
-        //If 2, ball has been caught. Log this as final fielder. If ball has been bobbled they will be logged as bobble
+        //If fielded, log this as final fielder. If ball has been bobbled they will be logged as bobble
         in_contact->collect_fielder = logFielderWithBall(guard);
     }
-    else if (result == 3){
-        in_contact->primary_contact_result = 0; //Out (secondary=caught)
-        in_contact->secondary_contact_result = 0; //Out (secondary=caught)
+    else if (result == static_cast<u8>(BALL_RESULT_TYPE::CAUGHT)){
+        in_contact->primary_contact_result = static_cast<u8>(PRIMARY_CONTACT_RESULT::CAUGHT);
+        in_contact->secondary_contact_result = static_cast<u8>(SECONDARY_CONTACT_RESULT::OUT_CAUGHT);
 
         //If the ball is caught, use the balls position from the frame before to avoid the ball_pos
         //from matching the fielders
@@ -889,16 +937,16 @@ void StatTracker::logContactResult(const Core::CPUThreadGuard& guard, Contact* i
                   << " Fielder Roster=" << std::to_string(in_contact->collect_fielder->fielder_roster_loc)
                   << " Swapped=" << std::to_string(in_contact->collect_fielder->fielder_swapped_for_batter) << "\n";
     }
-    else if (result == 0xFF){ // Known bug: this will be true for foul or HR. Correct when adjusting secondary contact later
-        in_contact->primary_contact_result = 1; //Foul
-        in_contact->secondary_contact_result = 3; //Foul
+    else if (result == static_cast<u8>(BALL_RESULT_TYPE::FOUL)){ // Known bug: this will be true for foul or HR. Correct when adjusting secondary contact later
+        in_contact->primary_contact_result = static_cast<u8>(PRIMARY_CONTACT_RESULT::FOUL);
+        in_contact->secondary_contact_result = static_cast<u8>(SECONDARY_CONTACT_RESULT::FOUL);
         in_contact->ball_x_pos.read_value(guard);
         in_contact->ball_y_pos.read_value(guard);
         in_contact->ball_z_pos.read_value(guard);
     }
     else{
         in_contact->primary_contact_result = result;
-        in_contact->secondary_contact_result = 0xFF; //???
+        in_contact->secondary_contact_result = static_cast<u8>(SECONDARY_CONTACT_RESULT::NONE);
         in_contact->ball_x_pos.read_value(guard);
         in_contact->ball_y_pos.read_value(guard);
         in_contact->ball_z_pos.read_value(guard);
@@ -908,34 +956,82 @@ void StatTracker::logContactResult(const Core::CPUThreadGuard& guard, Contact* i
 void StatTracker::logFinalResults(const Core::CPUThreadGuard& guard, Event& in_event){
 
     //Indicate strikeout in the runner_batter
-    if (in_event.result_of_atbat == 1){
-        //0x10 in runner_batter denotes strikeout
-        in_event.runner_batter->out_type = 0x10;
+    if (in_event.result_of_atbat == static_cast<u8>(AT_BAT_RESULT::STRIKEOUT)){
+        in_event.runner_batter->out_type = static_cast<u8>(OUT_TYPE::STRIKEOUT);
+    }
+
+    //On a walk or HBP the game moves the batter to first and pushes forced runners up a base after the play is over
+    if (in_event.result_of_atbat == static_cast<u8>(AT_BAT_RESULT::WALK) ||
+        in_event.result_of_atbat == static_cast<u8>(AT_BAT_RESULT::HIT_BY_PITCH)){
+        in_event.runner_batter->result_base = 1;
+        std::optional<Runner>* runners[] = {&in_event.runner_1, &in_event.runner_2, &in_event.runner_3};
+        for (std::optional<Runner>* runner : runners){
+            //The chain of forced runners ends at the first empty base
+            if (!runner->has_value() || (*runner)->out_type != static_cast<u8>(OUT_TYPE::NONE)) { break; }
+            //A runner who stole on the pitch may already be past the base they're forced to
+            (*runner)->result_base = std::max<u8>((*runner)->result_base, (*runner)->initial_base + 1);
+        }
     }
 
     if (in_event.pitch.has_value() && in_event.pitch->contact.has_value()){
         Contact* contact = &in_event.pitch->contact.value();
         //Fill in secondary result for contact
-        if (in_event.result_of_atbat >= 0x7 && in_event.result_of_atbat <= 0xF){
-            //0x10 in runner_batter denotes strikeout
+        if (in_event.result_of_atbat >= static_cast<u8>(AT_BAT_RESULT::SINGLE) &&
+            in_event.result_of_atbat <= static_cast<u8>(AT_BAT_RESULT::DOUBLE_PLAY)){
             contact->secondary_contact_result = in_event.result_of_atbat;
-            contact->primary_contact_result = 2; // Correct if set to foul
+            //A home run reads as foul in logContactResult. Keep any other value so a caught sac fly stays CAUGHT
+            if (contact->primary_contact_result == static_cast<u8>(PRIMARY_CONTACT_RESULT::FOUL)){
+                contact->primary_contact_result = static_cast<u8>(PRIMARY_CONTACT_RESULT::FAIR);
+            }
         }
-        else if ((in_event.runner_batter->out_type == 2) || (in_event.runner_batter->out_type == 3)){
-            contact->secondary_contact_result = in_event.runner_batter->out_type;
+        else if (in_event.runner_batter->out_type == static_cast<u8>(OUT_TYPE::FORCE)){
+            contact->secondary_contact_result = static_cast<u8>(SECONDARY_CONTACT_RESULT::OUT_FORCE);
         }
-        else if ((in_event.runner_batter->out_type == 0) && (in_event.result_of_atbat == 4)){
-            contact->secondary_contact_result = in_event.result_of_atbat;
+        else if (in_event.runner_batter->out_type == static_cast<u8>(OUT_TYPE::TAG)){
+            contact->secondary_contact_result = static_cast<u8>(SECONDARY_CONTACT_RESULT::OUT_TAG);
+        }
+        else if (in_event.runner_batter->out_type == static_cast<u8>(OUT_TYPE::CAUGHT)){
+            //The game can also call the batter out as caught without a catch (infield fly), so logContactResult can't set this alone
+            contact->secondary_contact_result = static_cast<u8>(SECONDARY_CONTACT_RESULT::OUT_CAUGHT);
+        }
+        else if ((in_event.runner_batter->out_type == static_cast<u8>(OUT_TYPE::NONE)) &&
+                 (in_event.result_of_atbat == static_cast<u8>(AT_BAT_RESULT::OUT_ON_PLAY))){
+            contact->secondary_contact_result = static_cast<u8>(SECONDARY_CONTACT_RESULT::BATTER_SAFE_RUNNER_OUT);
+        }
+        else if (((in_event.result_of_atbat == static_cast<u8>(AT_BAT_RESULT::NONE)) ||
+                  (in_event.result_of_atbat == static_cast<u8>(AT_BAT_RESULT::STRIKEOUT))) &&
+                 (in_event.final_ball_result == static_cast<u8>(BALL_RESULT_TYPE::FOUL))){
+            //The ball may have landed before the game called it foul, in which case logContactResult
+            //saw it as LANDED. Result NONE alone isn't enough, a real hit can read NONE if the game
+            //writes the result after aAB_PitchThrown clears, or if the play is cut off
+            contact->primary_contact_result = static_cast<u8>(PRIMARY_CONTACT_RESULT::FOUL);
+            contact->secondary_contact_result = static_cast<u8>(SECONDARY_CONTACT_RESULT::FOUL);
+
+            //After a foul the game puts every runner back where they started, but logRunnerEvents logged where they ran to
+            for (std::optional<Runner>* runner : {&in_event.runner_batter, &in_event.runner_1, &in_event.runner_2, &in_event.runner_3}){
+                if (runner->has_value() && (*runner)->out_type == static_cast<u8>(OUT_TYPE::NONE)){
+                    (*runner)->result_base = (*runner)->initial_base;
+                }
+            }
         }
     }
 
     //num_outs_during_play
     auto num_outs = in_event.num_outs_during_play.read_value(guard);
+    //The game's count leaves out runners caught stealing or picked off, and some strikeouts
+    u8 runner_outs = 0;
+    for (std::optional<Runner>* runner : {&in_event.runner_batter, &in_event.runner_1, &in_event.runner_2, &in_event.runner_3}){
+        if (runner->has_value() && (*runner)->out_type != static_cast<u8>(OUT_TYPE::NONE)) { ++runner_outs; }
+    }
+    if (runner_outs > num_outs){
+        num_outs = runner_outs;
+        in_event.num_outs_during_play.set_value(num_outs);
+    }
     std::cout << "Num outs for play=" << std::to_string(num_outs) << "\n";
     m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].incrementBatterOutForPosition(num_outs);
 
     //If the runner got out at first (forced), increment outs for the fielder who first touched the ball
-    if (in_event.runner_batter->out_type == 2) {
+    if (in_event.runner_batter->out_type == static_cast<u8>(OUT_TYPE::FORCE)) {
         //First fielder to touch the ball
         Fielder* fielder;
 
@@ -965,7 +1061,7 @@ std::string StatTracker::getStatJsonPath(std::string prefix){
     
     std::string file_name = prefix + datetime_c + "_" + away_player_name 
                    + "-Vs-" + home_player_name
-                   + "_" + std::to_string(m_game_info.game_id) + ".json";
+                   + "_" + gameIDToHex(m_game_info.game_id) + ".json";
 
     std::string full_file_path = File::GetUserPath(D_MSSBFILES_IDX) + file_name;
 
@@ -983,7 +1079,7 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
     std::string stadium = (inDecode) ? "\"" + cStadiumIdToStadiumName.at(m_game_info.stadium) + "\"" : std::to_string(m_game_info.stadium);
     std::string start_date_time = (inDecode) ? m_game_info.start_local_date_time : m_game_info.start_unix_date_time;
     std::string end_date_time = (inDecode) ? m_game_info.end_local_date_time : m_game_info.end_unix_date_time;
-    json_stream << "  \"GameID\": \"" << m_game_info.game_id << "\",\n";
+    json_stream << "  \"GameID\": \"" << gameIDToHex(m_game_info.game_id) << "\",\n";
     json_stream << "  \"Date - Start\": \"" << start_date_time << "\",\n";
     json_stream << "  \"Date - End\": \"" << end_date_time << "\",\n";
     
@@ -997,6 +1093,8 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
     json_stream << "  \"StadiumID\": " << decode("Stadium", m_game_info.stadium, inDecode) << ",\n";
     json_stream << "  \"Away Player\": \"" << away_player_info << "\",\n"; //TODO MAKE THIS AN ID
     json_stream << "  \"Home Player\": \"" << home_player_info << "\",\n";
+    json_stream << "  \"Away Logo\": " << decode("Logo", m_game_info.away_logo, inDecode) << ",\n";
+    json_stream << "  \"Home Logo\": " << decode("Logo", m_game_info.home_logo, inDecode) << ",\n";
 
     json_stream << "  \"Away Score\": " << std::dec << m_game_info.away_score << ",\n";
     json_stream << "  \"Home Score\": " << std::dec << m_game_info.home_score << ",\n";
@@ -1121,7 +1219,7 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
     //=== Events === 
     json_stream << "  \"Events\": [\n";
     for (auto event_map_iter = m_game_info.events.begin(); event_map_iter != m_game_info.events.end(); event_map_iter++) {
-        u8 event_num = event_map_iter->first;
+        u16 event_num = event_map_iter->first;
         Event& event = event_map_iter->second;
 
         //Don't log events with inning == 0. Means game has crashed/quit and this is an empty event
@@ -1211,7 +1309,7 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
                 json_stream << "          \"" << contact->type_of_contact.name << "\":" << decode("Contact", contact->type_of_contact.get_value(), inDecode) << ",\n";
                 json_stream << "          \"" << contact->charge_power_up.name << "\": " << floatConverter(contact->charge_power_up.get_value()) << ",\n";
                 json_stream << "          \"" << contact->charge_power_down.name << "\": " << floatConverter(contact->charge_power_down.get_value()) << ",\n";
-                json_stream << "          \"" << contact->moon_shot.name << "\": " << contact->moon_shot.get_key_value_string().second << ",\n"; 
+                json_stream << "          \"" << contact->moon_shot.name << "\": " << decode("MoonShot", contact->moon_shot.get_value(), inDecode) << ",\n";
                 json_stream << "          \"" << contact->input_direction_push_pull.name << "\": " << decode("Stick", contact->input_direction_push_pull.get_value(), inDecode) << ",\n";
                 json_stream << "          \"" << contact->input_direction_stick.name << "\": " << decode("StickVec", contact->input_direction_stick.get_value(), inDecode) << ",\n";
                 json_stream << "          \"" << contact->frame_of_swing.name << "\": \"" << std::dec << contact->frame_of_swing.get_value() << "\",\n";
@@ -1331,7 +1429,11 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
 
     json_stream << "{\n";
 
-    json_stream << "  \"GameID\": \"" << m_game_info.game_id << "\",\n";
+    // The client that wrote this HUD, spelled as in the stat files. Readers decode some labels
+    // differently by version (2.3.0 writes GameID in hex where earlier clients wrote decimal),
+    // and without this they have to guess it from the stat files beside the HUD.
+    json_stream << "  \"Version\": \"" << Common::GetRioRevStr() << "\",\n";
+    json_stream << "  \"GameID\": \"" << gameIDToHex(m_game_info.game_id) << "\",\n";
     std::string tag_set_id_str = "-1";
     if (m_game_info.tag_set_id.has_value()){
         tag_set_id_str = std::to_string(m_game_info.tag_set_id.value());
@@ -1354,18 +1456,20 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
     json_stream << "  \"Half Inning\": "             << std::to_string(in_curr_event.half_inning) << ",\n";
     json_stream << "  \"Away Score\": "              << std::dec << in_curr_event.away_score << ",\n";
     json_stream << "  \"Home Score\": "              << std::dec << in_curr_event.home_score << ",\n";
+    json_stream << "  \"Away Hits\": "               << std::dec << in_curr_event.away_hits << ",\n";
+    json_stream << "  \"Home Hits\": "               << std::dec << in_curr_event.home_hits << ",\n";
 
     json_stream << "  \"Away Inning Scores\": [";
     for (u8 i = 0; i < in_curr_event.inning && i < 18; ++i) {
         json_stream << in_curr_event.away_inning_scores[i];
-        if (i < in_curr_event.inning - 1) json_stream << ", ";
+        if (i < std::min<int>(in_curr_event.inning, 18) - 1) json_stream << ", ";
     }
     json_stream << "],\n";
 
     json_stream << "  \"Home Inning Scores\": [";
     for (u8 i = 0; i < in_curr_event.inning && i < 18; ++i) {
         json_stream << in_curr_event.home_inning_scores[i];
-        if (i < in_curr_event.inning - 1) json_stream << ", ";
+        if (i < std::min<int>(in_curr_event.inning, 18) - 1) json_stream << ", ";
     }
     json_stream << "],\n";
 
@@ -1559,7 +1663,7 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
             json_stream << "        \"" << contact->type_of_contact.name << "\":" << decode("Contact", contact->type_of_contact.get_value(), inDecode) << ",\n";
             json_stream << "        \"" << contact->charge_power_up.name << "\": " << floatConverter(contact->charge_power_up.get_value()) << ",\n";
             json_stream << "        \"" << contact->charge_power_down.name << "\": " << floatConverter(contact->charge_power_down.get_value()) << ",\n";
-            json_stream << "        \"" << contact->moon_shot.name << "\": " << contact->moon_shot.get_key_value_string().second << ",\n"; 
+            json_stream << "        \"" << contact->moon_shot.name << "\": " << decode("MoonShot", contact->moon_shot.get_value(), inDecode) << ",\n";
             json_stream << "        \"" << contact->input_direction_push_pull.name << "\": " << decode("Stick", contact->input_direction_push_pull.get_value(), inDecode) << ",\n";
             json_stream << "        \"" << contact->input_direction_stick.name << "\": " << decode("StickVec", contact->input_direction_stick.get_value(), inDecode) << ",\n";
             json_stream << "        \"" << contact->frame_of_swing.name << "\": \"" << std::dec << contact->frame_of_swing.get_value() << "\",\n";
@@ -1817,9 +1921,56 @@ void StatTracker::setNetplayerUserInfo(std::map<int, LocalPlayers::LocalPlayers:
     m_game_info.NetplayerUserInfo[player.first] = player.second;
 }
 
-void StatTracker::setGameID(u32 gameID)
+void StatTracker::setNetplayGameID(u64 gameID)
 {
-  m_game_info.game_id = gameID;
+  m_pending_netplay_game_id = gameID;
+}
+
+// The server parses GameID as hex. fmt skips the digit grouping a stream's locale would add
+std::string StatTracker::gameIDToHex(u64 game_id)
+{
+  return fmt::format("{:x}", game_id);
+}
+
+// A random id for the game that just started. On netplay the host's id is used by everyone: the
+// host sends its own, and a client takes the host's if it has arrived already, or uses a
+// placeholder that applyPendingNetplayGameID() replaces when it does
+u64 StatTracker::generateGameID()
+{
+  if (m_state.m_netplay_session && !NetPlay::NetPlayClient::sIsHost())
+  {
+    const u64 host_id = m_pending_netplay_game_id.exchange(0);
+    if (host_id != 0)
+      return host_id;
+  }
+
+  u64 id = 0;
+  while (id == 0)
+    id = Common::Random::GenerateValue<u64>() & 0xFFFFFFFFFFFFF; // 52 bits: fits the server's BIGINT and stays exact in JavaScript
+
+  if (m_state.m_netplay_session && NetPlay::NetPlayClient::sIsHost())
+    NetPlay::NetPlayClient::SendGameID(id);
+
+  return id;
+}
+
+void StatTracker::applyPendingNetplayGameID()
+{
+  const u64 host_id = m_pending_netplay_game_id.exchange(0);
+  if (host_id != 0 && host_id != m_game_info.game_id)
+  {
+    std::cout << "GameID " << gameIDToHex(m_game_info.game_id) << " replaced by host's " << gameIDToHex(host_id) << "\n";
+    m_game_info.game_id = host_id;
+  }
+}
+
+// The game is leaving the match before it finished: the player quit from the pause menu.
+// The exit fade starts about 50 frames after the quit is confirmed and the match data is still
+// intact until the game rel is unloaded about 50 frames later, so the quit is logged in between
+bool StatTracker::hasLeftGame(const Core::CPUThreadGuard& guard)
+{
+  return static_cast<Core::RelNumber>(PowerPC::MMU::HostRead_U16(guard, aLoadedRel)) != Core::RelNumber::InGame ||
+         PowerPC::MMU::HostRead_U8(guard, aFramesExitingToMenu) != 0;
 }
 
 void StatTracker::initPlayerInfo(const Core::CPUThreadGuard& guard){
@@ -1900,13 +2051,32 @@ void StatTracker::initCaptains(const Core::CPUThreadGuard& guard)
 }
 
 void StatTracker::onGameQuit(const Core::CPUThreadGuard& guard){
-    u8 quitter_port = PowerPC::MMU::HostRead_U8(guard, aWhoQuit);
-    m_game_info.quitter_team = (quitter_port == m_game_info.away_port);
+    // only the team that opened the pause menu can quit from it. the owner isn't cleared when
+    // the menu closes, so it only counts while the game is paused. the pause data is part of the
+    // game rel, so it can't be read if the rel is already gone, e.g. after a reset
+    if (static_cast<Core::RelNumber>(PowerPC::MMU::HostRead_U16(guard, aLoadedRel)) == Core::RelNumber::InGame &&
+        PowerPC::MMU::HostRead_U8(guard, aIsPaused) != 0)
+    {
+        const u32 quitter_team = PowerPC::MMU::HostRead_U32(guard, aPauseOwnerTeam);
+        if (quitter_team <= 1)
+        {
+            const u8 quitter_port = PowerPC::MMU::HostRead_U8(guard, quitter_team == 0 ? aPlayer1Port : aPlayer2Port);
+            m_game_info.quitter_team = (quitter_port == m_game_info.away_port);
+        }
+    }
     logGameInfo(guard);
+
+    //Remove current event, wasn't finished
+    auto it = m_game_info.events.find(m_game_info.event_num);
+    if (it != m_game_info.events.end())
+    {
+        m_game_info.events.erase(it);
+    }
 
     std::cout << "Quit detected\n";
 
-    //Game has ended. Write file but do not submit
+    //Write the quit files here. The caller then sets GAME_OVER, so the INGAME case of the game
+    //state machine writes the normal stat files and submits the game like a finished one.
     std::string jsonPath = getStatJsonPath("quit.decode.");
     std::string json = getStatJSON(true);
     
@@ -1916,16 +2086,6 @@ void StatTracker::onGameQuit(const Core::CPUThreadGuard& guard){
     json = getStatJSON(false, true);
     
     File::WriteStringToFile(jsonPath, json);
-
-    // json = getStatJSON(false, false);
-    // if (shouldSubmitGame()) {
-    //     const Common::HttpRequest::Response response =
-    //     m_http.Post("https://api.projectrio.app/populate_db/", json,
-    //         {
-    //             {"Content-Type", "application/json"},
-    //         }
-    //     );
-    // }
 }
 
 std::optional<StatTracker::Runner> StatTracker::logRunnerInfo(const Core::CPUThreadGuard& guard, u8 base){
@@ -1954,12 +2114,12 @@ bool StatTracker::anyRunnerStealing(const Core::CPUThreadGuard& guard, Event& in
 
 void StatTracker::logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_runner){
     //Return if no runner
-    if (in_runner->out_type != 0 ) { return; }
+    if (in_runner->out_type != static_cast<u8>(OUT_TYPE::NONE) ) { return; }
 
     //Return if runner has already gotten out, or the ball is dead due to HR, GRD, or Ball Dead.
     in_runner->out_type = PowerPC::MMU::HostRead_U8(guard, aRunner_OutType + (in_runner->initial_base * cRunner_Offset));
     u8 dead_ball_reason = PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason);
-    if (in_runner->out_type != 0) {
+    if (in_runner->out_type != static_cast<u8>(OUT_TYPE::NONE)) {
         in_runner->out_location = PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset));
         in_runner->result_base = 0xFF;
         in_runner->basepath_location = PowerPC::MMU::HostRead_U32(guard, aRunner_BasepathPercentage + (in_runner->initial_base * cRunner_Offset));
@@ -1977,6 +2137,18 @@ void StatTracker::logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_
         in_runner->result_base = std::min<u8>(PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset)) + 2, 4);
     else {
         in_runner->result_base = PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset));
+        //A runner standing on home plate reads as base 0 until the game counts the run, which makes it 4.
+        //If the run never counts (a foul, a caught fly, strike three) the runner goes back to their base
+        if (in_runner->result_base == 0 && in_runner->initial_base != 0){
+            in_runner->result_base = in_runner->initial_base;
+        }
+        //When the third out is a force, a runner who touched home first still reads 4, but the game
+        //credits no run on the play (running_recordOut sets the flag, processScoreChanges returns),
+        //so the runner goes back to their base. Rio Web counts a play's runs from base 4.
+        if (in_runner->result_base == 4 && in_runner->initial_base != 0 &&
+            PowerPC::MMU::HostRead_U8(guard, aAB_ForcedOutToEndInning) != 0){
+            in_runner->result_base = in_runner->initial_base;
+        }
     }
 
     if (PowerPC::MMU::HostRead_U8(guard, aRunner_Stealing + (in_runner->initial_base * cRunner_Offset)) > in_runner->steal){
@@ -2060,6 +2232,11 @@ std::string StatTracker::decode(std::string type, u8 value, bool decode){
     else if (type == "Swing"){
         if (cTypeOfSwing.count(value)){
             retVal = cTypeOfSwing.at(value);
+        }
+    }
+    else if (type == "MoonShot"){
+        if (cMoonShotStatus.count(value)){
+            retVal = cMoonShotStatus.at(value);
         }
     }
     else if (type == "Position"){
@@ -2150,7 +2327,7 @@ void StatTracker::postOngoingGame(Event& in_curr_event){
 
     json_stream << "{\n";
     std::string start_date_time = m_game_info.start_unix_date_time;
-    json_stream << "  \"GameID\": \"" << m_game_info.game_id << "\",\n";
+    json_stream << "  \"GameID\": \"" << gameIDToHex(m_game_info.game_id) << "\",\n";
     json_stream << "  \"Date - Start\": \"" << start_date_time << "\",\n";
 
     std::string tag_set_id_str = "-1";
@@ -2207,7 +2384,7 @@ void StatTracker::postOngoingGame(Event& in_curr_event){
     json_stream << "  \"Away Inning Scores\": [";
     for (u8 i = 0; i < in_curr_event.inning && i < 18; ++i) {
         json_stream << in_curr_event.away_inning_scores[i];
-        if (i < in_curr_event.inning - 1) json_stream << ", ";
+        if (i < std::min<int>(in_curr_event.inning, 18) - 1) json_stream << ", ";
     }
     json_stream << "],\n";
 
@@ -2215,7 +2392,7 @@ void StatTracker::postOngoingGame(Event& in_curr_event){
     json_stream << "  \"Home Inning Scores\": [";
     for (u8 i = 0; i < home_inning_limit && i < 18; ++i) {
         json_stream << in_curr_event.home_inning_scores[i];
-        if (i < home_inning_limit - 1) json_stream << ", ";
+        if (i < std::min<int>(home_inning_limit, 18) - 1) json_stream << ", ";
     }
     json_stream << "],\n";
 
@@ -2284,7 +2461,7 @@ void StatTracker::updateOngoingGame(Event& in_curr_event){
     std::stringstream json_stream;
 
     json_stream << "{\n";
-    json_stream << "  \"GameID\": \"" << m_game_info.game_id << "\",\n";
+    json_stream << "  \"GameID\": \"" << gameIDToHex(m_game_info.game_id) << "\",\n";
     json_stream << "  \"Inning\": "                  << std::to_string(in_curr_event.inning) << ",\n";
     json_stream << "  \"Half Inning\": "             << std::to_string(in_curr_event.half_inning) << ",\n";
     json_stream << "  \"Away Score\": "              << std::dec << in_curr_event.away_score << ",\n";
@@ -2312,7 +2489,7 @@ void StatTracker::updateOngoingGame(Event& in_curr_event){
     json_stream << "  \"Away Inning Scores\": [";
     for (u8 i = 0; i < in_curr_event.inning && i < 18; ++i) {
         json_stream << in_curr_event.away_inning_scores[i];
-        if (i < in_curr_event.inning - 1) json_stream << ", ";
+        if (i < std::min<int>(in_curr_event.inning, 18) - 1) json_stream << ", ";
     }
     json_stream << "],\n";
 
@@ -2320,7 +2497,7 @@ void StatTracker::updateOngoingGame(Event& in_curr_event){
     json_stream << "  \"Home Inning Scores\": [";
     for (u8 i = 0; i < home_inning_limit && i < 18; ++i) {
         json_stream << in_curr_event.home_inning_scores[i];
-        if (i < home_inning_limit - 1) json_stream << ", ";
+        if (i < std::min<int>(home_inning_limit, 18) - 1) json_stream << ", ";
     }
     json_stream << "],\n";
 

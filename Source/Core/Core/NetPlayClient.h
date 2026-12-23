@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <thread>
@@ -70,6 +71,7 @@ public:
   virtual void OnMsgPowerButton() = 0;
   virtual void OnPlayerConnect(const std::string& player) = 0;
   virtual void OnPlayerDisconnect(const std::string& player) = 0;
+  virtual void OnPadMappingChanged() = 0;
   virtual void OnPadBufferChanged(u32 buffer) = 0;
   virtual void OnHostInputAuthorityChanged(bool enabled) = 0;
   virtual void OnDesync(u32 frame, const std::string& player) = 0;
@@ -147,6 +149,7 @@ public:
   // Called from the GUI thread.
   bool IsConnected() const { return m_is_connected; }
   bool IsDesyncDetected() const { return m_desync_detected; }
+  bool IsGameModeActive() const { return m_game_mode_active; }
   bool StartGame(const std::string& path);
   void InvokeStop();
   bool StopGame();
@@ -166,7 +169,9 @@ public:
   void RequestGolfControl();
   std::string GetCurrentGolfer();
   std::vector<std::string> v_ActiveGeckoCodes;
-  std::map<u8, u32> ourChecksum;
+  // Used by the CPU and network threads.
+  static constexpr u8 CHECKSUM_SLOTS = 16;
+  std::array<std::atomic<u32>, CHECKSUM_SLOTS> ourChecksum{};
 
   // Send and receive pads values
   struct WiimoteDataBatchEntry
@@ -206,7 +211,8 @@ public:
   static std::string GetNetplayNames(u8 PortInt);
   static u32 sGetPlayersMaxPing();
   static std::map<int, LocalPlayers::LocalPlayers::Player> getNetplayerUserInfo();
-  static void SendGameID(u32 gameId);
+  static void SendGameID(u64 gameId);
+  static bool sIsHost();
   static bool isGolfMode();
   u32 maxPing;
 
@@ -372,11 +378,21 @@ private:
   void OnCourseMsg(sf::Packet& packet);
   void OnDisableReplaysMsg(sf::Packet& packet);
   void OnFastResetFromHUDMsg(sf::Packet& packet);
+  void OnFastResetHUDSelectedMsg(sf::Packet& packet);
+  std::optional<u8> GetFastResetPlayerNames(std::string& p1_username,
+                                            std::string& p2_username) const;
+
+  // Result of validating our own HUD file for the last fast reset request, shown if no player
+  // turns out to have a usable HUD.
+  int m_fast_reset_local_result = 2;
+  std::string m_fast_reset_local_error;
 
   int framesAsGolfer = 0;
 
   bool m_is_connected = false;
   std::atomic<bool> m_desync_detected = false;
+  std::atomic<bool> m_game_mode_active = false;
+  bool m_missing_game_mode = false;
   ConnectionState m_connection_state = ConnectionState::Failure;
 
   PlayerId m_pid = 0;

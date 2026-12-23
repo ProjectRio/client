@@ -186,8 +186,9 @@ std::vector<GeckoCode> LoadCodes(const Common::IniFile& globalIni, const Common:
   }
 
   // append the gecko codes to allow starting a game from the latest hud game state.
-  // HUDState is pre-populated by OnFastResetFromHUDMsg before the game starts.
-  if (isLoadingFromHUD)
+  // HUDState is pre-populated by OnFastResetHUDSelectedMsg before the game starts. The codes patch
+  // MSSB's code, so only add them for MSSB, whatever route set the flag.
+  if (isLoadingFromHUD && gameId == "GYQE01")
   {
           auto hudCodes = MSBQuickMatchCodeBuilder::MSB_GenerateQuickMatchSetupGeckoCode(HUDState);
           for (auto& code : hudCodes)
@@ -377,7 +378,8 @@ void resetNetplayGameOptions()
 //
 // Set true by setFastResetFromHUD() after the HUD state is validated and loaded into HUDState:
 //   - local play: LocalPlayersWidget::ValidateAndApplyFastReset() when the checkbox is checked
-//   - netplay:    NetPlayClient::OnFastResetFromHUDMsg() when the host enables it for the lobby
+//   - netplay:    NetPlayClient::OnFastResetHUDSelectedMsg() once the server has picked which
+//                 player's HUD the whole lobby boots from
 //
 // Used during boot:
 //   - LoadCodes() generates the quick-match setup gecko code from HUDState (see line ~190)
@@ -389,7 +391,8 @@ void resetNetplayGameOptions()
 //     m_game_info.fastResetFromHUD (the "Loaded from HUD" stat) and then immediately clears it,
 //     so the flag applies only to the game it was booted for and never leaks into the next game
 //     played in the same session.
-//   - Also cleared by the UI/netplay paths above when fast reset is disabled or emulation stops.
+//   - Also cleared by the UI/netplay paths above when fast reset is disabled or emulation stops,
+//     and when a netplay session ends (~NetPlayClient).
 bool isLoadingFromHUD = false;
 MSBQuickMatchGameState HUDState;
 

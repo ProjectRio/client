@@ -5,6 +5,10 @@ on:
     branches:
       - "**_release"
       - "master"
+    # A version tag also runs the release job at the bottom of this file.
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+"
   pull_request:
     branches: 
       - "**_release"
@@ -12,6 +16,10 @@ on:
     paths-ignore:
       - "**.md"
       - "**.ini"
+
+# The release job asks for what it needs on top of this.
+permissions:
+  contents: read
 
 jobs:
   windows:
@@ -29,7 +37,7 @@ jobs:
     runs-on: windows-2022
     steps:
       - name: "Checkout"
-        uses: actions/checkout@v2
+        uses: actions/checkout@0717577d45739eb3c851188b29f50ed6c0b2194e # v2.8.0
         with:
           submodules: recursive
       - name: 'Fetch Git Tags'
@@ -41,8 +49,8 @@ jobs:
           echo "GIT_HASH=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
           echo "GIT_TAG=$(git describe --tags --abbrev=0)" >> $GITHUB_ENV
           echo "CURR_DATE=$(date +%Y-%m-%d)" >> $GITHUB_ENV
-      - uses: seanmiddleditch/gha-setup-ninja@master
-      - uses: egor-tensin/vs-shell@v2
+      - uses: seanmiddleditch/gha-setup-ninja@3b1f8f94a2f8254bd26914c4ab9474d4f0015f67 # v6
+      - uses: egor-tensin/vs-shell@7710434f30f873ff4ab78184b74cc576a10726d6 # v2.2.3
       - name: "Build ${{ matrix.build_type }} Dolphin"
         shell: cmd
         working-directory: ${{ github.workspace }}
@@ -50,6 +58,12 @@ jobs:
           SET PATH=%PATH%;C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64;C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x86;C:\Program Files\7-Zip;C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin;C:\Python27\;C:\Python27\Scripts;C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;C:\Program Files\Microsoft VS Code\bin;C:\Program Files\Git\cmd
           cd ./Source
           msbuild.exe /v:m /p:Platform=x64 /p:Configuration=Release dolphin-emu.sln
+      - name: "Run unit tests"
+        # The solution builds the tests but doesn't run them. These include the update signing
+        # and HUD loader tests, so a failure here stops the build from being packaged.
+        shell: cmd
+        working-directory: ${{ github.workspace }}
+        run: Build\x64\Release\UnitTests\bin\UnitTests.exe
       - name: "Package ${{ matrix.build_type }}"
         working-directory: ${{ github.workspace }}
         run: |
@@ -57,6 +71,11 @@ jobs:
           cd .\Binary\x64\
           fsutil file createnew FIX-VCRUNTIME140-ERROR.txt 0
           echo "Download and install this: https://aka.ms/vs/16/release/vc_redist.x64.exe" > .\FIX-VCRUNTIME140-ERROR.txt
+          # List of every file this build ships, relative and '/' separated. The updater compares
+          # it with the next version's files to delete what that version no longer ships. Must be
+          # written last, and before the zip and the installer are made so both include it.
+          $files = @(Get-ChildItem -Recurse -File -Name | ForEach-Object { $_.Replace('\', '/') }) + 'install_manifest.txt'
+          [IO.File]::WriteAllLines("$PWD\install_manifest.txt", $files)
       - name: "Build Installer"
         shell: cmd
         working-directory: ${{ github.workspace }}
@@ -66,12 +85,17 @@ jobs:
         shell: bash
         working-directory: ${{ github.workspace }}
         run: |
-          FILE_NAME="${{ env.CURR_DATE }}-${{ env.GIT_HASH }}-${{ env.GIT_TAG }}-${{ matrix.artifact_name }}.exe"
+          FILE_NAME="${{ env.CURR_DATE }}-${{ env.GIT_HASH }}-${{ env.GIT_TAG }}-${{ matrix.artifact_name }}"
           mkdir artifact
-          mv "Installer/projectrio-x64-${{ env.CURR_DATE }}-${{ env.GIT_HASH }}-${{ env.GIT_TAG }}-installer.exe" "artifact/$FILE_NAME"
+          # Zip the portable build
+          cd Binary/x64
+          7z a "../../artifact/${FILE_NAME}.zip" .
+          cd ../../
+          # Move the installer
+          mv "Installer/projectrio-x64-${{ env.CURR_DATE }}-${{ env.GIT_HASH }}-${{ env.GIT_TAG }}-installer.exe" "artifact/${FILE_NAME}.exe"
       - name: "Publish"
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.artifact_name }}
           path: "./artifact/"
@@ -88,7 +112,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: "Checkout"
-        uses: actions/checkout@v2
+        uses: actions/checkout@0717577d45739eb3c851188b29f50ed6c0b2194e # v2.8.0
         with:
           submodules: recursive
       - name: 'Fetch Git Tags'
@@ -101,9 +125,13 @@ jobs:
           echo "CURR_DATE=$(date +%Y-%m-%d)" >> $GITHUB_ENV
       - name: "Install prerequisites"
         if: success()
-        uses: awalsh128/cache-apt-pkgs-action@latest
-        with:
-          packages: build-essential \
+        # Installed directly rather than through a package-caching action: with an empty cache that
+        # action installed nothing and still reported success, which only showed up as a failed
+        # build in a fresh repository.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
             fuse \
             libfuse2 \
             cmake \
@@ -147,9 +175,8 @@ jobs:
             libgtest-dev \
             libudev-dev \
             libsystemd-dev
-          version: 1.0
       - name: ccache
-        uses: hendrikmuhs/ccache-action@v1.2
+        uses: hendrikmuhs/ccache-action@5ebbd400eff9e74630f759d94ddd7b6c26299639 # v1.2.20
         with:
           create-symlink: true
       - name: "Build ${{ matrix.build_type }} Project Rio"
@@ -163,7 +190,7 @@ jobs:
           git config core.fileMode false ; bash ./build-appimage.sh
       - name: "Publish"
         if: success()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact_name }}
           path: ./build/Binaries/${{ matrix.artifact_name }}.AppImage
@@ -181,10 +208,12 @@ jobs:
             artifact_name: ProjectRio-macOS-x86_64
     name: "macOS ${{ matrix.arch }}"
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    # The Intel build alone takes about 70 minutes, plus about 12 of setup, so 90 left almost no
+    # room and a slow runner timed out. This only stops a hung build; macOS minutes are free here.
+    timeout-minutes: 150
     steps:
       - name: "Checkout"
-        uses: actions/checkout@v2
+        uses: actions/checkout@0717577d45739eb3c851188b29f50ed6c0b2194e # v2.8.0
         with:
           submodules: recursive
       - name: "Fetch Git Tags"
@@ -195,18 +224,18 @@ jobs:
           echo "GIT_TAG=$(git describe --tags --abbrev=0)" >> $GITHUB_ENV
           echo "CURR_DATE=$(date +%Y-%m-%d)" >> $GITHUB_ENV
       - name: "Set up Python"
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4.9.1
         with:
           python-version: "3.11"
       - name: "Cache Homebrew downloads"
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: ~/Library/Caches/Homebrew
           key: ${{ runner.os }}-${{ matrix.arch }}-brew-${{ hashFiles('.github/workflows/main.yml') }}
           restore-keys: |
             ${{ runner.os }}-${{ matrix.arch }}-brew-
       - name: "Cache ccache"
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: ~/.ccache
           key: ${{ runner.os }}-${{ matrix.arch }}-ccache-${{ github.sha }}
@@ -217,44 +246,76 @@ jobs:
         run: |
           export HOMEBREW_NO_AUTO_UPDATE=1
 
-          # Pin qtbase to 6.11.0. qtbase 6.11.1 regressed macOS fullscreen handling:
-          # the render window no longer snaps back to the forced 4:3 aspect ratio on a
-          # fullscreen toggle until the window is manually nudged. Homebrew's `qt`
-          # formula is just an umbrella of symlinks; QtGui (where the regression lives)
-          # ships in the separate `qtbase` formula, so we pin qtbase, not qt. `qt`
-          # depends on `qtbase` without a version constraint, so installing 6.11.0 first
-          # satisfies the `qt@6` install below and it won't upgrade qtbase. Other Qt
-          # modules (qtsvg, etc.) stay current — a 6.11.0 qtbase against 6.11.1 modules
-          # builds and runs fine (validated locally). Drop this pin once a qtbase past
-          # 6.11.1 restores the fullscreen behaviour.
-          # homebrew-core commit for qtbase 6.11.0 (bottled): arm64_tahoe + sonoma cover
-          # the macos-26 (arm64) and macos-26-intel (x86_64, via the sonoma fallback) runners.
-          QTBASE_REF="56729e9a19c74be24ba16e2bef7dfa9ab6e07a76"
-          PIN_TAP_DIR="$(brew --repository)/Library/Taps/local/homebrew-qtpin/Formula"
-          mkdir -p "$PIN_TAP_DIR"
-          curl -fsSL "https://raw.githubusercontent.com/Homebrew/homebrew-core/${QTBASE_REF}/Formula/q/qtbase.rb" \
-            -o "$PIN_TAP_DIR/qtbase.rb"
-          brew uninstall --ignore-dependencies qtbase 2>/dev/null || true
-          brew install local/qtpin/qtbase
-          brew pin qtbase
+          # Qt doesn't come from Homebrew. Both chips use Qt's official 6.12.1 build, installed by
+          # the next step; it's a universal build, so one download covers arm64 and x86_64. 6.12.1
+          # is the first Qt that draws item-view checkboxes (the Gecko, AR and Patches lists) on
+          # macOS 27 (QTBUG-150017), and the official build doesn't depend on which formulae the
+          # image's Homebrew snapshot has. Any Homebrew Qt on the image is removed so it can't end
+          # up in the bundle.
+          #
+          # Intel used to install a pinned Homebrew qtbase 6.11.0 from a local tap. Homebrew no
+          # longer publishes Intel bottles for most new versions, and from a local tap brew can't
+          # find homebrew-core's bottle either, so that compiled Qt and its build tools (cmake,
+          # python, meson, ...) from source and took well over an hour. The 6.11.1 fullscreen
+          # 4:3-snap regression that pin avoided is handled in the client
+          # (QT_MAC_NO_CONTAINER_LAYER in DolphinQt/Main.cpp).
+          brew uninstall --ignore-dependencies qt qtsvg qtbase 2>/dev/null || true
+          DEPS=(ccache ffmpeg libpng pkgconfig libao sound-touch hidapi icu4c)
+          if [ "${{ matrix.arch }}" = "x86_64" ]; then
+            # Homebrew stopped building bottles for Intel in September 2026, so a brew install
+            # here compiles the formula and every outdated dependency from source: ccache alone
+            # pulls in llvm, rust and python, far past the job's time limit. So Intel installs
+            # nothing from Homebrew. The build doesn't need most of the list: soundtouch and PNG
+            # come from Externals/, hidapi falls back to Externals/, nothing uses icu4c or libao,
+            # and pkg-config is on the image. Without ffmpeg the Intel build has no AVI frame dumps.
+            DEPS=()
+            # ccache's official release is a universal binary.
+            CCACHE_VERSION=4.14.4
+            CCACHE_SHA256=de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
+            curl -fsSL -o "$RUNNER_TEMP/ccache.tar.gz" \
+              "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/ccache-${CCACHE_VERSION}-darwin.tar.gz"
+            echo "${CCACHE_SHA256}  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c -
+            tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP"
+            sudo install -m 755 "$RUNNER_TEMP/ccache-${CCACHE_VERSION}-darwin/ccache" /usr/local/bin/ccache
+            ccache --version | head -1
+          fi
 
-          brew install \
-            ccache \
-            ffmpeg \
-            libpng \
-            pkgconfig \
-            libao \
-            sound-touch \
-            hidapi \
-            icu4c \
-            qt@6
+          # The runner image ships openssl@3 linked, and the dependencies can pull in openssl@4.
+          # Both can be installed, but only one can own the `openssl` command, and brew fails the
+          # install rather than replace the link. Rio doesn't use the command, so drop openssl@3's
+          # links; its libraries stay installed for the tools on the image that use them. If brew
+          # upgrades openssl@3 during the install, that links it again, so on a failure give the
+          # command to openssl@4 and run the install once more. A real failure still fails the retry.
+          if [ "${#DEPS[@]}" -gt 0 ]; then
+            brew unlink openssl@3 || true
+            if ! brew install "${DEPS[@]}"; then
+              brew unlink openssl@3 || true
+              brew link --overwrite openssl@4 || true
+              brew install "${DEPS[@]}"
+            fi
+          fi
           brew unlink fmt || true
+      - name: "Install Qt 6.12.1"
+        shell: bash
+        run: |
+          # Qt's official macOS build (universal, so the same download serves both chips).
+          # build-mac.sh builds against the folder in QT_PATH instead of Homebrew's Qt.
+          python -m pip install --disable-pip-version-check "aqtinstall==3.3.0"
+          python -m aqt install-qt mac desktop 6.12.1 clang_64 --outputdir "$RUNNER_TEMP/Qt"
+          echo "QT_PATH=$RUNNER_TEMP/Qt/6.12.1/macos" >> "$GITHUB_ENV"
       - name: "Build ${{ matrix.arch }}"
         shell: bash
         working-directory: ${{ github.workspace }}
         run: |
           git config core.fileMode false
+          # ccache 4 keeps its cache in ~/Library/Caches/ccache on macOS. Point it at ~/.ccache,
+          # the folder the "Cache ccache" step saves and restores, or every build starts cold.
+          # The size cap keeps this cache within the repo's cache storage alongside the others.
+          export CCACHE_DIR="$HOME/.ccache"
+          export CCACHE_MAXSIZE=2G
+          ccache --zero-stats
           ./build-mac.sh release
+          ccache --show-stats
       - name: "Package"
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -262,11 +323,14 @@ jobs:
           FILE_NAME=${{ env.CURR_DATE }}-${{ env.GIT_HASH }}-${{ env.GIT_TAG }}-${{ matrix.artifact_name }}.zip
           mkdir artifact
           cd ./build/Binaries/
-          zip -ry "${FILE_NAME}" "ProjectRio.app"
+          # Both bundles have to be in here: the updater lives beside ProjectRio.app, and the
+          # auto-updater unpacks this archive straight over the directory containing them.
+          # -y keeps symlinks as symlinks, which the Qt framework layout depends on.
+          zip -ry "${FILE_NAME}" "ProjectRio.app" "Project Rio Updater.app"
           mv "${FILE_NAME}" ../../artifact/
       - name: "Publish"
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.artifact_name }}
           path: "./artifact/"
@@ -286,13 +350,129 @@ jobs:
             artifact_name: ProjectRio-steamOS
     steps:
       - name: Checkout (with submodules)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           submodules: recursive
           fetch-depth: 1
+      - name: Stamp the revision into the manifest
+        # flatpak-builder works from a copy of the source that may not have .git, and netplay only
+        # accepts an exact revision match, so tell the build which commit this is.
+        run: |
+          sed -i "/^      - -DDISTRIBUTOR=Project Rio$/a\      - -DRIO_SCM_REVISION=${GITHUB_SHA}" Tools/flatpak.yml
+          grep -q "RIO_SCM_REVISION=${GITHUB_SHA}" Tools/flatpak.yml
       - name: Build Flatpak bundle
         uses: flatpak/flatpak-github-actions/flatpak-builder@bf5cafdfd97dcf5a89c7475bbc86a616e1f86acb # v6.7
         with:
           manifest-path: Tools/flatpak.yml
           bundle: ${{ matrix.artifact_name }}.flatpak
           cache-key: flatpak-builder-${{ github.sha }}
+
+  # Runs only for a version tag (e.g. 2.3.0). Gathers every build above and puts them on a DRAFT
+  # GitHub release under the names the auto-updater looks for (docs/autoupdate_overview.md,
+  # "Release requirements"). Nothing reaches users until someone reviews the draft and publishes it.
+  release:
+    name: "Draft release"
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, linux, macOS, steamOS]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: "Check the tag matches the version in the code"
+        # A build reports RIO_REV_STR as its version. If the tag is ahead of it, every updated
+        # install still looks out of date and offers the same update on every launch.
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          CODE_VERSION=$(sed -n 's/^#define RIO_REV_STR "\(.*\)".*/\1/p' Source/Core/Common/Version.cpp | tr -d '\r')
+          echo "tag: ${TAG}, RIO_REV_STR: ${CODE_VERSION}"
+          if [ "${TAG}" != "${CODE_VERSION}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match RIO_REV_STR \"${CODE_VERSION}\" in Source/Core/Common/Version.cpp"
+            exit 1
+          fi
+      - name: "Check the update keys"
+        # Installs only trust the keys they were built with, so a release without enough real keys
+        # couldn't install the next one. The test key must never be enabled for a release, and the
+        # brackets keep this step from matching its own text.
+        run: |
+          KEY_FILE=Source/Core/UpdaterCommon/UpdateKeys.h
+          KEYS=$(python3 Tools/count-update-keys.py "${KEY_FILE}")
+          echo "update keys: ${KEYS}"
+          if [ "${KEYS}" -lt 2 ] || [ "${KEYS}" -gt 5 ]; then
+            echo "::error::${KEY_FILE} needs between two and five production keys, found ${KEYS}"
+            exit 1
+          fi
+          # grep exits 1 for no match and 2 for an error, such as a listed file being renamed. Only 1
+          # is a pass, or a missing file would silently skip the check.
+          STATUS=0
+          grep -rnE '[R]IO_UPDATER_TEST_KEYS|[R]ioUpdaterTestKeys' .github/workflows build-*.sh \
+              build-windows.bat BuildMacOSUniversalBinary.py CMakeSettings.json Tools/flatpak.yml \
+              || STATUS=$?
+          if [ "${STATUS}" -eq 0 ]; then
+            echo "::error::A workflow or build script enables the updater's test key"
+            exit 1
+          elif [ "${STATUS}" -ne 1 ]; then
+            echo "::error::Could not search the workflows and build scripts for the test key"
+            exit 1
+          fi
+      - name: "Download builds"
+        # Through the API rather than actions/download-artifact: some jobs upload a zipped folder
+        # and others (the AppImage, the Flatpak) a single raw file, and this handles both.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dl
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" --paginate \
+            --jq '.artifacts[] | [.id, .name] | @tsv' > artifacts.tsv
+          cat artifacts.tsv
+          while IFS=$'\t' read -r id name; do
+            echo "::group::${name}"
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > "dl/${name}.download"
+            mkdir "dl/${name}.d"
+            if unzip -tq "dl/${name}.download" > /dev/null 2>&1; then
+              unzip -q "dl/${name}.download" -d "dl/${name}.d"
+              rm "dl/${name}.download"
+            else
+              mv "dl/${name}.download" "dl/${name}.d/${name}"
+            fi
+            ls -l "dl/${name}.d"
+            echo "::endgroup::"
+          done < artifacts.tsv
+      - name: "Collect release assets"
+        # The names matter: the updater picks its asset by them. Each one must be the file itself,
+        # not an archive wrapped around it.
+        run: |
+          set -euo pipefail
+          mkdir release
+          one() {  # one <glob> <release name>: exactly one build file must match
+            mapfile -t found < <(find dl -type f -name "$1" | sort)
+            if [ "${#found[@]}" -ne 1 ]; then
+              echo "::error::Expected exactly one file matching $1, found ${#found[@]}: ${found[*]:-}"
+              exit 1
+            fi
+            cp "${found[0]}" "release/$2"
+          }
+          one '*ProjectRio-Windows.zip'       Project_Rio_Windows.zip
+          one '*ProjectRio-Windows.exe'       Project_Rio_Windows_Installer.exe
+          one '*ProjectRio-macOS-arm64.zip'   Project_Rio_macOS-Apple_silicon.zip
+          one '*ProjectRio-macOS-x86_64.zip'  Project_Rio_macOS-Intel.zip
+          one '*.AppImage'                    Project_Rio_Linux.AppImage
+          one '*.flatpak'                     Project_Rio_SteamOS.flatpak
+          ls -l release
+      - name: "Check the packages don't contain the test key"
+        # Checks the finished builds, so it catches the test key however it got enabled. The
+        # installer is compressed and can't be searched, but it's built from what the zip holds.
+        run: |
+          python3 Tools/check-no-test-key.py Source/Core/UpdaterCommon/UpdateKeys.h \
+            release/Project_Rio_Windows.zip \
+            release/Project_Rio_macOS-Apple_silicon.zip \
+            release/Project_Rio_macOS-Intel.zip
+      - name: "Create draft release"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release/* \
+            --repo "${GITHUB_REPOSITORY}" --draft --title "${GITHUB_REF_NAME}" --generate-notes
