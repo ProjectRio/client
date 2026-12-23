@@ -1,12 +1,12 @@
 # The Flatpak for Linux and SteamOS. This is Flatpak/org.DolphinEmu.dolphin-emu.yml plus the lines
-# marked "Project Rio", so a change to that file can be copied over.
-app-id: org.DolphinEmu.dolphin-emu
+# marked "Project Rio" and Rio's names, so a change to that file can be copied over.
+app-id: org.DolphinEmu.project-rio
 runtime: org.kde.Platform
 runtime-version: '6.11'
 sdk: org.kde.Sdk
 command: dolphin-emu-wrapper
-rename-desktop-file: dolphin-emu.desktop
-rename-icon: dolphin-emu
+rename-desktop-file: ProjectRio.desktop
+rename-icon: ProjectRio
 finish-args:
   - --device=all
   # Project Rio: file pickers use portals, but the manual "set game directory" feature still needs
@@ -59,7 +59,7 @@ modules:
       - -DENABLE_ALSA=OFF
       - -DENABLE_SDL=ON
       - -DENABLE_EVDEV=ON
-      - -DDISTRIBUTOR=None
+      - -DDISTRIBUTOR=project-rio
       # Use the vendored-in SDL since the one from the SDK usually lags far behind
       - -DUSE_SYSTEM_SDL3=OFF
     # Project Rio: CI turns run-tests on, which builds and runs these before packing.
@@ -70,9 +70,9 @@ modules:
       - /share/man
     post-install:
       - install -Dm755 -t ${FLATPAK_DEST}/bin/ ../Flatpak/dolphin-emu-wrapper
-      - install -Dm644 -t ${FLATPAK_DEST}/share/metainfo/ Flatpak/org.DolphinEmu.dolphin-emu.metainfo.xml
+      # Project Rio: without mainline's metainfo file, which describes Dolphin.
       - desktop-file-edit --set-key=Exec --set-value='/app/bin/dolphin-emu-wrapper'
-        /app/share/applications/dolphin-emu.desktop
+        /app/share/applications/ProjectRio.desktop
     sources:
       - type: dir
         path: ..
