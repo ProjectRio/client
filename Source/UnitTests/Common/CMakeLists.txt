@@ -24,6 +24,11 @@ add_dolphin_test(StringUtilTest StringUtilTest.cpp)
 add_dolphin_test(SwapTest SwapTest.cpp)
 add_dolphin_test(WorkQueueThreadTest WorkQueueThreadTest.cpp)
 
+if (WIN32 OR APPLE)
+  add_dolphin_test(UpdateManifestTest UpdateManifestTest.cpp)
+  target_link_libraries(UpdateManifestTest PRIVATE updatercommon ed25519 MbedTLS::mbedtls)
+endif()
+
 if (_M_X86_64)
   add_dolphin_test(x64EmitterTest x64EmitterTest.cpp)
   target_link_libraries(x64EmitterTest PRIVATE bdisasm)

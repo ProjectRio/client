@@ -125,6 +125,8 @@ option(ENABLE_VULKAN "Enables vulkan video backend" ON)
 option(USE_DISCORD_PRESENCE "Enables Discord Rich Presence, show the current game on Discord" ON)
 option(USE_MGBA "Enables GBA controllers emulation using libmgba" ON)
 option(ENABLE_AUTOUPDATE "Enables support for automatic updates" ON)
+# Project Rio: see docs/autoupdate_overview.md
+option(RIO_UPDATER_TEST_KEYS "Makes the updater trust only the test key. Never use this for a release" OFF)
 option(USE_RETRO_ACHIEVEMENTS "Enables integration with retroachievements.org" ON)
 option(ENABLE_CCACHE "Enables CCache compiler cache" OFF)
 
@@ -596,6 +598,10 @@ endif()
 if(ENABLE_AUTOUPDATE)
   message(STATUS "Enabling automatic update support")
   add_definitions(-DAUTOUPDATE=1)
+  if(RIO_UPDATER_TEST_KEYS)
+    message(WARNING "The updater trusts only the test key. Don't release this build.")
+    add_definitions(-DRIO_UPDATER_TEST_KEYS)
+  endif()
 endif()
 
 ########################################
