@@ -10,15 +10,15 @@
 // The current working directory
 #define ROOT_DIR "."
 
-// The normal user directory
+// Project Rio: Rio keeps its own user directory, separate from Dolphin's
 #ifdef _WIN32
-#define NORMAL_USER_DIR "Dolphin Emulator"
+#define NORMAL_USER_DIR "Project Rio"
 #elif defined(__APPLE__)
-#define NORMAL_USER_DIR "Library/Application Support/Dolphin"
+#define NORMAL_USER_DIR "Library/Application Support/Project Rio"
 #elif defined(ANDROID)
-#define NORMAL_USER_DIR "/sdcard/dolphin-emu"
+#define NORMAL_USER_DIR "/sdcard/project-rio"
 #else
-#define NORMAL_USER_DIR "dolphin-emu"
+#define NORMAL_USER_DIR "project-rio"
 #endif
 
 // The portable user directory
