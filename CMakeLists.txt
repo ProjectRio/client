@@ -5,10 +5,10 @@ cmake_minimum_required(VERSION 3.25...4.2.1)
 
 cmake_policy(SET CMP0080 OLD) # allow using BundleUtilities at configure time
 
-# Project Rio: the oldest macOS Rio runs on. The Qt libraries we bundle need macOS 14, and Xcode 27
+# Project Rio: the oldest macOS Rio runs on. The Qt we bundle (6.12) needs macOS 14.4, and Xcode 27
 # can't build for anything older than macOS 12. This goes in the bundle's Info.plist, which the
 # updater checks.
-set(RIO_MACOS_MINIMUM_VERSION "14.0")
+set(RIO_MACOS_MINIMUM_VERSION "14.4")
 # Build everything for that macOS, MoltenVK and the updater included. A build folder configured
 # before the minimum went up still has the old target in its cache, so raise that one too.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "${RIO_MACOS_MINIMUM_VERSION}" CACHE STRING "")
