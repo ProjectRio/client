@@ -1,0 +1,136 @@
+# Dolphin's own files that Project Rio changes, as `path: reason`. A path ending in /* covers a folder.
+# Each one can conflict when we merge a Dolphin release, so keep this short: put Rio's code in Rio's
+# own files and leave only a call here. See docs/merging_dolphin.md.
+
+# Build, packaging and names
+.gitignore: the AppImage tools and folder, pyenv's version file
+BuildMacOSUniversalBinary.py: app and updater names
+CMake/DolphinPostprocessBundle.cmake: puts the right Qt and Homebrew's libraries in the macOS app
+CMake/ScmRevGen.cmake: stops the build when the Rio version isn't three numbers, revision without Git
+CMakeLists.txt: minimum macOS version, Rio's names and revision option
+Externals/MoltenVK/CMakeLists.txt: builds with current Xcode for our minimum macOS, relinks only on changes
+Installer/Installer.nsi: Rio's name, icon and folders
+Readme.md: points to Rio's builds
+Source/Core/CMakeLists.txt: Rio's updater on Windows and macOS
+Source/Core/VersionInfo.plist.in: Rio's version
+Source/Core/DolphinNoGUI/DolphinNoGUI.rc: Rio's icon
+Source/Core/DolphinQt/DolphinQt.rc: Rio's icon
+Source/Core/DolphinTool/DolphinTool.rc: Rio's icon
+Source/Core/DolphinQt/Info.plist.in: Rio's name, icon and minimum macOS version
+Data/Sys/Themes/Clean/*: Rio's red icons
+docs/autoupdate_overview.md: describes Rio's updater
+
+# Common
+Source/Core/Common/CMakeLists.txt: adds TagSet.h
+Source/Core/Common/CommonPaths.h: Rio's user folder, stat file and HUD folders
+Source/Core/Common/FileUtil.cpp: stat file, HUD and texture pack folders
+Source/Core/Common/FileUtil.h: stat file, HUD and texture pack folders
+Source/Core/Common/Version.cpp: Rio's version
+Source/Core/Common/Version.h: Rio's version
+
+# Core
+Source/Android/jni/Cheats/GeckoCheat.cpp: LoadCodes takes the game id
+Source/Core/Core/BootManager.cpp: only boots the games Rio supports
+Source/Core/Core/CMakeLists.txt: adds Rio's files
+Source/Core/Core/Config/FreeLookSettings.h: RioCam
+Source/Core/Core/Config/GraphicsSettings.cpp: Rio's on-screen and texture pack settings
+Source/Core/Core/Config/GraphicsSettings.h: Rio's on-screen and texture pack settings
+Source/Core/Core/Config/MainSettings.cpp: Rio's defaults, update track, announcements seen
+Source/Core/Core/Config/MainSettings.h: Rio's settings
+Source/Core/Core/Config/NetplaySettings.cpp: Rio's defaults and lobby settings
+Source/Core/Core/Config/NetplaySettings.h: Rio's lobby settings
+Source/Core/Core/ConfigLoaders/NetPlayConfigLoader.cpp: players always use the host's codes
+Source/Core/Core/ConfigManager.cpp: list of allowed games
+Source/Core/Core/ConfigManager.h: list of allowed games
+Source/Core/Core/Core.cpp: calls into RioFunctions at boot, each frame and at stop
+Source/Core/Core/GeckoCode.cpp: built-in and tag set codes, code list at the top of memory
+Source/Core/Core/GeckoCode.h: marks built-in codes
+Source/Core/Core/GeckoCodeConfig.cpp: loads built-in codes, options and codes from a HUD
+Source/Core/Core/GeckoCodeConfig.h: loads built-in codes, options and codes from a HUD
+Source/Core/Core/HotkeyManager.cpp: chat snap and golf buffer hotkeys
+Source/Core/Core/HotkeyManager.h: chat snap and golf buffer hotkeys
+Source/Core/Core/MemoryWatcher.cpp: doesn't follow pointers outside RAM (gc-overlay)
+Source/Core/Core/Movie.cpp: no memory cards with a tag set
+Source/Core/Core/NetPlayClient.cpp: Rio accounts, messages, desync checks and auto golf mode
+Source/Core/Core/NetPlayClient.h: Rio accounts, messages, desync checks and auto golf mode
+Source/Core/Core/NetPlayProto.h: Rio's message ids
+Source/Core/Core/NetPlayServer.cpp: Rio's messages, options and fast reset
+Source/Core/Core/NetPlayServer.h: Rio's messages, options and fast reset
+Source/Core/Core/PatchEngine.cpp: runs RioFunctions before the codes, no patches with a tag set
+Source/Core/DiscIO/VolumeGC.cpp: netplay hash that ignores the disc layout
+Source/Core/DolphinTool/HeaderCommand.cpp: prints the netplay hash
+
+# Interface
+Source/Core/DolphinQt/AboutDialog.cpp: Rio's version and text
+Source/Core/DolphinQt/CMakeLists.txt: adds Rio's files, app name
+Source/Core/DolphinQt/Config/CheatWarningWidget.cpp: no warning, Rio's codes always run
+Source/Core/DolphinQt/Config/FreeLookWidget.cpp: RioCam
+Source/Core/DolphinQt/Config/GeckoCodeWidget.cpp: search, hides built-in codes, download replaces old codes
+Source/Core/DolphinQt/Config/GeckoCodeWidget.h: search, hides built-in codes
+Source/Core/DolphinQt/GameList/GameList.cpp: Rio's empty list message and menu
+Source/Core/DolphinQt/GameList/GameList.h: Rio's menu entry
+Source/Core/DolphinQt/GameList/GameListModel.cpp: lists only the games Rio supports
+Source/Core/DolphinQt/HotkeyScheduler.cpp: chat snap hotkeys
+Source/Core/DolphinQt/HotkeyScheduler.h: chat snap hotkeys
+Source/Core/DolphinQt/Main.cpp: announcements, macOS drawing fix, no usage statistics prompt
+Source/Core/DolphinQt/MainWindow.cpp: opens Rio's windows, checks the account before netplay
+Source/Core/DolphinQt/MainWindow.h: opens Rio's windows
+Source/Core/DolphinQt/MenuBar.cpp: Rio's Help menu, no second way into netplay
+Source/Core/DolphinQt/NKitWarningDialog.cpp: NKit images work in Rio's netplay
+Source/Core/DolphinQt/NetPlay/GameListDialog.cpp: lists only the games Rio supports
+Source/Core/DolphinQt/NetPlay/NetPlayDialog.cpp: Rio's lobby window
+Source/Core/DolphinQt/NetPlay/NetPlayDialog.h: Rio's lobby window
+Source/Core/DolphinQt/NetPlay/NetPlaySetupDialog.cpp: Rio's host and join window
+Source/Core/DolphinQt/NetPlay/NetPlaySetupDialog.h: Rio's host and join window
+Source/Core/DolphinQt/NetPlay/PadMappingDialog.cpp: GameCube ports only
+Source/Core/DolphinQt/NetPlay/PadMappingDialog.h: GameCube ports only
+Source/Core/DolphinQt/Resources.cpp: Rio's logo
+Source/Core/DolphinQt/Settings/AdvancedPane.cpp: MMU emulation off
+Source/Core/DolphinQt/Settings/GeneralPane.cpp: Rio's update setting, hides Enable Cheats
+Source/Core/DolphinQt/Settings/GeneralPane.h: Rio's update setting
+Source/Core/DolphinQt/Settings/OnScreenDisplayPane.cpp: Rio's on-screen settings
+Source/Core/DolphinQt/Settings/OnScreenDisplayPane.h: Rio's on-screen settings
+Source/Core/DolphinQt/ToolBar.cpp: Rio's buttons
+Source/Core/DolphinQt/ToolBar.h: Rio's buttons
+Source/Core/DolphinQt/Updater.cpp: Rio's update window
+Source/Core/DolphinQt/Updater.h: Rio's update window
+
+# Updater: Rio installs signed releases from GitHub
+Source/Core/MacUpdater/AppDelegate.mm: Rio's updater
+Source/Core/MacUpdater/CMakeLists.txt: Rio's updater name
+Source/Core/MacUpdater/Info.plist.in: Rio's updater name
+Source/Core/MacUpdater/MacUI.mm: Rio's updater
+Source/Core/MacUpdater/Main.storyboard: Rio's updater window
+Source/Core/MacUpdater/ViewController.h: Rio's updater window
+Source/Core/MacUpdater/ViewController.m: Rio's updater window
+Source/Core/MacUpdater/main.m: Rio's updater
+Source/Core/UICommon/AutoUpdate.cpp: finds updates on Rio's GitHub releases
+Source/Core/UICommon/AutoUpdate.h: finds updates on Rio's GitHub releases
+Source/Core/UpdaterCommon/CMakeLists.txt: adds Rio's files
+Source/Core/UpdaterCommon/Platform.h: Rio's updater
+Source/Core/UpdaterCommon/UpdaterCommon.cpp: installs signed Rio releases
+Source/Core/UpdaterCommon/UpdaterCommon.h: installs signed Rio releases
+Source/Core/WinUpdater/Main.cpp: Rio's updater
+Source/Core/WinUpdater/Platform.cpp: Rio's updater
+Source/Core/WinUpdater/WinUI.cpp: Rio's updater window
+
+# UICommon and VideoCommon
+Source/Core/UICommon/CMakeLists.txt: adds Rio's announcements
+Source/Core/UICommon/DiscordPresence.cpp: Rio's Discord app
+Source/Core/UICommon/DiscordPresence.h: Rio's Discord app
+Source/Core/UICommon/NetPlayIndex.cpp: lobbies listed by Rio's version
+Source/Core/UICommon/UICommon.cpp: Rio's folders and registry key
+Source/Core/VideoCommon/CMakeLists.txt: adds Rio's files
+Source/Core/VideoCommon/FreeLookCamera.cpp: RioCam
+Source/Core/VideoCommon/HiresTextures.cpp: Rio's texture packs come first
+Source/Core/VideoCommon/NetPlayChatUI.cpp: chat snaps to the side of the picture
+Source/Core/VideoCommon/NetPlayChatUI.h: chat snaps to the side of the picture
+Source/Core/VideoCommon/OnScreenDisplay.cpp: player names, draft timer and training mode messages
+Source/Core/VideoCommon/OnScreenDisplay.h: player names, draft timer and training mode messages
+Source/Core/VideoCommon/OnScreenUI.cpp: golf overlay only while debugging
+
+# Tests
+Source/UnitTests/Common/CMakeLists.txt: adds Rio's tests
+Source/UnitTests/Core/CMakeLists.txt: adds Rio's tests
+Source/UnitTests/Core/PatchAllowlistTest.cpp: LoadCodes takes the game id
+Source/UnitTests/VideoCommon/CMakeLists.txt: adds Rio's tests

@@ -15,7 +15,7 @@ Please read the [FAQ](https://dolphin-emu.org/docs/faq/) before using Dolphin.
 * OS
     * Windows (10 1903 or higher).
     * Linux.
-    * macOS (11.0 Big Sur or higher).
+    * macOS (14.0 Sonoma or higher).
     * Unix-like systems other than Linux are not officially supported but might work.
 * Processor
     * A CPU with SSE2 support.
@@ -51,6 +51,13 @@ Before building, make sure to pull all submodules:
 ```sh
 git submodule update --init --recursive
 ```
+
+### Linux AppImage Creation
+
+To create an AppImage
+
+1. `bash ./build-linux.sh`
+2. `bash ./build-appimage.sh`
 
 ### Android-specific instructions
 

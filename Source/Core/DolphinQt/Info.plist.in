@@ -23,7 +23,7 @@
                 <string>wbfs</string>
             </array>
             <key>CFBundleTypeIconFile</key>
-            <string>Dolphin.icns</string>
+            <string>ProjectRio.icns</string>
             <key>CFBundleTypeName</key>
             <string>Nintendo GC/Wii file</string>
             <key>CFBundleTypeRole</key>
@@ -33,7 +33,9 @@
     <key>CFBundleExecutable</key>
     <string>DolphinQt</string>
     <key>CFBundleIconFile</key>
-    <string>Dolphin.icns</string>
+    <string>ProjectRio.icns</string>
+    <key>CFBundleName</key>
+    <string>Project Rio</string>
     <key>CFBundleIdentifier</key>
     <string>org.dolphin-emu.dolphin</string>
     <key>CFBundleDevelopmentRegion</key>
@@ -45,7 +47,7 @@
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.games</string>
     <key>LSMinimumSystemVersion</key>
-    <string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>
+    <string>${RIO_MACOS_MINIMUM_VERSION}</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>CSResourcesFileMapped</key>

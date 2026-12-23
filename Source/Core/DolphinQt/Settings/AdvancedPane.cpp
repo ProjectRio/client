@@ -31,7 +31,6 @@
 #include "DolphinQt/Config/ConfigControls/ConfigChoice.h"
 #include "DolphinQt/Config/ConfigControls/ConfigFloatSlider.h"
 #include "DolphinQt/Config/ConfigControls/ConfigSlider.h"
-#include "DolphinQt/QtUtils/AnalyticsPrompt.h"
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
 #include "DolphinQt/QtUtils/NonDefaultQPushButton.h"
 #include "DolphinQt/QtUtils/QtUtils.h"
@@ -84,6 +83,10 @@ void AdvancedPane::CreateLayout()
       tr("Enables the Memory Management Unit, needed for some games. (ON = Compatible, OFF = "
          "Fast)<br><br><dolphin_emphasis>If unsure, leave this unchecked.</dolphin_emphasis>"));
   cpu_options_group_layout->addWidget(m_enable_mmu_checkbox);
+
+  // Project Rio: MMU emulation causes bugs for us, so turn it off and don't offer it.
+  Config::SetBaseOrCurrent(Config::MAIN_MMU, false);
+  m_enable_mmu_checkbox->hide();
 
   m_pause_on_panic_checkbox = new ConfigBool(tr("Pause on Panic"), Config::MAIN_PAUSE_ON_PANIC);
   m_pause_on_panic_checkbox->SetDescription(
@@ -417,7 +420,5 @@ void AdvancedPane::OnResetButtonClicked()
 
   emit Settings::Instance().ConfigChanged();
 
-#if defined(USE_ANALYTICS) && USE_ANALYTICS
-  ShowAnalyticsPrompt(this);
-#endif
+  // Project Rio: no usage statistics prompt here either (see Main.cpp).
 }

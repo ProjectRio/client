@@ -5,6 +5,7 @@
 
 #include <QApplication>
 #include <QCloseEvent>
+#include <QCursor>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
@@ -12,6 +13,7 @@
 #include <QDropEvent>
 #include <QFileInfo>
 #include <QIcon>
+#include <QMenu>
 #include <QMimeData>
 #include <QStackedWidget>
 #include <QStyleHints>
@@ -20,6 +22,7 @@
 
 #include <fmt/format.h>
 
+#include <chrono>
 #include <future>
 #include <optional>
 #include <utility>
@@ -37,7 +40,9 @@
 
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
+#include "Common/HttpRequest.h"
 #include "Common/ScopeGuard.h"
+#include "Common/TagSet.h"
 #include "Common/Version.h"
 #include "Common/WindowSystemInfo.h"
 
@@ -61,6 +66,7 @@
 #include "Core/HW/Wiimote.h"
 #include "Core/HotkeyManager.h"
 #include "Core/IOS/USB/Bluetooth/BTEmu.h"
+#include "Core/LocalPlayersConfig.h"
 #include "Core/Movie.h"
 #include "Core/NetPlayClient.h"
 #include "Core/NetPlayProto.h"
@@ -77,10 +83,13 @@
 #include "DolphinQt/Achievements/AchievementsWindow.h"
 #include "DolphinQt/CheatsManager.h"
 #include "DolphinQt/Config/FreeLookWindow.h"
+#include "DolphinQt/Config/GeckoDialog.h"
+#include "DolphinQt/Config/LocalPlayersWindow.h"
 #include "DolphinQt/Config/LogConfigWidget.h"
 #include "DolphinQt/Config/LogWidget.h"
 #include "DolphinQt/Config/Mapping/MappingWindow.h"
 #include "DolphinQt/Config/SettingsWindow.h"
+#include "DolphinQt/Config/TexturePackManagerDialog.h"
 #include "DolphinQt/Debugger/AssemblerWidget.h"
 #include "DolphinQt/Debugger/BreakpointWidget.h"
 #include "DolphinQt/Debugger/CodeViewWidget.h"
@@ -323,6 +332,10 @@ MainWindow::MainWindow(Core::System& system, std::unique_ptr<BootParameters> boo
       return;
     }
   }
+
+  // Project Rio: lazy fix -- call this here so local players are loaded in every time client
+  // launches
+  LocalPlayers::LoadLocalPorts();
 
   Host::GetInstance()->SetMainWindowHandle(reinterpret_cast<void*>(winId()));
 
@@ -615,6 +628,9 @@ void MainWindow::ConnectHotkeys()
   connect(m_hotkey_scheduler, &HotkeyScheduler::UnlockCursor, this, &MainWindow::UnlockCursor);
   connect(m_hotkey_scheduler, &HotkeyScheduler::TogglePauseHotkey, this, &MainWindow::TogglePause);
   connect(m_hotkey_scheduler, &HotkeyScheduler::ActivateChat, this, &MainWindow::OnActivateChat);
+  // Project Rio
+  connect(m_hotkey_scheduler, &HotkeyScheduler::ChatSnapLeft, this, &MainWindow::OnChatSnapLeft);
+  connect(m_hotkey_scheduler, &HotkeyScheduler::ChatSnapRight, this, &MainWindow::OnChatSnapRight);
   connect(m_hotkey_scheduler, &HotkeyScheduler::RequestGolfControl, this,
           &MainWindow::OnRequestGolfControl);
   connect(m_hotkey_scheduler, &HotkeyScheduler::RefreshGameListHotkey, this,
@@ -697,6 +713,13 @@ void MainWindow::ConnectToolBar()
   connect(m_tool_bar, &ToolBar::SettingsPressed, this, &MainWindow::ShowSettingsWindow);
   connect(m_tool_bar, &ToolBar::ControllersPressed, this, &MainWindow::ShowControllersWindow);
   connect(m_tool_bar, &ToolBar::GraphicsPressed, this, &MainWindow::ShowGraphicsWindow);
+
+  // Project Rio
+  connect(m_tool_bar, &ToolBar::StartNetPlayPressed, this, &MainWindow::ShowNetPlaySetupDialog);
+  connect(m_tool_bar, &ToolBar::ViewGeckoCodes, this, &MainWindow::ShowGeckoCodes);
+  connect(m_tool_bar, &ToolBar::ViewTexturePacks, this, &MainWindow::ShowTexturePackManager);
+  connect(m_tool_bar, &ToolBar::ViewLocalPlayers, this, &MainWindow::ShowLocalPlayersWindow);
+  connect(m_tool_bar, &ToolBar::DiscordPressed, this, &MainWindow::ShowDiscordMenu);
 
   connect(m_tool_bar, &ToolBar::StepPressed, m_code_widget, &CodeWidget::Step);
   connect(m_tool_bar, &ToolBar::StepOverPressed, m_code_widget, &CodeWidget::StepOver);
@@ -1345,6 +1368,63 @@ void MainWindow::ShowTriforceWindow()
   m_settings_window->SelectPane(SettingsWindowPaneIndex::Triforce);
 }
 
+// Project Rio
+void MainWindow::ShowLocalPlayersWindow()
+{
+  if (!m_local_players_window)
+  {
+    m_local_players_window = new LocalPlayersWindow(this);
+    InstallHotkeyFilter(m_local_players_window);
+  }
+
+  m_local_players_window->show();
+  m_local_players_window->raise();
+  m_local_players_window->activateWindow();
+}
+
+void MainWindow::ShowGeckoCodes()
+{
+  if (!m_gecko_dialog)
+  {
+    m_gecko_dialog = new GeckoDialog(this);
+    InstallHotkeyFilter(m_gecko_dialog);
+  }
+
+  m_gecko_dialog->show();
+  m_gecko_dialog->raise();
+  m_gecko_dialog->activateWindow();
+}
+
+void MainWindow::ShowTexturePackManager()
+{
+  if (!m_texture_pack_dialog)
+  {
+    m_texture_pack_dialog = new TexturePackManagerDialog(this);
+    InstallHotkeyFilter(m_texture_pack_dialog);
+  }
+
+  m_texture_pack_dialog->show();
+  m_texture_pack_dialog->raise();
+  m_texture_pack_dialog->activateWindow();
+}
+
+void MainWindow::ShowDiscordMenu()
+{
+  discord_menu = new QMenu(this);
+  discord_menu->setTitle(tr("Discord"));
+
+  QAction* mssb_discord = discord_menu->addAction(tr("&Mario Baseball Community/Netplay Server"));
+  connect(mssb_discord, &QAction::triggered, this, []() {
+    QDesktopServices::openUrl(QUrl(QStringLiteral("https://discord.com/invite/9ZZtpuEPCd")));
+  });
+  QAction* rio_discord = discord_menu->addAction(tr("&Project Rio Development/Support Server"));
+  connect(rio_discord, &QAction::triggered, this, []() {
+    QDesktopServices::openUrl(QUrl(QStringLiteral("https://discord.com/invite/c3r9PabfRU")));
+  });
+
+  discord_menu->exec(QCursor::pos());
+}
+
 void MainWindow::ShowFreeLookWindow()
 {
   if (!m_freelook_window)
@@ -1430,9 +1510,31 @@ void MainWindow::ShowGraphicsWindow()
 
 void MainWindow::ShowNetPlaySetupDialog()
 {
+  // Project Rio: validate the Rio account
+  Common::HttpRequest http{std::chrono::minutes{3}};
+  if (LocalPlayers::m_online_player.ValidateAccount(http) == LocalPlayers::LocalPlayers::Invalid)
+  {
+    ModalMessageBox::critical(
+        this, tr("Error"),
+        tr("The Username and Rio Key of the Online Player could not be validated. You must make a "
+           "Rio account to access online play.\n\n"
+           "To access online play, please follow these steps:\n"
+           "- open the \"Rio Config\" tab and click the \"Add Player\" button.\n"
+           "- click \"Create Account\" and create a Rio account through the Project Rio website.\n"
+           "- make sure to verify your email and receive your Rio Key.\n"
+           "- enter your username and Rio Key into the appropriate text boxes, then click "
+           "\"Save\".\n"
+           "- set the \"Online Player\" combo box to your newly added account."));
+    return;
+  }
+
   m_netplay_setup_dialog->show();
   m_netplay_setup_dialog->raise();
   m_netplay_setup_dialog->activateWindow();
+
+  // Project Rio
+  m_user_tagsets = m_netplay_setup_dialog->assignOnlineAccount(LocalPlayers::m_online_player);
+  m_active_account.SetUserInfo(LocalPlayers::m_online_player);
 }
 
 void MainWindow::ShowNetPlayBrowser()
@@ -1624,6 +1726,8 @@ void MainWindow::NetPlayInit()
   connect(m_netplay_dialog, &NetPlayDialog::rejected, this, &MainWindow::NetPlayQuit);
   connect(m_netplay_setup_dialog, &NetPlaySetupDialog::Join, this, &MainWindow::NetPlayJoin);
   connect(m_netplay_setup_dialog, &NetPlaySetupDialog::Host, this, &MainWindow::NetPlayHost);
+  // Project Rio
+  connect(m_netplay_setup_dialog, &NetPlaySetupDialog::JoinBrowser, this, &MainWindow::NetPlayJoin);
 #ifdef USE_DISCORD_PRESENCE
   connect(m_netplay_discord, &DiscordHandler::Join, this, &MainWindow::NetPlayJoin);
 
@@ -1674,7 +1778,6 @@ bool MainWindow::NetPlayJoin()
 
   const std::string traversal_host = Config::Get(Config::NETPLAY_TRAVERSAL_SERVER);
   const u16 traversal_port = Config::Get(Config::NETPLAY_TRAVERSAL_PORT);
-  const std::string nickname = Config::Get(Config::NETPLAY_NICKNAME);
   const std::string network_mode = Config::Get(Config::NETPLAY_NETWORK_MODE);
   const bool host_input_authority = network_mode == "hostinputauthority" || network_mode == "golf";
 
@@ -1682,14 +1785,19 @@ bool MainWindow::NetPlayJoin()
   {
     server->SetHostInputAuthority(host_input_authority);
     server->AdjustPadBufferSize(Config::Get(Config::NETPLAY_BUFFER_SIZE));
+
+    // Project Rio
+    const auto tagset = m_netplay_setup_dialog->GetTagSet();
+    server->SetTagSet(tagset.has_value(), tagset.has_value() ? tagset->id : 0);
   }
 
-  // Create Client
+  // Create Client (Project Rio: with the Rio account and its game modes)
   const bool is_hosting_netplay = server != nullptr;
   Settings::Instance().ResetNetPlayClient(new NetPlay::NetPlayClient(
-      host_ip, host_port, m_netplay_dialog, nickname,
+      host_ip, host_port, m_netplay_dialog,
       NetPlay::NetTraversalConfig{is_hosting_netplay ? false : is_traversal, traversal_host,
-                                  traversal_port}));
+                                  traversal_port},
+      &m_active_account, &m_user_tagsets));
 
   if (!Settings::Instance().GetNetPlayClient()->IsConnected())
   {
@@ -1698,7 +1806,7 @@ bool MainWindow::NetPlayJoin()
   }
 
   m_netplay_setup_dialog->close();
-  m_netplay_dialog->show(nickname, is_traversal);
+  m_netplay_dialog->show(is_traversal);
 
   return true;
 }
@@ -2021,6 +2129,19 @@ void MainWindow::OnActivateChat()
 {
   if (g_netplay_chat_ui)
     g_netplay_chat_ui->Activate();
+}
+
+// Project Rio
+void MainWindow::OnChatSnapLeft()
+{
+  if (g_netplay_chat_ui)
+    g_netplay_chat_ui->RequestSnapLeftPillar();
+}
+
+void MainWindow::OnChatSnapRight()
+{
+  if (g_netplay_chat_ui)
+    g_netplay_chat_ui->RequestSnapRightPillar();
 }
 
 void MainWindow::OnRequestGolfControl()

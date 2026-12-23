@@ -71,7 +71,11 @@ u32 MemoryWatcher::ChasePointer(const Core::CPUThreadGuard& guard, const std::st
   u32 value = 0;
   for (u32 offset : m_addresses[line])
   {
-    value = PowerPC::MMU::HostRead<u32>(guard, value + offset);
+    // Project Rio: don't read from an address outside of RAM
+    const u32 addr = value + offset;
+    if (!PowerPC::MMU::HostIsRAMAddress(guard, addr))
+      break;
+    value = PowerPC::MMU::HostRead<u32>(guard, addr);
     if (!PowerPC::MMU::HostIsRAMAddress(guard, value))
       break;
   }

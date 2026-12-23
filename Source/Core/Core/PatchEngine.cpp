@@ -34,6 +34,7 @@
 #include "Core/GeckoCodeConfig.h"
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PowerPC.h"
+#include "Core/RioFunctions.h"
 #include "Core/System.h"
 #include "VideoCommon/OnScreenDisplay.h"
 
@@ -189,22 +190,22 @@ void LoadPatches()
 #endif  // USE_RETRO_ACHIEVEMENTS
 
   // Check if I'm syncing Codes
-  if (Config::Get(Config::SESSION_CODE_SYNC_OVERRIDE))
+  // Project Rio: a tag set decides the codes itself, so it doesn't use the host's. Action Replay
+  // codes aren't loaded at boot.
+  if (Config::Get(Config::SESSION_CODE_SYNC_OVERRIDE) && !Core::isTagSetActive())
   {
     Gecko::SetSyncedCodesAsActive();
-    ActionReplay::SetSyncedCodesAsActive();
   }
   else
   {
-    Gecko::SetActiveCodes(Gecko::LoadCodes(globalIni, localIni), sconfig.GetGameID(),
-                          sconfig.GetRevision());
-    ActionReplay::LoadAndApplyCodes(globalIni, localIni, sconfig.GetGameID(),
-                                    sconfig.GetRevision());
+    Gecko::SetActiveCodes(
+        Gecko::LoadCodes(globalIni, localIni, sconfig.GetGameID(), Core::isNetplay()),
+        sconfig.GetGameID(), sconfig.GetRevision());
   }
 
   const size_t enabled_patch_count =
       std::ranges::count_if(s_on_frame, [](const Patch& patch) { return patch.enabled; });
-  if (enabled_patch_count > 0)
+  if (enabled_patch_count > 0 && !Core::isTagSetActive())
   {
     OSD::AddMessage(fmt::format("{} game patch(es) enabled", enabled_patch_count),
                     OSD::Duration::NORMAL);
@@ -320,7 +321,9 @@ static void ApplyStartupPatches(Core::System& system)
     return;
   }
 
-  ApplyPatches(guard, s_on_frame);
+  // Project Rio: no patches while a tag set is active
+  if (!Core::isTagSetActive())
+    ApplyPatches(guard, s_on_frame);
 }
 
 bool ApplyFramePatches(Core::System& system)
@@ -343,12 +346,20 @@ bool ApplyFramePatches(Core::System& system)
     return false;
   }
 
-  ApplyPatches(guard, s_on_frame);
-  ApplyMemoryPatches(guard, s_on_frame_memory);
+  // Project Rio: we run the rio functions first, since we will want user's gecko codes to overwrite
+  // the built-in rio ones
+  Core::RunRioFunctions(guard);
 
   // Run the Gecko code handler
   Gecko::RunCodeHandler(guard);
-  ActionReplay::RunAllActive(guard);
+
+  // Project Rio: no patches or Action Replay codes while a tag set is active
+  if (!Core::isTagSetActive())
+  {
+    ApplyPatches(guard, s_on_frame);
+    ApplyMemoryPatches(guard, s_on_frame_memory);
+    ActionReplay::RunAllActive(guard);
+  }
 
   return true;
 }

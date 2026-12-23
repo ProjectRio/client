@@ -248,6 +248,7 @@ extern const Info<bool> MAIN_USE_HIGH_CONTRAST_TOOLTIPS;
 extern const Info<bool> MAIN_USE_PANIC_HANDLERS;
 extern const Info<bool> MAIN_ABORT_ON_PANIC_ALERT;
 extern const Info<bool> MAIN_OSD_MESSAGES;
+extern const Info<bool> MAIN_OSD_CLIP_PLAYER_NAMES;
 extern const Info<int> MAIN_OSD_FONT_SIZE;
 extern const Info<bool> MAIN_SKIP_NKIT_WARNING;
 extern const Info<bool> MAIN_CONFIRM_ON_STOP;
@@ -324,6 +325,11 @@ extern const Info<bool> MAIN_FIFOPLAYER_EARLY_MEMORY_UPDATES;
 
 extern const Info<std::string> MAIN_AUTOUPDATE_UPDATE_TRACK;
 extern const Info<std::string> MAIN_AUTOUPDATE_HASH_OVERRIDE;
+
+// Main.Announcements (Project Rio)
+
+// Ids of the Rio Web announcements this install has already shown, comma-separated.
+extern const Info<std::string> MAIN_ANNOUNCEMENTS_SEEN;
 
 // Main.Movie
 

@@ -5,10 +5,12 @@
 
 #include <SFML/Network/Packet.hpp>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <thread>
@@ -19,6 +21,7 @@
 #include "Common/Event.h"
 #include "Common/SPSCQueue.h"
 #include "Common/TraversalClient.h"
+#include "Core/LocalPlayers.h"
 #include "Core/NetPlayProto.h"
 #include "Core/SyncIdentifier.h"
 #include "InputCommon/GCPadStatus.h"
@@ -38,6 +41,11 @@ class GameFile;
 namespace WiimoteEmu
 {
 struct SerializedWiimoteState;
+}
+
+namespace Tag
+{
+class TagSet;
 }
 
 namespace NetPlay
@@ -62,6 +70,7 @@ public:
   virtual void OnMsgPowerButton() = 0;
   virtual void OnPlayerConnect(const std::string& player) = 0;
   virtual void OnPlayerDisconnect(const std::string& player) = 0;
+  virtual void OnPadMappingChanged() = 0;  // Project Rio
   virtual void OnPadBufferChanged(u32 buffer) = 0;
   virtual void OnHostInputAuthorityChanged(bool enabled) = 0;
   virtual void OnDesync(u32 frame, const std::string& player) = 0;
@@ -71,6 +80,19 @@ public:
   virtual void OnTraversalStateChanged(Common::TraversalClient::State state) = 0;
   virtual void OnGameStartAborted() = 0;
   virtual void OnGolferChanged(bool is_golfer, const std::string& golfer_name) = 0;
+  // Project Rio
+  virtual void OnGameMode(std::string mode, std::string description,
+                          std::vector<std::string> tags) = 0;
+  virtual void StartingMsg(bool is_tagset) = 0;
+  virtual void OnCoinFlipResult(int coinFlip) = 0;
+  virtual void OnNightResult(bool is_night) = 0;
+  virtual void OnDisableReplaysResult(bool disable) = 0;
+  virtual void OnFastResetFromHUDResult(int load_from_hud_result_code) = 0;
+  virtual void OnActiveGeckoCodes(std::string codeStr) = 0;
+  virtual void OnRandomStadiumResult(int stadium) = 0;
+  virtual void OnCourseResult(std::string message) = 0;
+  virtual void SetSpectating(bool spectating) = 0;
+  // End of Project Rio's messages
   virtual void OnTtlDetermined(u8 ttl) = 0;
 
   virtual bool IsRecording() = 0;
@@ -100,6 +122,7 @@ class Player
 public:
   PlayerId pid{};
   std::string name;
+  std::string riokey;  // Project Rio: the player's Rio Key, sent when joining
   std::string revision;
   u32 ping = 0;
   SyncIdentifierComparison game_status = SyncIdentifierComparison::Unknown;
@@ -113,8 +136,9 @@ public:
   void ThreadFunc();
   void SendAsync(sf::Packet&& packet, u8 channel_id = DEFAULT_CHANNEL);
 
-  NetPlayClient(const std::string& address, const u16 port, NetPlayUI* dialog, std::string name,
-                const NetTraversalConfig& traversal_config);
+  NetPlayClient(const std::string& address, const u16 port, NetPlayUI* dialog,
+                const NetTraversalConfig& traversal_config,
+                LocalPlayers::LocalPlayers::Player* player, std::map<int, Tag::TagSet>* tagset_map);
   ~NetPlayClient() override;
 
   std::vector<const Player*> GetPlayers();
@@ -122,12 +146,24 @@ public:
 
   // Called from the GUI thread.
   bool IsConnected() const { return m_is_connected; }
+  // Project Rio
+  bool IsDesyncDetected() const { return m_desync_detected; }
+  bool IsGameModeActive() const { return m_game_mode_active; }
   bool StartGame(const std::string& path);
   void InvokeStop();
   bool StopGame();
   void Stop();
   bool ChangeGame(const std::string& game);
   void SendChatMessage(const std::string& msg);
+  // Project Rio
+  void SendSpectatorSetting(bool spectator);
+  void SendCoinFlip(int randNum);
+  void SendNightStadium(bool is_night);
+  void SendStadium(int stadium);
+  void SendDisableReplays(bool disable);
+  void SendFastResetFromHUD(bool load_from_hud);
+  void SendCourse(std::string message);
+  // End of Project Rio's messages
   void RequestStopGame();
   void SendPowerButtonEvent();
   void RequestGolfControl(PlayerId pid);
@@ -163,8 +199,21 @@ public:
   bool LocalPlayerHasControllerMapped() const;
   bool IsLocalPlayer(PlayerId pid) const;
   const PlayerId& GetLocalPlayerId() const;
+  bool PortHasPlayerAssigned(int port);  // Project Rio
 
   static void SendTimeBase();
+
+  // Project Rio: what the stat tracker and the on-screen overlays need from netplay
+  static void SendChecksum(u8 checksumId, u64 frame, u32 checksum);
+  static void SendGameID(u64 gameId);
+  static bool sIsHost();
+  static bool isGolfMode();
+  static std::string GetNetplayNames(u8 PortInt);
+  static std::map<int, LocalPlayers::LocalPlayers::Player> getNetplayerUserInfo();
+  static u32 sGetPlayersMaxPing();
+  // Written by the network thread, read by the CPU thread
+  std::atomic<u32> maxPing = 0;
+
   bool DoAllPlayersHaveGame();
 
   const PadMappingArray& GetPadMapping() const;
@@ -179,6 +228,13 @@ public:
   static SyncIdentifier GetSDCardIdentifier();
 
 protected:
+  // Project Rio: the public constructor validates the player's Rio account and then calls these
+  // two. Tests derive from this class so that they can connect without contacting the Rio server.
+  NetPlayClient(NetPlayUI* dialog, LocalPlayers::LocalPlayers::Player* player,
+                std::map<int, Tag::TagSet>* tagset_map);
+  void ConnectToHost(const std::string& address, u16 port,
+                     const NetTraversalConfig& traversal_config);
+
   struct AsyncQueueEntry
   {
     sf::Packet packet;
@@ -266,6 +322,7 @@ private:
   void SendGameStatus();
   void ComputeGameDigest(const SyncIdentifier& sync_identifier);
   void DisplayPlayersPing();
+  void AutoGolfMode();  // Project Rio
   u32 GetPlayersMaxPing() const;
 
   void OnData(sf::Packet& packet);
@@ -312,6 +369,38 @@ private:
   void OnGameDigestError(sf::Packet& packet);
   void OnGameDigestAbort();
 
+  // Project Rio
+  void OnGameModeMsg(sf::Packet& packet);
+  void OnSendCodesMsg(sf::Packet& packet);
+  void OnCoinFlipMsg(sf::Packet& packet);
+  void OnNightMsg(sf::Packet& packet);
+  void OnChecksumMsg(sf::Packet& packet);
+  void OnGameIDMsg(sf::Packet& packet);
+  void OnStadiumMsg(sf::Packet& packet);
+  void OnCourseMsg(sf::Packet& packet);
+  void OnDisableReplaysMsg(sf::Packet& packet);
+  void OnFastResetFromHUDMsg(sf::Packet& packet);
+  void OnFastResetHUDSelectedMsg(sf::Packet& packet);
+  std::optional<u8> GetFastResetPlayerNames(std::string& p1_username,
+                                            std::string& p2_username) const;
+
+  // Result of validating our own HUD file for the last fast reset request, shown if no player
+  // turns out to have a usable HUD.
+  int m_fast_reset_local_result = 2;
+  std::string m_fast_reset_local_error;
+
+  int framesAsGolfer = 0;
+
+  std::atomic<bool> m_desync_detected = false;
+  std::atomic<bool> m_game_mode_active = false;
+  bool m_missing_game_mode = false;
+  std::map<int, Tag::TagSet>* TagSetMap = nullptr;
+  std::string m_player_key;
+  // Used by the CPU and network threads.
+  static constexpr u8 CHECKSUM_SLOTS = 16;
+  std::array<std::atomic<u32>, CHECKSUM_SLOTS> ourChecksum{};
+  // End of Project Rio's members
+
   bool m_is_connected = false;
   ConnectionState m_connection_state = ConnectionState::Failure;
 
@@ -350,4 +439,5 @@ void NetPlay_Enable(NetPlayClient* const np);
 void NetPlay_Disable();
 bool NetPlay_GetWiimoteData(const std::span<NetPlayClient::WiimoteDataBatchEntry>& entries);
 unsigned int NetPlay_GetLocalWiimoteForSlot(unsigned int slot);
+bool NetPlay_IsClientDesyncDetected();  // Project Rio
 }  // namespace NetPlay

@@ -43,7 +43,7 @@ public:
                          StartGameCallback start_game_callback, QWidget* parent = nullptr);
   ~NetPlayDialog() override;
 
-  void show(std::string nickname, bool use_traversal);
+  void show(bool use_traversal);  // Project Rio: the name is the online player's
   void reject() override;
 
   // NetPlayUI methods
@@ -63,6 +63,7 @@ public:
   void OnMsgPowerButton() override;
   void OnPlayerConnect(const std::string& player) override;
   void OnPlayerDisconnect(const std::string& player) override;
+  void OnPadMappingChanged() override;  // Project Rio
   void OnPadBufferChanged(u32 buffer) override;
   void OnHostInputAuthorityChanged(bool enabled) override;
   void OnDesync(u32 frame, const std::string& player) override;
@@ -73,6 +74,19 @@ public:
   void OnGameStartAborted() override;
   void OnGolferChanged(bool is_golfer, const std::string& golfer_name) override;
   void OnTtlDetermined(u8 ttl) override;
+
+  // Project Rio
+  void StartingMsg(bool is_tagset) override;
+  void OnGameMode(std::string mode, std::string description,
+                  std::vector<std::string> tags) override;
+  void OnCoinFlipResult(int coinNum) override;
+  void OnRandomStadiumResult(int stadium) override;
+  void OnNightResult(bool is_night) override;
+  void OnDisableReplaysResult(bool disable) override;
+  void OnFastResetFromHUDResult(int load_from_hud_result_code) override;
+  void OnCourseResult(std::string message) override;
+  void OnActiveGeckoCodes(std::string codeStr) override;
+  void SetSpectating(bool spectating) override;
 
   void OnIndexAdded(bool success, const std::string error) override;
   void OnIndexRefreshFailed(const std::string error) override;
@@ -108,6 +122,12 @@ private:
   void CreateMainLayout();
   void ConnectWidgets();
   void OnChat();
+  // Project Rio
+  void UpdateLobbyLayout();
+  void OnSpectatorToggle();
+  void OnCoinFlip();
+  void OnRandomStadium();
+  void OnRandomCourse(bool rand9);
   void OnStart();
   void DisplayMessage(const QString& msg, const std::string& color,
                       int duration = OSD::Duration::NORMAL);
@@ -140,7 +160,7 @@ private:
   QMenu* m_network_menu;
   QMenu* m_game_digest_menu;
   QMenu* m_other_menu;
-  QPushButton* m_game_button;
+  QLabel* m_game_label;  // Project Rio
   QPushButton* m_start_button;
   QLabel* m_buffer_label;
   QSpinBox* m_buffer_size_box;
@@ -151,10 +171,8 @@ private:
   QAction* m_savedata_load_and_write_action;
   QAction* m_savedata_all_wii_saves_action;
 
-  QAction* m_sync_codes_action;
   QAction* m_record_input_action;
   QAction* m_strict_settings_sync_action;
-  QAction* m_host_input_authority_action;
   QAction* m_golf_mode_action;
   QAction* m_golf_mode_overlay_action;
   QAction* m_fixed_delay_action;
@@ -162,6 +180,15 @@ private:
   QPushButton* m_quit_button;
   QSplitter* m_splitter;
   QActionGroup* m_network_mode_group;
+  // Project Rio
+  QPushButton* m_coin_flipper;
+  QPushButton* m_random_stadium;
+  QPushButton* m_random_9;
+  QPushButton* m_random_18;
+  QCheckBox* m_night_stadium;
+  QCheckBox* m_disable_replays;
+  QCheckBox* m_fast_reset_from_HUD;
+  QCheckBox* m_spectator_toggle;
 
   QGridLayout* m_main_layout;
   GameDigestDialog* m_game_digest_dialog;
