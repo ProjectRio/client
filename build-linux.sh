@@ -1,29 +1,22 @@
-#!/bin/bash -e
-# build-linux.sh
+#!/bin/bash
+# build-linux.sh: builds the Linux client into build/Binaries.
+set -euo pipefail
+cd "$(dirname "$0")"
 
-# CI runs this as `bash ./build-linux.sh`, which ignores the -e in the line above. Without this, a
-# failed step is skipped over and the script still exits successfully.
-set -e
+# The name this build gives itself.
+while IFS='=' read -r key value; do
+    case "${key}" in ''|'#'*) ;; *) export "${key}=${value}" ;; esac
+done < Tools/package-names.env
 
-CMAKE_FLAGS='-DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DLINUX_LOCAL_DEV=true -DCMAKE_BUILD_WITH_INSTALL_RPATH=true -DCMAKE_BUILD_TYPE=Release -GNinja'
+CCACHE=OFF
+if command -v ccache > /dev/null; then CCACHE=ON; fi
 
-# Use ccache if available (speeds up incremental CI builds significantly)
-if command -v ccache &> /dev/null; then
-    CMAKE_FLAGS+=' -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
-fi
+cmake -S . -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    "-DDISTRIBUTOR=${DISTRIBUTOR}" \
+    "-DENABLE_CCACHE=${CCACHE}" \
+    "$@"
+cmake --build build
 
-DATA_SYS_PATH="./Data/Sys/"
-BINARY_PATH="./build/Binaries/"
-
-# Move into the build directory, run CMake, and compile the project
-mkdir -p build
-(
-    cd ./build
-    cmake .. ${CMAKE_FLAGS}
-    ninja -j$(nproc)
-)
-
-# Copy the Sys folder in
-cp -r --update=none ${DATA_SYS_PATH} ${BINARY_PATH}
-
-touch ${BINARY_PATH}/portable.txt
+# Keeps the user folder next to the program when it's run from here. CMake links the Sys folder in.
+touch build/Binaries/portable.txt

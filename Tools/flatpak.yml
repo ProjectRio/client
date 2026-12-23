@@ -1,32 +1,36 @@
-app-id: org.DolphinEmu.project-rio
+# The Flatpak for Linux and SteamOS. This is Flatpak/org.DolphinEmu.dolphin-emu.yml plus the lines
+# marked "Project Rio", so a change to that file can be copied over.
+app-id: org.DolphinEmu.dolphin-emu
 runtime: org.kde.Platform
-runtime-version: '6.7'
+runtime-version: '6.11'
 sdk: org.kde.Sdk
-command: project-rio-wrapper
-rename-desktop-file: ProjectRio.desktop
-rename-icon: ProjectRio
+command: dolphin-emu-wrapper
+rename-desktop-file: dolphin-emu.desktop
+rename-icon: dolphin-emu
 finish-args:
   - --device=all
-  # File pickers use portals, but the manual "set game directory" feature
-  # still needs direct read access to the host filesystem.
+  # Project Rio: file pickers use portals, but the manual "set game directory" feature still needs
+  # to read the host's files directly.
   - --filesystem=host:ro
   - --socket=pulseaudio
   - --socket=x11
   - --share=network
   - --share=ipc
-  # Required for the emulated bluetooth adapter feature to work.
+  # required for the emulated bluetooth adapter feature to work.
   - --allow=bluetooth
   - --filesystem=xdg-run/app/com.discordapp.Discord:create
-  - --filesystem=xdg-run/discord-ipc-0:create
-  # Required to disable the screensaver in various desktops.
+  # also consider Discord Canary for rich presence
+  - --filesystem=xdg-run/app/com.discordapp.DiscordCanary:create
+  - --filesystem=xdg-run/discord-ipc-0
+  # required to disable the screensaver in various desktops
   - --talk-name=org.freedesktop.ScreenSaver
   - --talk-name=org.xfce.ScreenSaver
   - --talk-name=org.mate.ScreenSaver
-  # Required for Gamescope on Steam Deck.
+  # required for Gamescope on Steam Deck
   - --filesystem=xdg-run/gamescope-0:ro
 modules:
-  # Enables motion controls on non-Wii controllers (Switch, PS4, etc).
-  # Requires a udev rule enabling Motion Sensors access.
+  # enables motion controls on non-wii controllers (switch, ps4, etc)
+  # requires a udev rule enabling Motion Sensors access
   - name: libevdev
     buildsystem: meson
     config-opts:
@@ -34,36 +38,41 @@ modules:
       - -Ddocumentation=disabled
     sources:
       - type: archive
-        url: https://www.freedesktop.org/software/libevdev/libevdev-1.13.3.tar.xz
-        sha256: abf1aace86208eebdd5d3550ffded4c8d73bb405b796d51c389c9d0604cbcfbf
+        url: https://www.freedesktop.org/software/libevdev/libevdev-1.13.6.tar.xz
+        sha256: 73f215eccbd8233f414737ac06bca2687e67c44b97d2d7576091aa9718551110
         x-checker-data:
           type: anitya
           project-id: 20540
           stable-only: true
           url-template: https://www.freedesktop.org/software/libevdev/libevdev-$version.tar.xz
-
-  - name: project-rio
+  - name: dolphin-emu
     buildsystem: cmake-ninja
     builddir: true
     build-options:
+      # don't use any default flags provided by the SDK
       cflags: ""
       cflags-override: true
       cxxflags: ""
       cxxflags-override: true
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
-      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
       - -DENABLE_ALSA=OFF
       - -DENABLE_SDL=ON
       - -DENABLE_EVDEV=ON
-      - -DDISTRIBUTOR=Project Rio
-      - -DCPACK_PACKAGE_CONTACT=Project Rio
+      - -DDISTRIBUTOR=None
+      # Use the vendored-in SDL since the one from the SDK usually lags far behind
+      - -DUSE_SYSTEM_SDL3=OFF
+    # Project Rio: CI turns run-tests on, which builds and runs these before packing.
+    test-rule: tests
+    test-commands:
+      - Binaries/Tests/tests --gtest_brief=1
     cleanup:
       - /share/man
     post-install:
-      - install -Dm755 -t ${FLATPAK_DEST}/bin/ ../Tools/project-rio-wrapper
-      - desktop-file-edit --set-key=Exec --set-value='/app/bin/project-rio-wrapper'
-        /app/share/applications/ProjectRio.desktop
+      - install -Dm755 -t ${FLATPAK_DEST}/bin/ ../Flatpak/dolphin-emu-wrapper
+      - install -Dm644 -t ${FLATPAK_DEST}/share/metainfo/ Flatpak/org.DolphinEmu.dolphin-emu.metainfo.xml
+      - desktop-file-edit --set-key=Exec --set-value='/app/bin/dolphin-emu-wrapper'
+        /app/share/applications/dolphin-emu.desktop
     sources:
       - type: dir
         path: ..
