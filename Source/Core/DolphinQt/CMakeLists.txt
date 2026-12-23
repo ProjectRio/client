@@ -222,6 +222,8 @@ add_executable(dolphin-emu
   Config/ToolTipControls/ToolTipSpinBox.cpp
   Config/ToolTipControls/ToolTipSpinBox.h
   Config/ToolTipControls/ToolTipWidget.h
+  Config/TexturePackManagerDialog.cpp
+  Config/TexturePackManagerDialog.h
   Config/VerifyWidget.cpp
   Config/VerifyWidget.h
   Config/WiimoteControllersWidget.cpp
