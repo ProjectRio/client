@@ -593,7 +593,8 @@ void NetPlaySetupDialog::accept()
   }
   else
   {
-    if (m_host_games->count() == 0)
+    // Project Rio: nothing is selected when the last hosted game isn't in the list
+    if (!host_games_map.contains(m_host_games->currentIndex()))
     {
       ModalMessageBox::critical(this, tr("Error"), tr("You must select a game to host!"));
       return;
