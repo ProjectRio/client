@@ -1,0 +1,90 @@
+name: Prepare a build
+description: >
+  Loads the package names, works out this build's label and revision, installs ccache and restores
+  its cache. Run it right after the checkout, before anything changes a tracked file.
+inputs:
+  cache-name:
+    description: Which ccache cache to use, one per compiler and architecture. Empty skips ccache.
+    default: ""
+  cache-size:
+    description: The most the ccache cache may grow to.
+    default: 500M
+runs:
+  using: composite
+  steps:
+    - name: Load names and version
+      shell: bash
+      run: |
+        # A container job runs as a different user than the one that owns the checkout.
+        git config --global --add safe.directory "${GITHUB_WORKSPACE}"
+        # Git picks a length for short hashes from the size of the repo, so two checkouts can
+        # disagree. The netplay lobby only lists games whose version string matches exactly.
+        git config core.abbrev 10
+
+        grep -E '^[A-Z_]+=' Tools/package-names.env | tr -d '\r' >> "${GITHUB_ENV}"
+
+        TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
+        echo "BUILD_LABEL=$(date -u +%Y-%m-%d)-$(git rev-parse --short HEAD)${TAG:+-${TAG}}" >> "${GITHUB_ENV}"
+
+        # The same three values CMake/ScmRevGen.cmake asks Git for, for builds that can't see .git.
+        DESCRIBE=$(git describe --always --long --dirty | sed -E 's/(-0)?-[^-]+((-dirty)?)$/\2/')
+        {
+          echo "SCM_REVISION=$(git rev-parse HEAD)"
+          echo "SCM_DESCRIBE=${DESCRIBE}"
+          echo "SCM_BRANCH=$(git rev-parse --abbrev-ref HEAD)"
+        } >> "${GITHUB_ENV}"
+        echo "Building ${DESCRIBE}"
+    - name: Install ccache
+      if: inputs.cache-name != ''
+      shell: bash
+      env:
+        VERSION: 4.14.4
+        CACHE_SIZE: ${{ inputs.cache-size }}
+      run: |
+        # ccache's own release on every platform. Homebrew and apt have other versions, and MSVC's
+        # precompiled headers need a recent one.
+        case "${RUNNER_OS}-${RUNNER_ARCH}" in
+          macOS-*)
+            FILE=ccache-${VERSION}-darwin.tar.gz
+            SHA256=de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72 ;;
+          Linux-X64)
+            FILE=ccache-${VERSION}-linux-x86_64-musl-static.tar.gz
+            SHA256=0bc8e7d2f7f23a9c31d824955d51e6b61eb4ffbe32ae2615696769d87c3a07a2 ;;
+          Linux-ARM64)
+            FILE=ccache-${VERSION}-linux-aarch64-musl-static.tar.gz
+            SHA256=9d0232495e07dc10ba498b33a3650db339b8970ed022f254af6d8270250be490 ;;
+          Windows-X64)
+            FILE=ccache-${VERSION}-windows-x86_64.zip
+            SHA256=e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e ;;
+          *) echo "::error::No ccache listed for ${RUNNER_OS} ${RUNNER_ARCH}"; exit 1 ;;
+        esac
+        cd "${RUNNER_TEMP}"
+        curl -fsSL --retry 5 --retry-all-errors -o "${FILE}" \
+          "https://github.com/ccache/ccache/releases/download/v${VERSION}/${FILE}"
+        if command -v sha256sum > /dev/null; then SUM=(sha256sum); else SUM=(shasum -a 256); fi
+        echo "${SHA256}  ${FILE}" | "${SUM[@]}" -c -
+        case "${FILE}" in
+          *.zip) 7z x -y -bso0 -bsp0 "${FILE}" ;;
+          *) tar -xzf "${FILE}" ;;
+        esac
+        BIN="${RUNNER_TEMP}/$(basename "$(basename "${FILE}" .zip)" .tar.gz)"
+        if [ "${RUNNER_OS}" = Windows ]; then BIN=$(cygpath -w "${BIN}"); fi
+        echo "${BIN}" >> "${GITHUB_PATH}"
+        {
+          echo "CCACHE_DIR=${RUNNER_TEMP}/ccache"
+          echo "CCACHE_MAXSIZE=${CACHE_SIZE}"
+          # ccache won't touch a compile that uses a precompiled header (MSVC) without these.
+          echo "CCACHE_SLOPPINESS=pch_defines,time_macros"
+        } >> "${GITHUB_ENV}"
+    - name: Restore the ccache cache
+      if: inputs.cache-name != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/ccache
+        # Nothing ever matches this exactly, so it takes the newest cache with the same start.
+        key: ccache-${{ inputs.cache-name }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ccache-${{ inputs.cache-name }}-
+    - name: Reset the ccache statistics
+      if: inputs.cache-name != ''
+      shell: bash
+      run: ccache --zero-stats

@@ -1,0 +1,519 @@
+name: Builds
+
+# Builds and tests every platform. A version tag also makes a draft release from the results.
+# The names of the app, the updater and so on are in Tools/package-names.env, not here.
+
+on:
+  push:
+    branches:
+      - "**_release"
+      - "master"
+      - "mainline-2609b"
+      - "mainline-ci"
+    # A version tag also runs the release job at the bottom of this file.
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  pull_request:
+    branches:
+      - "**_release"
+      - "master"
+    paths-ignore:
+      - "**.md"
+      - "**.ini"
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Build only some platforms, e.g. 'windows flatpak'. Names: windows, linux, flatpak, mac (or just one: mac-arm64, mac-universal). Empty builds everything."
+        default: ""
+
+# The release job asks for what it needs on top of this.
+permissions:
+  contents: read
+
+# A new push to a branch stops the builds of the one before it. Tags are never stopped.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.only }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Both are built on x64, as mainline does: Externals/Qt only has x64 versions of Qt's build tools.
+  # x64 is also tested and packed here. ARM64 goes on to the next job.
+  windows:
+    name: "Windows ${{ matrix.arch }}"
+    if: inputs.only == '' || contains(inputs.only, 'windows')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            vcvars: amd64
+          - arch: arm64
+            vcvars: amd64_arm64
+            # Without this the toolchain file can't tell which system it is compiling for.
+            cmake_flags: -DCMAKE_SYSTEM_NAME=Windows
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 150
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          # The version string needs the history, but not the files in it.
+          fetch-depth: 0
+          filter: tree:0
+          persist-credentials: false
+      - name: "Prepare"
+        uses: ./.github/actions/prepare
+        with:
+          cache-name: windows-${{ matrix.arch }}
+          cache-size: 1G
+      - name: "Load the Visual Studio environment"
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" ${{ matrix.vcvars }} && set" | ForEach-Object {
+            if ($_ -match '^(\w+)=(.*)$' -and [Environment]::GetEnvironmentVariable($Matches[1]) -ne $Matches[2]) {
+              "$($Matches[1])=$($Matches[2])" >> $env:GITHUB_ENV
+            }
+          }
+      - name: "Build"
+        shell: pwsh
+        run: |
+          cmake --preset ninja-release-${{ matrix.arch }} -DENABLE_CCACHE=ON "-DDISTRIBUTOR=$env:DISTRIBUTOR" ${{ matrix.cmake_flags }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/release/${{ matrix.arch }} --target all tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ccache --show-stats --verbose
+      - name: "Save the ccache cache"
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-windows-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: "Collect the files to ship"
+        shell: pwsh
+        run: Tools/package-windows.ps1 stage -Arch ${{ matrix.arch }}
+      - name: "Hand over to the ARM64 machine"
+        if: matrix.arch == 'arm64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unpacked-windows-arm64
+          path: |
+            Binary/arm64
+            build/release/arm64/Binaries/Tests
+          retention-days: 1
+          if-no-files-found: error
+
+      # The same four steps are in the ARM64 job below.
+      - name: "Run unit tests"
+        if: matrix.arch == 'x64'
+        run: .github/scripts/run-unit-tests.sh "Windows x64" build/release/x64/Binaries/Tests/tests.exe
+      - name: "Check that it starts"
+        if: matrix.arch == 'x64'
+        run: |
+          "Binary/x64/${WINDOWS_EXE}" --version
+          Binary/x64/DolphinTool.exe header --help
+      - name: "Package"
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          choco install nsis.install --version 3.13.0 -y --no-progress
+          Tools/package-windows.ps1 pack -Arch x64 -Version $env:BUILD_LABEL -FileName "$env:BUILD_LABEL-ProjectRio-Windows"
+      - name: "Publish"
+        if: matrix.arch == 'x64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ProjectRio-Windows
+          path: artifact/
+          if-no-files-found: error
+
+  # Tests the ARM64 build on an ARM64 machine, then packs it.
+  windows-arm64:
+    name: "Windows arm64 (test and package)"
+    needs: windows
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: tree:0
+          persist-credentials: false
+      - name: "Prepare"
+        uses: ./.github/actions/prepare
+      - name: "Download the build"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unpacked-windows-arm64
+      - name: "Run unit tests"
+        run: .github/scripts/run-unit-tests.sh "Windows arm64" build/release/arm64/Binaries/Tests/tests.exe
+      - name: "Check that it starts"
+        run: |
+          "Binary/arm64/${WINDOWS_EXE}" --version
+          Binary/arm64/DolphinTool.exe header --help
+      - name: "Package"
+        shell: pwsh
+        run: |
+          choco install nsis.install --version 3.13.0 -y --no-progress
+          Tools/package-windows.ps1 pack -Arch arm64 -Version $env:BUILD_LABEL -FileName "$env:BUILD_LABEL-ProjectRio-Windows-ARM64"
+      - name: "Publish"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ProjectRio-Windows-ARM64
+          path: artifact/
+          if-no-files-found: error
+
+  linux:
+    name: "Linux ${{ matrix.arch }} (AppImage)"
+    if: inputs.only == '' || contains(inputs.only, 'linux')
+    strategy:
+      fail-fast: false
+      matrix:
+        # The AppImage runs on systems at least as new as this one, so don't move them up without a
+        # reason.
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+            file: Linux
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            file: Linux-ARM64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          filter: tree:0
+          persist-credentials: false
+      - name: "Prepare"
+        uses: ./.github/actions/prepare
+        with:
+          cache-name: linux-${{ matrix.arch }}
+      - name: "Install prerequisites"
+        # Only what has to come from the system. CMake builds the rest from Externals.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gettext \
+            ninja-build \
+            pkg-config \
+            qt6-base-dev \
+            qt6-base-private-dev \
+            qt6-svg-dev \
+            qt6-xdgdesktopportal-platformtheme \
+            libasound2-dev \
+            libavcodec-dev \
+            libavformat-dev \
+            libavutil-dev \
+            libbluetooth-dev \
+            libcurl4-openssl-dev \
+            libegl-dev \
+            libevdev-dev \
+            libpulse-dev \
+            libswresample-dev \
+            libswscale-dev \
+            libudev-dev \
+            libx11-dev \
+            libxi-dev \
+            libxrandr-dev \
+            xvfb
+      - name: "Build"
+        run: |
+          # The runner has LLVM installed. CMake would use it to show the JIT's output in the debugger,
+          # and the AppImage would grow by all of LLVM. The other platforms don't have it either.
+          ./build-linux.sh -DENABLE_LLVM=OFF
+          cmake --build build --target tests
+          ccache --show-stats --verbose
+      - name: "Save the ccache cache"
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-linux-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: "Run unit tests"
+        run: .github/scripts/run-unit-tests.sh "Linux ${{ matrix.arch }}" build/Binaries/Tests/tests
+      - name: "Package"
+        run: ./build-appimage.sh "artifact/${BUILD_LABEL}-ProjectRio-${{ matrix.file }}.AppImage"
+      - name: "Check that it starts"
+        run: |
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a artifact/*.AppImage --version
+          (cd build/AppDir/usr/lib && du -Lk ./*.so* | sort -rn | awk 'NR <= 10')
+      - name: "Publish"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ProjectRio-${{ matrix.file }}
+          path: artifact/
+          if-no-files-found: error
+
+  macOS:
+    name: "macOS ${{ matrix.name }}"
+    if: inputs.only == '' || contains(inputs.only, 'mac')
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(contains(inputs.only, 'mac-arm64') && '["arm64"]' || contains(inputs.only, 'mac-universal') && '["universal"]' || '["arm64", "universal"]') }}
+    # Apple silicon for both. GitHub's Intel machines are going away, and an Apple silicon Mac can
+    # build for Intel and run the result with Rosetta.
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          filter: tree:0
+          persist-credentials: false
+      - name: "Prepare"
+        uses: ./.github/actions/prepare
+        with:
+          cache-name: macos-${{ matrix.name }}
+      - name: "Install Qt 6.12.1"
+        # Qt's official build rather than Homebrew's: it's universal, and 6.12.1 is the first that
+        # draws item-view checkboxes (the Gecko, AR and Patches lists) on macOS 27 (QTBUG-150017).
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/aqt"
+          "${RUNNER_TEMP}/aqt/bin/pip" install --disable-pip-version-check "aqtinstall==3.3.0"
+          "${RUNNER_TEMP}/aqt/bin/aqt" install-qt mac desktop 6.12.1 clang_64 --outputdir "${RUNNER_TEMP}/Qt"
+          echo "QT_PATH=${RUNNER_TEMP}/Qt/6.12.1/macos" >> "${GITHUB_ENV}"
+      - name: "Cache FFmpeg"
+        id: ffmpeg
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/ffmpeg
+          key: macos-ffmpeg-${{ matrix.name }}-${{ hashFiles('Tools/build-mac-ffmpeg.sh', 'CMakeLists.txt') }}
+      - name: "Install FFmpeg's assembler"
+        # Only its Intel code needs one. build-mac.sh builds FFmpeg itself when it isn't cached.
+        if: matrix.name == 'universal' && steps.ffmpeg.outputs.cache-hit != 'true'
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install nasm
+      - name: "Build"
+        run: |
+          if [ "${{ matrix.name }}" = universal ]; then
+            ./build-mac.sh universal
+            cmake --build build/arm64 --target tests
+            cmake --build build/x86_64 --target tests
+          else
+            ./build-mac.sh
+            cmake --build build --target tests
+          fi
+          ccache --show-stats --verbose
+      - name: "Save the ccache cache"
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-macos-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: "Run unit tests"
+        run: |
+          if [ "${{ matrix.name }}" = universal ]; then
+            .github/scripts/run-unit-tests.sh "macOS universal, arm64 half" build/arm64/Binaries/Tests/tests
+            # Runs with Rosetta.
+            lipo -archs build/x86_64/Binaries/Tests/tests
+            .github/scripts/run-unit-tests.sh "macOS universal, x86_64 half" build/x86_64/Binaries/Tests/tests
+          else
+            .github/scripts/run-unit-tests.sh "macOS arm64" build/Binaries/Tests/tests
+          fi
+      - name: "Package"
+        run: |
+          mkdir artifact
+          ZIP="${PWD}/artifact/${BUILD_LABEL}-ProjectRio-macOS-${{ matrix.name }}.zip"
+          cd "build/$([ "${{ matrix.name }}" = universal ] && echo universal || echo Binaries)"
+          # The updater unpacks this over the folder the app is in, so an updater that lives beside
+          # the app has to be in here too. -y keeps symlinks, which the Qt frameworks depend on.
+          CONTENTS=("${MAC_APP}")
+          case "${MAC_UPDATER}" in "${MAC_APP}"/*) ;; *) CONTENTS+=("${MAC_UPDATER}") ;; esac
+          zip -qry "${ZIP}" "${CONTENTS[@]}"
+          ls -l "${ZIP}"
+      - name: "Check the packed app"
+        # Unpacked again, because that's what players get.
+        run: |
+          ditto -x -k artifact/*.zip "${RUNNER_TEMP}/unpacked"
+          APP="${RUNNER_TEMP}/unpacked/${MAC_APP}"
+          PROGRAM="${APP}/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${APP}/Contents/Info.plist")"
+          if [ "${{ matrix.name }}" = universal ]; then ARCHS=(arm64 x86_64); else ARCHS=(arm64); fi
+          Tools/check-mac-app.sh "${APP}" "${ARCHS[@]}"
+          Tools/check-mac-app.sh "${RUNNER_TEMP}/unpacked/${MAC_UPDATER}" "${ARCHS[@]}"
+          for arch in "${ARCHS[@]}"; do arch "-${arch}" "${PROGRAM}" --version; done
+      - name: "Publish"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ProjectRio-macOS-${{ matrix.name }}
+          path: artifact/
+          if-no-files-found: error
+
+  steamOS:
+    name: "Steam Deck (Flatpak)"
+    if: inputs.only == '' || contains(inputs.only, 'flatpak')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container:
+      # The tag has to match runtime-version in Tools/flatpak.yml.
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11
+      options: --privileged
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          filter: tree:0
+          persist-credentials: false
+      - name: "Prepare"
+        uses: ./.github/actions/prepare
+      - name: "Stamp the revision into the manifest"
+        # The sandbox can't read the Git checkout, and netplay needs the exact revision and version
+        # string of the other platforms, so turn Git off there and pass both in.
+        run: |
+          sed -i "s|^      - -DCMAKE_BUILD_TYPE=Release\$|&\n      - -DCMAKE_DISABLE_FIND_PACKAGE_Git=ON\n      - -DDOLPHIN_WC_REVISION=${SCM_REVISION}\n      - -DDOLPHIN_WC_DESCRIBE=${SCM_DESCRIBE}\n      - -DDOLPHIN_WC_BRANCH=${SCM_BRANCH}|" Tools/flatpak.yml
+          grep -A 4 'CMAKE_BUILD_TYPE' Tools/flatpak.yml
+          grep -q "DOLPHIN_WC_REVISION=${SCM_REVISION}" Tools/flatpak.yml
+      - name: "Build, test and package"
+        uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
+        with:
+          manifest-path: Tools/flatpak.yml
+          run-tests: true
+          bundle: ${{ env.BUILD_LABEL }}-ProjectRio-SteamOS.flatpak
+          artifact-name: ProjectRio-SteamOS
+          cache-key: flatpak-builder-${{ github.run_id }}
+      - name: "Check the packed app"
+        # Installed from the finished file, because that's what players do.
+        run: |
+          APP=$(sed -n 's/^app-id: //p' Tools/flatpak.yml)
+          flatpak install --user --noninteractive --bundle "${BUILD_LABEL}-ProjectRio-SteamOS.flatpak"
+          FILES="$(flatpak info --user --show-location "${APP}")/files"
+          if [ ! -d "${FILES}/share/dolphin-emu/Sys/GameSettings" ]; then
+            echo "::error::The Flatpak has no Sys folder"
+            exit 1
+          fi
+          echo "The largest files, in KB:"
+          find "${FILES}" -type f -printf '%k %P\n' | sort -rn | awk 'NR <= 10'
+          flatpak run --user --env=QT_QPA_PLATFORM=offscreen "${APP}" --version
+
+  # Runs only for a version tag (e.g. 2.3.0). Gathers every build above and puts them on a DRAFT
+  # GitHub release under the names the auto-updater looks for (docs/autoupdate_overview.md,
+  # "Release requirements"). Nothing reaches users until someone reviews the draft and publishes it.
+  release:
+    name: "Draft release"
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, windows-arm64, linux, macOS, steamOS]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: "Check the tag matches the version in the code"
+        # A build reports RIO_REV_STR as its version. If the tag is ahead of it, every updated
+        # install still looks out of date and offers the same update on every launch.
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          CODE_VERSION=$(sed -n 's/^#define RIO_REV_STR "\(.*\)".*/\1/p' Source/Core/Common/Version.cpp | tr -d '\r')
+          echo "tag: ${TAG}, RIO_REV_STR: ${CODE_VERSION}"
+          if [ "${TAG}" != "${CODE_VERSION}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match RIO_REV_STR \"${CODE_VERSION}\" in Source/Core/Common/Version.cpp"
+            exit 1
+          fi
+      - name: "Check the update keys"
+        # Installs only trust the keys they were built with, so a release without enough real keys
+        # couldn't install the next one. The test key must never be enabled for a release, and the
+        # brackets keep this step from matching its own text.
+        run: |
+          KEY_FILE=Source/Core/UpdaterCommon/UpdateKeys.h
+          KEYS=$(python3 Tools/count-update-keys.py "${KEY_FILE}")
+          echo "update keys: ${KEYS}"
+          if [ "${KEYS}" -lt 2 ] || [ "${KEYS}" -gt 5 ]; then
+            echo "::error::${KEY_FILE} needs between two and five production keys, found ${KEYS}"
+            exit 1
+          fi
+          # grep exits 1 for no match and 2 for an error, such as a listed file being renamed. Only 1
+          # is a pass, or a missing file would silently skip the check.
+          STATUS=0
+          grep -rnE '[R]IO_UPDATER_TEST_KEYS|[R]ioUpdaterTestKeys' .github build-*.sh \
+              BuildMacOSUniversalBinary.py CMakePresets.json Tools/flatpak.yml \
+              Tools/package-names.env Tools/package-windows.ps1 \
+              || STATUS=$?
+          if [ "${STATUS}" -eq 0 ]; then
+            echo "::error::A workflow or build script enables the updater's test key"
+            exit 1
+          elif [ "${STATUS}" -ne 1 ]; then
+            echo "::error::Could not search the workflows and build scripts for the test key"
+            exit 1
+          fi
+      - name: "Download builds"
+        # Through the API rather than actions/download-artifact: some jobs upload a zipped folder
+        # and others may upload a single raw file, and this handles both. The names skip the
+        # unpacked builds that jobs hand to each other.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dl
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" --paginate \
+            --jq '.artifacts[] | select(.name | startswith("ProjectRio-")) | [.id, .name] | @tsv' > artifacts.tsv
+          cat artifacts.tsv
+          while IFS=$'\t' read -r id name; do
+            echo "::group::${name}"
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > "dl/${name}.download"
+            mkdir "dl/${name}.d"
+            if unzip -tq "dl/${name}.download" > /dev/null 2>&1; then
+              unzip -q "dl/${name}.download" -d "dl/${name}.d"
+              rm "dl/${name}.download"
+            else
+              mv "dl/${name}.download" "dl/${name}.d/${name}"
+            fi
+            ls -l "dl/${name}.d"
+            echo "::endgroup::"
+          done < artifacts.tsv
+      - name: "Collect release assets"
+        # The names matter: the updater picks its asset by them (ScoreAssetName in
+        # UICommon/AutoUpdate.cpp). Windows on x64 skips names with "arm" in them, and Intel Macs
+        # take the universal build because there is no longer an Intel one. Each asset must be the
+        # file itself, not an archive wrapped around it. Tools/sign-release.py reads this list.
+        # The ARM64 AppImage is built but left out: nobody has tried it on a real machine yet, and
+        # the updater doesn't run on Linux, so nothing would replace a bad one.
+        run: |
+          set -euo pipefail
+          mkdir release
+          one() {  # one <glob> <release name>: exactly one build file must match
+            mapfile -t found < <(find dl -type f -name "$1" | sort)
+            if [ "${#found[@]}" -ne 1 ]; then
+              echo "::error::Expected exactly one file matching $1, found ${#found[@]}: ${found[*]:-}"
+              exit 1
+            fi
+            cp "${found[0]}" "release/$2"
+          }
+          one '*ProjectRio-Windows.zip'          Project_Rio_Windows.zip
+          one '*ProjectRio-Windows.exe'          Project_Rio_Windows_Installer.exe
+          one '*ProjectRio-Windows-ARM64.zip'    Project_Rio_Windows_ARM64.zip
+          one '*ProjectRio-Windows-ARM64.exe'    Project_Rio_Windows_ARM64_Installer.exe
+          one '*ProjectRio-macOS-arm64.zip'      Project_Rio_macOS-Apple_silicon.zip
+          one '*ProjectRio-macOS-universal.zip'  Project_Rio_macOS-Universal.zip
+          one '*ProjectRio-Linux.AppImage'       Project_Rio_Linux.AppImage
+          one '*ProjectRio-SteamOS.flatpak'      Project_Rio_SteamOS.flatpak
+          ls -l release
+      - name: "Check the packages don't contain the test key"
+        # Checks the finished builds, so it catches the test key however it got enabled. The
+        # installers are compressed and can't be searched, but they're built from what the zips hold.
+        run: |
+          python3 Tools/check-no-test-key.py Source/Core/UpdaterCommon/UpdateKeys.h \
+            release/Project_Rio_Windows.zip \
+            release/Project_Rio_Windows_ARM64.zip \
+            release/Project_Rio_macOS-Apple_silicon.zip \
+            release/Project_Rio_macOS-Universal.zip
+      - name: "Create draft release"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release/* \
+            --repo "${GITHUB_REPOSITORY}" --draft --title "${GITHUB_REF_NAME}" --generate-notes
