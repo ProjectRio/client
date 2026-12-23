@@ -45,6 +45,12 @@ private:
   ConfigBool* m_show_ping;
   ConfigBool* m_show_chat;
 
+  // Project Rio
+  ConfigBool* m_show_player_names;
+  ConfigBool* m_clip_player_names_to_pillar;
+  ConfigBool* m_training_mode;
+  ConfigBool* m_draft_timer;
+
   // Debug
   ConfigBool* m_show_statistics;
   ConfigBool* m_show_proj_statistics;
