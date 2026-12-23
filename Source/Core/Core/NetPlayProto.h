@@ -168,11 +168,15 @@ enum class MessageID : u8
   ChunkedDataComplete = 0x44,
   ChunkedDataAbort = 0x45,
 
+  // Project Rio: the ids marked with a comment are Rio's own messages
+  GameMode = 0x5e,
+
   PadData = 0x60,
   PadMapping = 0x61,
   PadBuffer = 0x62,
   PadHostData = 0x63,
   GBAConfig = 0x64,
+  PadSpectator = 0x66,  // Project Rio
 
   WiimoteData = 0x70,
   WiimoteMapping = 0x71,
@@ -194,6 +198,7 @@ enum class MessageID : u8
 
   TimeBase = 0xB0,
   DesyncDetected = 0xB1,
+  Checksum = 0xB2,  // Project Rio
 
   ComputeGameDigest = 0xC0,
   GameDigestProgress = 0xC1,
@@ -210,6 +215,18 @@ enum class MessageID : u8
 
   SyncSaveData = 0xF1,
   SyncCodes = 0xF2,
+
+  // Project Rio
+  SendCodes = 0xF3,
+  CoinFlip = 0xF4,
+  NightStadium = 0xF5,
+  GameID = 0xF6,
+  Stadium = 0xF7,
+  DisableReplays = 0xF8,
+  Course = 0xF9,
+  FastResetFromHUD = 0xFA,
+  FastResetHUDReport = 0xFB,
+  FastResetHUDSelected = 0xFC,
 };
 
 enum class ConnectionError : u8

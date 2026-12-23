@@ -5,9 +5,12 @@
 
 #include <SFML/Network/Packet.hpp>
 
+#include <atomic>
 #include <map>
 #include <mutex>
 #include <optional>
+#include <set>
+#include <string>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -64,6 +67,11 @@ public:
 
   void AdjustPadBufferSize(unsigned int size);
   void SetHostInputAuthority(bool enable);
+  // Project Rio: the host's lobby options
+  void SetTagSet(bool exists, int tagset_id);
+  void AdjustNightStadium(bool is_night);
+  void AdjustReplays(bool disable);
+  void AdjustFastResetFromHUD(bool load_from_hud);
 
   void KickPlayer(PlayerId player);
 
@@ -74,12 +82,16 @@ public:
 
   bool is_connected = false;
 
+  // Project Rio
+  bool IsDesyncDetected() const { return m_desync_detected; }
+
 private:
   class Client
   {
   public:
     PlayerId pid{};
     std::string name;
+    std::string riokey;  // Project Rio
     std::string revision;
     SyncIdentifierComparison game_status = SyncIdentifierComparison::Unknown;
     bool has_ipl_dump = false;
@@ -144,6 +156,10 @@ private:
   void UpdatePadMapping();
   void UpdateGBAConfig();
   void UpdateWiimoteMapping();
+  // Project Rio
+  void BeginFastResetHUDSync();
+  void CancelFastResetHUDSync();
+  void FinishFastResetHUDSyncIfReady();
   std::vector<std::pair<std::string, std::string>> GetInterfaceListInternal() const;
   void ChunkedDataThreadFunc();
   void ChunkedDataSend(sf::Packet&& packet, PlayerId pid, const TargetMode target_mode);
@@ -179,10 +195,31 @@ private:
   PlayerId m_current_golfer = 1;
   PlayerId m_pending_golfer = 0;
 
+  // Project Rio: the host's lobby options, sent to every player who joins
+  bool m_current_night_value = false;
+  bool m_current_disable_replays_value = false;
+  bool m_current_fast_reset_from_HUD_value = false;
+
+  // Fast reset HUD sync: when fast reset is enabled every client reports its own HUD file, and
+  // the earliest one is sent back to everybody so all clients boot the same game state.
+  struct FastResetHUDReport
+  {
+    bool valid = false;
+    std::string game_id;
+    u32 event_order = 0;
+    std::string event_num;
+    std::string hud_json;
+  };
+  bool m_fast_reset_hud_sync_active = false;
+  std::set<PlayerId> m_fast_reset_hud_pending;
+  std::map<PlayerId, FastResetHUDReport> m_fast_reset_hud_reports;
+  std::optional<int> m_tagset_id = std::nullopt;
+
   std::map<PlayerId, Client> m_players;
 
   std::unordered_map<u32, std::vector<std::pair<PlayerId, u64>>> m_timebase_by_frame;
-  bool m_desync_detected = false;
+  // Project Rio: atomic because the stat tracker reads it from the CPU thread
+  std::atomic<bool> m_desync_detected = false;
 
   struct
   {
@@ -212,6 +249,6 @@ private:
   NetPlayIndex m_index;
 };
 
-// Project Rio: TODO(netplay layer): true when the running netplay game has desynced
+// Project Rio: true when the running netplay game has desynced
 bool NetPlay_IsDesyncDetected();
 }  // namespace NetPlay
