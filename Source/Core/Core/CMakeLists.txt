@@ -496,6 +496,18 @@ add_library(core
   IOS/WFS/WFSSRV.h
   LibusbUtils.cpp
   LibusbUtils.h
+  LocalPlayers.cpp
+  LocalPlayers.h
+  LocalPlayersConfig.cpp
+  LocalPlayersConfig.h
+  Logger.h
+  MSB_BuiltInGeckoCodes.h
+  MSB_GenerateQuickMatchSetupGeckoCode.cpp
+  MSB_GenerateQuickMatchSetupGeckoCode.h
+  MSB_HUDStateLoader.cpp
+  MSB_HUDStateLoader.h
+  MSB_StatTracker.cpp
+  MSB_StatTracker.h
   MemTools.cpp
   MemTools.h
   Movie.cpp
@@ -569,6 +581,8 @@ add_library(core
   PowerPC/SignatureDB/MEGASignatureDB.h
   PowerPC/SignatureDB/SignatureDB.cpp
   PowerPC/SignatureDB/SignatureDB.h
+  RioFunctions.cpp
+  RioFunctions.h
   State.cpp
   State.h
   SyncIdentifier.h
@@ -582,6 +596,7 @@ add_library(core
   TitleDatabase.h
   USBUtils.cpp
   USBUtils.h
+  TrackerAdr.h
   WC24PatchEngine.cpp
   WC24PatchEngine.h
   WiiRoot.cpp

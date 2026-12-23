@@ -1133,7 +1133,7 @@ public:
             for (u8 pos=0; pos < cRosterSize; ++pos){
                 u32 aFielderRosterLoc_calc = aBattingOrderAndPosition_Away + (pos * cRoster_Offset) + (10 * cRoster_Offset * team_id) + cBattingOrderAndPosition_Offset;
 
-                u8 fielder_loc = static_cast<u8>(PowerPC::MMU::HostRead_U32(guard, aFielderRosterLoc_calc));
+                u8 fielder_loc = static_cast<u8>(PowerPC::MMU::HostRead<u32>(guard, aFielderRosterLoc_calc));
 
                 std::cout << "RosterLoc:" << std::to_string(pos) 
                           << " Init Pos=" << cPosition.at(fielder_loc) << std::endl;
@@ -1154,7 +1154,7 @@ public:
             for (u8 pos=0; pos < cRosterSize; ++pos){
                 u32 aFielderRosterLoc_calc = aBattingOrderAndPosition_Away + (pos * cRoster_Offset) + (10 * cRoster_Offset * team_id) + cBattingOrderAndPosition_Offset;
 
-                u8 fielder_loc = static_cast<u8>(PowerPC::MMU::HostRead_U32(guard, aFielderRosterLoc_calc));
+                u8 fielder_loc = static_cast<u8>(PowerPC::MMU::HostRead<u32>(guard, aFielderRosterLoc_calc));
 
                 //If new position, mark changed, then set new position
                 if (fielder_map[pos].current_pos != fielder_loc){
@@ -1399,12 +1399,12 @@ public:
     std::pair<u8,u8> getBatterFielderPorts(const Core::CPUThreadGuard& guard){
         // These values are the actual port numbers
         // and are indexed into using the below u8s
-        std::array<u8, 2> ports = {PowerPC::MMU::HostRead_U8(guard, aPlayer1Port), PowerPC::MMU::HostRead_U8(guard, aPlayer2Port)};
+        std::array<u8, 2> ports = {PowerPC::MMU::HostRead<u8>(guard, aPlayer1Port), PowerPC::MMU::HostRead<u8>(guard, aPlayer2Port)};
 
         // These registers will always be 0 or 1
         // and swap values each half inning
-        u32 BattingTeam = PowerPC::MMU::HostRead_U32(guard, aBattingTeam_P1P2);
-        u32 PitchingTeam = PowerPC::MMU::HostRead_U32(guard, aFieldingTeam_P1P2);
+        u32 BattingTeam = PowerPC::MMU::HostRead<u32>(guard, aBattingTeam_P1P2);
+        u32 PitchingTeam = PowerPC::MMU::HostRead<u32>(guard, aFieldingTeam_P1P2);
         
         u8 BattingPort = ports[BattingTeam];
         u8 FieldingPort = ports[PitchingTeam];
@@ -1416,7 +1416,7 @@ public:
     std::pair<u8,u8> getHomeAwayPort(){
         // These values are the actual port numbers
         // and are indexed into using the below u8s
-        std::array<u8, 2> ports = {PowerPC::MMU::HostRead_U8(0x800e874c), PowerPC::MMU::HostRead_U8(0x800e874d)};
+        std::array<u8, 2> ports = {PowerPC::MMU::HostRead<u8>(0x800e874c), PowerPC::MMU::HostRead<u8>(0x800e874d)};
         
         m_game_info.home_port = ports[0];
         m_game_info.away_port = ports[1];

@@ -10,6 +10,7 @@
 #include "Common/CommonPaths.h"
 #include "Common/IniFile.h"
 #include "Core/Core.h"
+#include "Core/RioFunctions.h"
 #include "Core/LocalPlayersConfig.h"
 #include "Common/Version.h"
 
@@ -173,17 +174,17 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
 
     //Only matches that play the game start movie are recorded (as before: not practice,
     //minigames or the title screen demo). Remember it for as long as the game rel stays loaded
-    const bool game_rel_loaded = static_cast<Core::RelNumber>(PowerPC::MMU::HostRead_U16(guard, aLoadedRel)) == Core::RelNumber::InGame;
+    const bool game_rel_loaded = static_cast<Core::RelNumber>(PowerPC::MMU::HostRead<u16>(guard, aLoadedRel)) == Core::RelNumber::InGame;
     if (!game_rel_loaded)
         m_saw_game_start_movie = false;
-    else if (static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr)) == GAME_CONTROL_STATE::GAME_START_MOVIE)
+    else if (static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead<u8>(guard, aGameControlStateCurr)) == GAME_CONTROL_STATE::GAME_START_MOVIE)
         m_saw_game_start_movie = true;
 
     //Start recording on the frame the game flags the match as started (the first at bat).
     //This runs before the At Bat State Machine so the first event is created on this same frame
     bool game_has_started = game_rel_loaded && m_saw_game_start_movie &&
-                            (PowerPC::MMU::HostRead_U8(guard, aGameTypeSelected) != 4) &&
-                            (PowerPC::MMU::HostRead_U8(guard, aGameHasStarted) != 0);
+                            (PowerPC::MMU::HostRead<u8>(guard, aGameTypeSelected) != 4) &&
+                            (PowerPC::MMU::HostRead<u8>(guard, aGameHasStarted) != 0);
     if (m_game_state == GAME_STATE::PREGAME && game_has_started && !m_game_has_started_prev) {
         //Sample settings
 
@@ -223,8 +224,8 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 //Create new event, collect runner data
 
                 //Capture the rising edge of the AtBat Scene
-        if (static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr)) == GAME_CONTROL_STATE::AT_BAT &&
-            static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead_U8(guard, aGameControlStatePrev)) != GAME_CONTROL_STATE::AT_BAT)
+        if (static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead<u8>(guard, aGameControlStateCurr)) == GAME_CONTROL_STATE::AT_BAT &&
+            static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead<u8>(guard, aGameControlStatePrev)) != GAME_CONTROL_STATE::AT_BAT)
         {
 
                     m_game_info.events[m_game_info.event_num] = Event();
@@ -291,7 +292,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 //1. Are runners stealing and pitcher stepped off the mound
                 //2. Has pitch started?
                 //3. Has game been paused, reinit 
-                if (static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr)) == GAME_CONTROL_STATE::PAUSED){
+                if (static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead<u8>(guard, aGameControlStateCurr)) == GAME_CONTROL_STATE::PAUSED){
                     std::cout << "Game paused, need to re-init event " << std::to_string(m_game_info.event_num) << "\n";
                     logGameInfo(guard);
 
@@ -304,8 +305,8 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     m_event_state = EVENT_STATE::INIT_EVENT;
                 }
                 //Start the next event on a pitch or pickoff (writes HUD 'a')
-                const auto special_live_ball_reason = static_cast<SPECIAL_LIVE_BALL_REASON>(PowerPC::MMU::HostRead_U8(guard, aAB_SpecialLiveBallReason));
-                if (PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown) || special_live_ball_reason == SPECIAL_LIVE_BALL_REASON::PICKOFF){
+                const auto special_live_ball_reason = static_cast<SPECIAL_LIVE_BALL_REASON>(PowerPC::MMU::HostRead<u8>(guard, aAB_SpecialLiveBallReason));
+                if (PowerPC::MMU::HostRead<u8>(guard, aAB_PitchThrown) || special_live_ball_reason == SPECIAL_LIVE_BALL_REASON::PICKOFF){
                     //If HUD not produced for this event, produce HUD JSON
                     logGameInfo(guard);
 
@@ -329,7 +330,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                         m_game_info.getCurrentEvent().write_hud_ab.first = false;
                     }
 
-                    if(PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown)){
+                    if(PowerPC::MMU::HostRead<u8>(guard, aAB_PitchThrown)){
                         std::cout << "Pitch detected!\n";
 
                         //Check for fielder swaps
@@ -339,7 +340,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                         m_game_info.getCurrentEvent().pitch = std::make_optional(Pitch());
 
                         //Check if pitcher was at center of mound, if so this is a potential DB
-                        if (PowerPC::MMU::HostRead_U8(guard, aFielder_Pos_X) == 0){
+                        if (PowerPC::MMU::HostRead<u8>(guard, aFielder_Pos_X) == 0){
                             m_game_info.getCurrentEvent().pitch->potential_db = true;
                             std::cout << "Potential DB!\n";
                         }
@@ -361,8 +362,8 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 //DBs
                 //If the pitcher started in the center of the mound this is a potential DB
                 //If the ball curves at any point it is no longer a DB
-                if (m_game_info.getCurrentEvent().pitch->potential_db && (PowerPC::MMU::HostRead_U8(guard, aAB_PitcherHasCtrlofPitch) == 1)) {
-                    if (floatConverter(PowerPC::MMU::HostRead_U32(guard, aAB_PitchCurveInput)) != 0) {
+                if (m_game_info.getCurrentEvent().pitch->potential_db && (PowerPC::MMU::HostRead<u8>(guard, aAB_PitcherHasCtrlofPitch) == 1)) {
+                    if (floatConverter(PowerPC::MMU::HostRead<u32>(guard, aAB_PitchCurveInput)) != 0) {
                         std::cout << "No longer potential DB!\n";
                         m_game_info.getCurrentEvent().pitch->potential_db = false;
                     }
@@ -383,29 +384,29 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
 
                 //Conditions to leave the state: Contact, Ball beyond batter, HBP
                 //Contact
-                if (PowerPC::MMU::HostRead_U8(guard, aAB_ContactMade)){
+                if (PowerPC::MMU::HostRead<u8>(guard, aAB_ContactMade)){
                     logPitch(guard, m_game_info.getCurrentEvent());
                     logContact(guard, m_game_info.getCurrentEvent());
                     m_event_state = EVENT_STATE::CONTACT_RESULT;
                 }
                 //If the ball gets behind the batter while mid pitch OR play flag is false (safety incase we miss the first cond), record miss
-                else if (PowerPC::MMU::HostRead_U8(guard, aAB_MissedBall)){
+                else if (PowerPC::MMU::HostRead<u8>(guard, aAB_MissedBall)){
                     logPitch(guard, m_game_info.getCurrentEvent());
                     m_event_state = EVENT_STATE::MONITOR_RUNNERS;
                 }
-                else if (PowerPC::MMU::HostRead_U8(guard, aAB_HitByPitch) == 1){
+                else if (PowerPC::MMU::HostRead<u8>(guard, aAB_HitByPitch) == 1){
                     //Log HBP
                     logPitch(guard, m_game_info.getCurrentEvent());
-                    if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown)) {
-                        m_game_info.getCurrentEvent().result_of_atbat = PowerPC::MMU::HostRead_U8(guard, aAB_FinalResult);
-                        m_game_info.getCurrentEvent().dead_ball_reason = PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason);
+                    if (!PowerPC::MMU::HostRead<u8>(guard, aAB_PitchThrown)) {
+                        m_game_info.getCurrentEvent().result_of_atbat = PowerPC::MMU::HostRead<u8>(guard, aAB_FinalResult);
+                        m_game_info.getCurrentEvent().dead_ball_reason = PowerPC::MMU::HostRead<u8>(guard, aAB_DeadBallReason);
                         m_event_state = EVENT_STATE::PLAY_OVER;
                     }
                 }
 
                 break;
             case (EVENT_STATE::CONTACT_RESULT):                
-                if (PowerPC::MMU::HostRead_U8(guard, aAB_ContactResult) != static_cast<u8>(BALL_RESULT_TYPE::IN_AIR)){
+                if (PowerPC::MMU::HostRead<u8>(guard, aAB_ContactResult) != static_cast<u8>(BALL_RESULT_TYPE::IN_AIR)){
                     //Indicate that pitch resulted in contact and log contact details
                     m_game_info.getCurrentEvent().pitch->pitch_result = 6;
                     logContactResult(guard, &m_game_info.getCurrentEvent().pitch->contact.value()); //Land vs Caught vs Foul, Landing POS.
@@ -436,18 +437,18 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
             case (EVENT_STATE::MONITOR_RUNNERS): {
                 // The pickoff reason is only cleared when the next at-bat starts, so a pickoff for
                 // the game's last out ends its play with the end-of-game flag instead
-                const bool pickoff = static_cast<SPECIAL_LIVE_BALL_REASON>(PowerPC::MMU::HostRead_U8(guard, aAB_SpecialLiveBallReason)) == SPECIAL_LIVE_BALL_REASON::PICKOFF;
-                const bool game_over_on_pickoff = pickoff && PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1;
-                if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown) && (!pickoff || game_over_on_pickoff)){
+                const bool pickoff = static_cast<SPECIAL_LIVE_BALL_REASON>(PowerPC::MMU::HostRead<u8>(guard, aAB_SpecialLiveBallReason)) == SPECIAL_LIVE_BALL_REASON::PICKOFF;
+                const bool game_over_on_pickoff = pickoff && PowerPC::MMU::HostRead<u8>(guard, aEndOfGameFlag) == 1;
+                if (!PowerPC::MMU::HostRead<u8>(guard, aAB_PitchThrown) && (!pickoff || game_over_on_pickoff)){
                     // The game sets the runner's out and the end-of-game flag on the same frame
                     if (game_over_on_pickoff){
                         for (std::optional<Runner>* runner : {&m_game_info.getCurrentEvent().runner_1, &m_game_info.getCurrentEvent().runner_2, &m_game_info.getCurrentEvent().runner_3}){
                             if (runner->has_value()) { logRunnerEvents(guard, &runner->value()); }
                         }
                     }
-                    m_game_info.getCurrentEvent().dead_ball_reason = PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason);
-                    m_game_info.getCurrentEvent().result_of_atbat = PowerPC::MMU::HostRead_U8(guard, aAB_FinalResult);
-                    m_game_info.getCurrentEvent().final_ball_result = PowerPC::MMU::HostRead_U8(guard, aAB_ContactResult);
+                    m_game_info.getCurrentEvent().dead_ball_reason = PowerPC::MMU::HostRead<u8>(guard, aAB_DeadBallReason);
+                    m_game_info.getCurrentEvent().result_of_atbat = PowerPC::MMU::HostRead<u8>(guard, aAB_FinalResult);
+                    m_game_info.getCurrentEvent().final_ball_result = PowerPC::MMU::HostRead<u8>(guard, aAB_ContactResult);
                     m_event_state = EVENT_STATE::PLAY_OVER;
                 }
                 else {
@@ -474,8 +475,8 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 break;
             }
             case (EVENT_STATE::PLAY_OVER):
-                if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown)){
-                    m_game_info.getCurrentEvent().rbi = PowerPC::MMU::HostRead_U8(guard, aAB_RBI);
+                if (!PowerPC::MMU::HostRead<u8>(guard, aAB_PitchThrown)){
+                    m_game_info.getCurrentEvent().rbi = PowerPC::MMU::HostRead<u8>(guard, aAB_RBI);
 
                     //runner_batter out, contact_secondary
                     logFinalResults(guard, m_game_info.getCurrentEvent());
@@ -500,7 +501,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 // end-of-game flag read as they were before the play, and replaying a game-ending
                 // play sets the end-of-game flag again. Wait for the game to put the real state
                 // back after the replay before writing the HUD or ending the game.
-                if (PowerPC::MMU::HostRead_U8(guard, aAB_ReplayInd) != 0){
+                if (PowerPC::MMU::HostRead<u8>(guard, aAB_ReplayInd) != 0){
                     if (hasLeftGame(guard)){
                         // The play is finished, so keep its event: onGameQuit drops the current one
                         ++m_game_info.event_num;
@@ -545,7 +546,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
 
                 // === Transitions ===
 
-                const auto game_control_state = static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr));
+                const auto game_control_state = static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead<u8>(guard, aGameControlStateCurr));
                 if (game_control_state == GAME_CONTROL_STATE::TRANSITION_PREPARE_NEXT_PLAY){
                     //Increment event count
                     ++m_game_info.event_num;
@@ -563,7 +564,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     m_event_state = EVENT_STATE::INIT_EVENT;
                     std::cout << "Logging Final Result\n" << "Pickoff over\n\n";
                 }
-                else if ((game_control_state == GAME_CONTROL_STATE::MVP_END_GAME_SCREEN) || (PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1)){
+                else if ((game_control_state == GAME_CONTROL_STATE::MVP_END_GAME_SCREEN) || (PowerPC::MMU::HostRead<u8>(guard, aEndOfGameFlag) == 1)){
                     //Increment event count
                     m_event_state = EVENT_STATE::GAME_OVER;
                     std::cout << "Logging Final Result\n" << "Game Over\n\n";
@@ -653,23 +654,23 @@ void StatTracker::logGameInfo(const Core::CPUThreadGuard& guard){
     m_game_info.end_local_date_time = std::asctime(std::localtime(&unix_time));
     m_game_info.end_local_date_time.pop_back();
 
-    m_game_info.stadium = PowerPC::MMU::HostRead_U8(guard, aStadiumId);
+    m_game_info.stadium = PowerPC::MMU::HostRead<u8>(guard, aStadiumId);
 
-    m_game_info.innings_selected = PowerPC::MMU::HostRead_U8(guard, aInningsSelected);
-    m_game_info.innings_played = PowerPC::MMU::HostRead_U8(guard, aAB_Inning);
+    m_game_info.innings_selected = PowerPC::MMU::HostRead<u8>(guard, aInningsSelected);
+    m_game_info.innings_played = PowerPC::MMU::HostRead<u8>(guard, aAB_Inning);
 
     ////Captains
     //if (m_game_info.away_port == m_game_info.team0_port){
-    //    m_game_info.away_captain = PowerPC::MMU::HostRead_U8(aTeam0_Captain);
-    //    m_game_info.home_captain = PowerPC::MMU::HostRead_U8(aTeam1_Captain);
+    //    m_game_info.away_captain = PowerPC::MMU::HostRead<u8>(aTeam0_Captain);
+    //    m_game_info.home_captain = PowerPC::MMU::HostRead<u8>(aTeam1_Captain);
     //}
     //else{
-    //    m_game_info.away_captain = PowerPC::MMU::HostRead_U8(aTeam1_Captain);
-    //    m_game_info.home_captain = PowerPC::MMU::HostRead_U8(aTeam0_Captain);
+    //    m_game_info.away_captain = PowerPC::MMU::HostRead<u8>(aTeam1_Captain);
+    //    m_game_info.home_captain = PowerPC::MMU::HostRead<u8>(aTeam0_Captain);
     //}
 
-    m_game_info.away_score = PowerPC::MMU::HostRead_U16(guard, aAwayTeam_Score);
-    m_game_info.home_score = PowerPC::MMU::HostRead_U16(guard, aHomeTeam_Score);
+    m_game_info.away_score = PowerPC::MMU::HostRead<u16>(guard, aAwayTeam_Score);
+    m_game_info.home_score = PowerPC::MMU::HostRead<u16>(guard, aHomeTeam_Score);
 
     for (int team=0; team < cNumOfTeams; ++team){
         for (int roster=0; roster < cRosterSize; ++roster){
@@ -691,27 +692,27 @@ void StatTracker::logDefensiveStats(const Core::CPUThreadGuard& guard, int in_te
     
     auto& stat = m_game_info.character_summaries[idx][roster_id].end_game_defensive_stats;
 
-    m_game_info.character_summaries[idx][roster_id].is_starred = PowerPC::MMU::HostRead_U8(guard, aPitcher_IsStarred + is_starred_offset);
+    m_game_info.character_summaries[idx][roster_id].is_starred = PowerPC::MMU::HostRead<u8>(guard, aPitcher_IsStarred + is_starred_offset);
 
-    stat.batters_faced       = PowerPC::MMU::HostRead_U8(guard, aPitcher_BattersFaced + offset);
-    stat.runs_allowed        = PowerPC::MMU::HostRead_U16(guard, aPitcher_RunsAllowed + offset);
-    stat.earned_runs         = PowerPC::MMU::HostRead_U16(guard, aPitcher_EarnedRuns + offset);
-    stat.batters_walked      = PowerPC::MMU::HostRead_U16(guard, aPitcher_BattersWalked + offset);
-    stat.batters_hit         = PowerPC::MMU::HostRead_U16(guard, aPitcher_BattersHit + offset);
-    stat.hits_allowed        = PowerPC::MMU::HostRead_U16(guard, aPitcher_HitsAllowed + offset);
-    stat.homeruns_allowed    = PowerPC::MMU::HostRead_U16(guard, aPitcher_HRsAllowed + offset);
-    stat.pitches_thrown      = PowerPC::MMU::HostRead_U16(guard, aPitcher_PitchesThrown + offset);
-    stat.stamina             = PowerPC::MMU::HostRead_U16(guard, aPitcher_Stamina + offset);
-    stat.was_pitcher         = PowerPC::MMU::HostRead_U8(guard, aPitcher_WasPitcher + offset);
-    stat.batter_outs         = PowerPC::MMU::HostRead_U8(guard, aPitcher_BatterOuts + offset);
-    stat.outs_pitched        = PowerPC::MMU::HostRead_U8(guard, aPitcher_OutsPitched + offset);
-    stat.strike_outs         = PowerPC::MMU::HostRead_U8(guard, aPitcher_StrikeOuts + offset);
-    stat.star_pitches_thrown = PowerPC::MMU::HostRead_U8(guard, aPitcher_StarPitchesThrown + offset);
+    stat.batters_faced       = PowerPC::MMU::HostRead<u8>(guard, aPitcher_BattersFaced + offset);
+    stat.runs_allowed        = PowerPC::MMU::HostRead<u16>(guard, aPitcher_RunsAllowed + offset);
+    stat.earned_runs         = PowerPC::MMU::HostRead<u16>(guard, aPitcher_EarnedRuns + offset);
+    stat.batters_walked      = PowerPC::MMU::HostRead<u16>(guard, aPitcher_BattersWalked + offset);
+    stat.batters_hit         = PowerPC::MMU::HostRead<u16>(guard, aPitcher_BattersHit + offset);
+    stat.hits_allowed        = PowerPC::MMU::HostRead<u16>(guard, aPitcher_HitsAllowed + offset);
+    stat.homeruns_allowed    = PowerPC::MMU::HostRead<u16>(guard, aPitcher_HRsAllowed + offset);
+    stat.pitches_thrown      = PowerPC::MMU::HostRead<u16>(guard, aPitcher_PitchesThrown + offset);
+    stat.stamina             = PowerPC::MMU::HostRead<u16>(guard, aPitcher_Stamina + offset);
+    stat.was_pitcher         = PowerPC::MMU::HostRead<u8>(guard, aPitcher_WasPitcher + offset);
+    stat.batter_outs         = PowerPC::MMU::HostRead<u8>(guard, aPitcher_BatterOuts + offset);
+    stat.outs_pitched        = PowerPC::MMU::HostRead<u8>(guard, aPitcher_OutsPitched + offset);
+    stat.strike_outs         = PowerPC::MMU::HostRead<u8>(guard, aPitcher_StrikeOuts + offset);
+    stat.star_pitches_thrown = PowerPC::MMU::HostRead<u8>(guard, aPitcher_StarPitchesThrown + offset);
 
     //Get inherent values. Doesn't strictly belong here but we need the adjusted_team_id
-    m_game_info.character_summaries[idx][roster_id].char_id = PowerPC::MMU::HostRead_U8(guard, aInGame_CharAttributes_CharId + ingame_attribute_table_offset);
-    m_game_info.character_summaries[idx][roster_id].fielding_hand = PowerPC::MMU::HostRead_U8(guard, aInGame_CharAttributes_FieldingHand + ingame_attribute_table_offset);
-    m_game_info.character_summaries[idx][roster_id].batting_hand = PowerPC::MMU::HostRead_U8(guard, aInGame_CharAttributes_BattingHand + ingame_attribute_table_offset);
+    m_game_info.character_summaries[idx][roster_id].char_id = PowerPC::MMU::HostRead<u8>(guard, aInGame_CharAttributes_CharId + ingame_attribute_table_offset);
+    m_game_info.character_summaries[idx][roster_id].fielding_hand = PowerPC::MMU::HostRead<u8>(guard, aInGame_CharAttributes_FieldingHand + ingame_attribute_table_offset);
+    m_game_info.character_summaries[idx][roster_id].batting_hand = PowerPC::MMU::HostRead<u8>(guard, aInGame_CharAttributes_BattingHand + ingame_attribute_table_offset);
 
 }
 
@@ -723,76 +724,76 @@ void StatTracker::logOffensiveStats(const Core::CPUThreadGuard& guard, int in_te
 
     auto& stat = m_game_info.character_summaries[idx][roster_id].end_game_offensive_stats;
 
-    stat.at_bats          = PowerPC::MMU::HostRead_U8(guard, aBatter_AtBats + offset);
-    stat.hits             = PowerPC::MMU::HostRead_U8(guard, aBatter_Hits + offset);
-    stat.singles          = PowerPC::MMU::HostRead_U8(guard, aBatter_Singles + offset);
-    stat.doubles          = PowerPC::MMU::HostRead_U8(guard, aBatter_Doubles + offset);
-    stat.triples          = PowerPC::MMU::HostRead_U8(guard, aBatter_Triples + offset);
-    stat.homeruns         = PowerPC::MMU::HostRead_U8(guard, aBatter_Homeruns + offset);
-    stat.successful_bunts = PowerPC::MMU::HostRead_U8(guard, aBatter_BuntSuccess + offset);
-    stat.sac_flys         = PowerPC::MMU::HostRead_U8(guard, aBatter_SacFlys + offset);
-    stat.strikouts        = PowerPC::MMU::HostRead_U8(guard, aBatter_Strikeouts + offset);
-    stat.walks_4balls     = PowerPC::MMU::HostRead_U8(guard, aBatter_Walks_4Balls + offset);
-    stat.walks_hit        = PowerPC::MMU::HostRead_U8(guard, aBatter_Walks_Hit + offset);
-    stat.rbi              = PowerPC::MMU::HostRead_U8(guard, aBatter_RBI + offset);
-    stat.bases_stolen     = PowerPC::MMU::HostRead_U8(guard, aBatter_BasesStolen + offset);
-    stat.star_hits        = PowerPC::MMU::HostRead_U8(guard, aBatter_StarHits + offset);
+    stat.at_bats          = PowerPC::MMU::HostRead<u8>(guard, aBatter_AtBats + offset);
+    stat.hits             = PowerPC::MMU::HostRead<u8>(guard, aBatter_Hits + offset);
+    stat.singles          = PowerPC::MMU::HostRead<u8>(guard, aBatter_Singles + offset);
+    stat.doubles          = PowerPC::MMU::HostRead<u8>(guard, aBatter_Doubles + offset);
+    stat.triples          = PowerPC::MMU::HostRead<u8>(guard, aBatter_Triples + offset);
+    stat.homeruns         = PowerPC::MMU::HostRead<u8>(guard, aBatter_Homeruns + offset);
+    stat.successful_bunts = PowerPC::MMU::HostRead<u8>(guard, aBatter_BuntSuccess + offset);
+    stat.sac_flys         = PowerPC::MMU::HostRead<u8>(guard, aBatter_SacFlys + offset);
+    stat.strikouts        = PowerPC::MMU::HostRead<u8>(guard, aBatter_Strikeouts + offset);
+    stat.walks_4balls     = PowerPC::MMU::HostRead<u8>(guard, aBatter_Walks_4Balls + offset);
+    stat.walks_hit        = PowerPC::MMU::HostRead<u8>(guard, aBatter_Walks_Hit + offset);
+    stat.rbi              = PowerPC::MMU::HostRead<u8>(guard, aBatter_RBI + offset);
+    stat.bases_stolen     = PowerPC::MMU::HostRead<u8>(guard, aBatter_BasesStolen + offset);
+    stat.star_hits        = PowerPC::MMU::HostRead<u8>(guard, aBatter_StarHits + offset);
 
-    m_game_info.character_summaries[idx][roster_id].end_game_defensive_stats.big_plays = PowerPC::MMU::HostRead_U8(guard, aBatter_BigPlays + offset);
+    m_game_info.character_summaries[idx][roster_id].end_game_defensive_stats.big_plays = PowerPC::MMU::HostRead<u8>(guard, aBatter_BigPlays + offset);
 }
 
 void StatTracker::logEventState(const Core::CPUThreadGuard& guard, Event& in_event){
-    in_event.inning          = PowerPC::MMU::HostRead_U8(guard, aAB_Inning);
-    in_event.half_inning     = PowerPC::MMU::HostRead_U8(guard, aAB_HalfInning);
+    in_event.inning          = PowerPC::MMU::HostRead<u8>(guard, aAB_Inning);
+    in_event.half_inning     = PowerPC::MMU::HostRead<u8>(guard, aAB_HalfInning);
 
     //Figure out scores
-    in_event.away_score = PowerPC::MMU::HostRead_U16(guard, aAwayTeam_Score);
-    in_event.home_score = PowerPC::MMU::HostRead_U16(guard, aHomeTeam_Score);
+    in_event.away_score = PowerPC::MMU::HostRead<u16>(guard, aAwayTeam_Score);
+    in_event.home_score = PowerPC::MMU::HostRead<u16>(guard, aHomeTeam_Score);
 
     // Team hits
-    in_event.away_hits = PowerPC::MMU::HostRead_U16(guard, aAwayTeam_Hits);
-    in_event.home_hits = PowerPC::MMU::HostRead_U16(guard, aHomeTeam_Hits);
+    in_event.away_hits = PowerPC::MMU::HostRead<u16>(guard, aAwayTeam_Hits);
+    in_event.home_hits = PowerPC::MMU::HostRead<u16>(guard, aHomeTeam_Hits);
 
-    in_event.balls           = PowerPC::MMU::HostRead_U8(guard, aAB_Balls);
-    in_event.strikes         = PowerPC::MMU::HostRead_U8(guard, aAB_Strikes);
-    in_event.outs            = PowerPC::MMU::HostRead_U8(guard, aAB_Outs);
+    in_event.balls           = PowerPC::MMU::HostRead<u8>(guard, aAB_Balls);
+    in_event.strikes         = PowerPC::MMU::HostRead<u8>(guard, aAB_Strikes);
+    in_event.outs            = PowerPC::MMU::HostRead<u8>(guard, aAB_Outs);
     
     //Figure out star ownership
     if (m_game_info.team0_port == m_game_info.away_port){
-        in_event.away_stars = PowerPC::MMU::HostRead_U8(guard, aAB_P1_Stars);
-        in_event.home_stars = PowerPC::MMU::HostRead_U8(guard, aAB_P2_Stars);
+        in_event.away_stars = PowerPC::MMU::HostRead<u8>(guard, aAB_P1_Stars);
+        in_event.home_stars = PowerPC::MMU::HostRead<u8>(guard, aAB_P2_Stars);
     }
     else {
-        in_event.away_stars = PowerPC::MMU::HostRead_U8(guard, aAB_P2_Stars);
-        in_event.home_stars = PowerPC::MMU::HostRead_U8(guard, aAB_P1_Stars);
+        in_event.away_stars = PowerPC::MMU::HostRead<u8>(guard, aAB_P2_Stars);
+        in_event.home_stars = PowerPC::MMU::HostRead<u8>(guard, aAB_P1_Stars);
     }
     
-    in_event.is_star_chance  = PowerPC::MMU::HostRead_U8(guard, aAB_IsStarChance);
-    in_event.chem_links_ob   = PowerPC::MMU::HostRead_U8(guard, aAB_ChemLinksOnBase);
+    in_event.is_star_chance  = PowerPC::MMU::HostRead<u8>(guard, aAB_IsStarChance);
+    in_event.chem_links_ob   = PowerPC::MMU::HostRead<u8>(guard, aAB_ChemLinksOnBase);
 
     //The following stamina lookup requires team_id to be in teams of team0 or team1
 
     auto batter_fielder_ports = getBatterFielderPorts(guard);
     u8 pitching_team = (batter_fielder_ports.second == m_game_info.team1_port); //1 if the pitching team is team1
-    u8 pitcher_roster_loc = PowerPC::MMU::HostRead_U8(guard, aAB_PitcherRosterID);
+    u8 pitcher_roster_loc = PowerPC::MMU::HostRead<u8>(guard, aAB_PitcherRosterID);
     
     //Calc the pitcher stamina offset and add it to the base stamina addr - TODO move to EventSummary
     u32 pitcherStaminaOffset = ((pitching_team * cRosterSize * c_defensive_stat_offset) + (pitcher_roster_loc * c_defensive_stat_offset));
-    in_event.pitcher_stamina = PowerPC::MMU::HostRead_U16(guard, aPitcher_Stamina + pitcherStaminaOffset);
+    in_event.pitcher_stamina = PowerPC::MMU::HostRead<u16>(guard, aPitcher_Stamina + pitcherStaminaOffset);
 
-    in_event.pitcher_roster_loc = PowerPC::MMU::HostRead_U8(guard, aAB_PitcherRosterID);
-    in_event.batter_roster_loc  = PowerPC::MMU::HostRead_U8(guard, aAB_BatterRosterID);
-    in_event.catcher_roster_loc = PowerPC::MMU::HostRead_U8(guard, aFielder_RosterLoc + (1 * cFielder_Offset));
+    in_event.pitcher_roster_loc = PowerPC::MMU::HostRead<u8>(guard, aAB_PitcherRosterID);
+    in_event.batter_roster_loc  = PowerPC::MMU::HostRead<u8>(guard, aAB_BatterRosterID);
+    in_event.catcher_roster_loc = PowerPC::MMU::HostRead<u8>(guard, aFielder_RosterLoc + (1 * cFielder_Offset));
 
     // Track both teams' current batter positions so the fielding team's is preserved across half-innings
-    in_event.away_batter_roster_loc = static_cast<u8>(PowerPC::MMU::HostRead_U32(guard, aAB_AwayBatter)) - 1;
-    in_event.home_batter_roster_loc = static_cast<u8>(PowerPC::MMU::HostRead_U32(guard, aAB_HomeBatter)) - 1;
+    in_event.away_batter_roster_loc = static_cast<u8>(PowerPC::MMU::HostRead<u32>(guard, aAB_AwayBatter)) - 1;
+    in_event.home_batter_roster_loc = static_cast<u8>(PowerPC::MMU::HostRead<u32>(guard, aAB_HomeBatter)) - 1;
 
     // Read per-inning scores for each team up to the current inning
     // Memory layout: current score (u16) followed by 18 inning scores (u16 each)
     for (u8 i = 0; i < in_event.inning && i < 18; ++i) {
-        in_event.away_inning_scores[i] = PowerPC::MMU::HostRead_U16(guard, aAwayTeam_Score + ((i + 1) * 2));
-        in_event.home_inning_scores[i] = PowerPC::MMU::HostRead_U16(guard, aHomeTeam_Score + ((i + 1) * 2));
+        in_event.away_inning_scores[i] = PowerPC::MMU::HostRead<u16>(guard, aAwayTeam_Score + ((i + 1) * 2));
+        in_event.home_inning_scores[i] = PowerPC::MMU::HostRead<u16>(guard, aHomeTeam_Score + ((i + 1) * 2));
     }
 }
 
@@ -828,8 +829,8 @@ void StatTracker::logContact(const Core::CPUThreadGuard& guard, Event& in_event)
     //The game clears aAB_MoonShot on non-perfect contact, so detect the attempt from its trigger conditions.
     //Uses the stars from the start of the event since the swing has already spent them.
     u8 batter_stars = (in_event.half_inning == 0) ? in_event.away_stars : in_event.home_stars;
-    if (contact->moon_shot.get_value() == static_cast<u8>(MOON_SHOT_STATUS::NONE) && PowerPC::MMU::HostRead_U8(guard, aAB_StarSwing) != 0
-        && PowerPC::MMU::HostRead_U8(guard, aAB_FullyCharged) != 0 && batter_stars >= cMoonShot_StarCost) {
+    if (contact->moon_shot.get_value() == static_cast<u8>(MOON_SHOT_STATUS::NONE) && PowerPC::MMU::HostRead<u8>(guard, aAB_StarSwing) != 0
+        && PowerPC::MMU::HostRead<u8>(guard, aAB_FullyCharged) != 0 && batter_stars >= cMoonShot_StarCost) {
         contact->moon_shot.set_value(static_cast<u8>(MOON_SHOT_STATUS::FAILED_ATTEMPT));
     }
 
@@ -838,8 +839,8 @@ void StatTracker::logContact(const Core::CPUThreadGuard& guard, Event& in_event)
     contact->ball_hang_time.read_value(guard);
 
     u32 aStickInput = aAB_ControlStickInput + (getBatterFielderPorts(guard).first * cControl_Offset);
-    //std::cout << "Batter Port=" << std::to_string(getBatterFielderPorts().first) << " Stick Addr=" << std::hex << aStickInput << " Stick Value=" << (PowerPC::MMU::HostRead_U16(guard, aStickInput) & 0xF) << "\n";
-    contact->input_direction_stick.set_value(PowerPC::MMU::HostRead_U16(guard, aStickInput) & 0xF); //Mask off the lower 4 bits which are the control stick directions
+    //std::cout << "Batter Port=" << std::to_string(getBatterFielderPorts().first) << " Stick Addr=" << std::hex << aStickInput << " Stick Value=" << (PowerPC::MMU::HostRead<u16>(guard, aStickInput) & 0xF) << "\n";
+    contact->input_direction_stick.set_value(PowerPC::MMU::HostRead<u16>(guard, aStickInput) & 0xF); //Mask off the lower 4 bits which are the control stick directions
     //std::cout << "  Stick Value Decoded=" << decode("StickVec", contact->input_direction_stick.get_value(), true) << "\n";
     std::cout << "SWING: " << contact->frame_of_swing.get_key_value_string().first << "=" << contact->frame_of_swing.get_key_value_string().second << "\n";
     std::cout << "\n";
@@ -850,27 +851,27 @@ void StatTracker::logPitch(const Core::CPUThreadGuard& guard, Event& in_event){
 
     in_event.pitch->logged = true;
     in_event.pitch->pitcher_team_id    = !in_event.half_inning;
-    in_event.pitch->pitcher_char_id    = PowerPC::MMU::HostRead_U8(guard, aAB_PitcherID);
-    in_event.pitch->pitch_type         = PowerPC::MMU::HostRead_U8(guard, aAB_PitchType);
-    in_event.pitch->charge_type        = PowerPC::MMU::HostRead_U8(guard, aAB_ChargePitchType);
-    in_event.pitch->star_pitch         = ((PowerPC::MMU::HostRead_U8(guard, aAB_StarPitch_NonCaptain) > 0) || (PowerPC::MMU::HostRead_U8(guard, aAB_StarPitch_Captain) > 0));
-    in_event.pitch->pitch_speed        = PowerPC::MMU::HostRead_U8(guard, aAB_PitchSpeed);
+    in_event.pitch->pitcher_char_id    = PowerPC::MMU::HostRead<u8>(guard, aAB_PitcherID);
+    in_event.pitch->pitch_type         = PowerPC::MMU::HostRead<u8>(guard, aAB_PitchType);
+    in_event.pitch->charge_type        = PowerPC::MMU::HostRead<u8>(guard, aAB_ChargePitchType);
+    in_event.pitch->star_pitch         = ((PowerPC::MMU::HostRead<u8>(guard, aAB_StarPitch_NonCaptain) > 0) || (PowerPC::MMU::HostRead<u8>(guard, aAB_StarPitch_Captain) > 0));
+    in_event.pitch->pitch_speed        = PowerPC::MMU::HostRead<u8>(guard, aAB_PitchSpeed);
 
-    in_event.pitch->ball_z_strike_vs_ball = PowerPC::MMU::HostRead_U32(guard, aAB_PitchBallPosZStrikezone);
+    in_event.pitch->ball_z_strike_vs_ball = PowerPC::MMU::HostRead<u32>(guard, aAB_PitchBallPosZStrikezone);
     in_event.pitch->bat_contact_x_pos.read_value(guard);
     in_event.pitch->bat_contact_z_pos.read_value(guard);
 
     float ballposz_strikezone = floatConverter(in_event.pitch->ball_z_strike_vs_ball);
-    float strikezone_left = floatConverter(PowerPC::MMU::HostRead_U32(guard, aAB_PitchStrikezoneEdgeLeft));
-    float strikezone_right = floatConverter(PowerPC::MMU::HostRead_U32(guard, aAB_PitchStrikezoneEdgeRight));
+    float strikezone_left = floatConverter(PowerPC::MMU::HostRead<u32>(guard, aAB_PitchStrikezoneEdgeLeft));
+    float strikezone_right = floatConverter(PowerPC::MMU::HostRead<u32>(guard, aAB_PitchStrikezoneEdgeRight));
     in_event.pitch->ball_in_strikezone = (strikezone_left < ballposz_strikezone && ballposz_strikezone < strikezone_right) ? 1 : 0;
     
     // === Batter info ===
 
     //First slap,charge,star,bunt
-    u8 swing_type = PowerPC::MMU::HostRead_U8(guard, aAB_TypeOfSwing);  // 0=Slap, 1=charge, 3=bunt
-    u8 miss_type = PowerPC::MMU::HostRead_U8(guard, aAB_Miss_SwingOrBunt); // 0=NoSwing, 1=Swing, 2=Bunt
-    u8 star_swing = PowerPC::MMU::HostRead_U8(guard, aAB_StarSwing);
+    u8 swing_type = PowerPC::MMU::HostRead<u8>(guard, aAB_TypeOfSwing);  // 0=Slap, 1=charge, 3=bunt
+    u8 miss_type = PowerPC::MMU::HostRead<u8>(guard, aAB_Miss_SwingOrBunt); // 0=NoSwing, 1=Swing, 2=Bunt
+    u8 star_swing = PowerPC::MMU::HostRead<u8>(guard, aAB_StarSwing);
     u8 adjusted_swing = 0; //0=miss, 1=slap, 2=charge, 3=star, 4=bunt
     //Adjust swing to definition
     if (star_swing != 0 && hasEnoughStarsForStarSwing(guard, in_event)){
@@ -885,7 +886,7 @@ void StatTracker::logPitch(const Core::CPUThreadGuard& guard, Event& in_event){
 
     //Use adjusted swing if the batter swung, else 0. Bunts are the exception: aAB_AnySwing
     //only reports slap/charge/star swings, so every bunt reads 0 there and must be kept.
-    u8 any_swing = PowerPC::MMU::HostRead_U8(guard, aAB_AnySwing);  // 0=No swing, 1=swing
+    u8 any_swing = PowerPC::MMU::HostRead<u8>(guard, aAB_AnySwing);  // 0=No swing, 1=swing
     if (any_swing >= 1 || adjusted_swing == 4) {
         in_event.pitch->type_of_swing = adjusted_swing;
     }
@@ -895,13 +896,13 @@ void StatTracker::logPitch(const Core::CPUThreadGuard& guard, Event& in_event){
 
     std::cout << "SWING: Swing Type=" << std::to_string(swing_type) << " Star Swing=" << std::to_string(star_swing) 
               << " Miss type=" << std::to_string(miss_type) 
-              << " AnySwing=" << std::to_string(PowerPC::MMU::HostRead_U8(guard, aAB_AnySwing)) << " Final=" << std::to_string(in_event.pitch->type_of_swing) << "\n";
+              << " AnySwing=" << std::to_string(PowerPC::MMU::HostRead<u8>(guard, aAB_AnySwing)) << " Final=" << std::to_string(in_event.pitch->type_of_swing) << "\n";
 }
 
 void StatTracker::logContactResult(const Core::CPUThreadGuard& guard, Contact* in_contact){
     std::cout << "Logging Contact Result\n";
 
-    u8 result = PowerPC::MMU::HostRead_U8(guard, aAB_ContactResult);
+    u8 result = PowerPC::MMU::HostRead<u8>(guard, aAB_ContactResult);
 
     //Log primary contact result (and secondary if possible)
     if (result == static_cast<u8>(BALL_RESULT_TYPE::LANDED) || result == static_cast<u8>(BALL_RESULT_TYPE::FIELDED)){
@@ -1745,27 +1746,27 @@ std::optional<StatTracker::Fielder> StatTracker::logFielderWithBall(const Core::
         u32 aFielderRosterLoc = aFielder_RosterLoc + (pos * cFielder_Offset);
         u32 aFielderCharId = aFielder_CharId + (pos * cFielder_Offset);
 
-        bool fielder_has_ball = (PowerPC::MMU::HostRead_U8(guard, aFielderControlStatus) == 0xA);
+        bool fielder_has_ball = (PowerPC::MMU::HostRead<u8>(guard, aFielderControlStatus) == 0xA);
 
         if (fielder_has_ball) {
             Fielder fielder_with_ball;
             //get char id
-            fielder_with_ball.fielder_roster_loc = PowerPC::MMU::HostRead_U8(guard, aFielderRosterLoc);
-            fielder_with_ball.fielder_char_id = PowerPC::MMU::HostRead_U8(guard, aFielderCharId);
+            fielder_with_ball.fielder_roster_loc = PowerPC::MMU::HostRead<u8>(guard, aFielderRosterLoc);
+            fielder_with_ball.fielder_char_id = PowerPC::MMU::HostRead<u8>(guard, aFielderCharId);
             fielder_with_ball.fielder_pos = pos;
 
-            fielder_with_ball.fielder_x_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosX);
-            fielder_with_ball.fielder_y_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosY);
-            fielder_with_ball.fielder_z_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosZ);
+            fielder_with_ball.fielder_x_pos = PowerPC::MMU::HostRead<u32>(guard, aFielderPosX);
+            fielder_with_ball.fielder_y_pos = PowerPC::MMU::HostRead<u32>(guard, aFielderPosY);
+            fielder_with_ball.fielder_z_pos = PowerPC::MMU::HostRead<u32>(guard, aFielderPosZ);
 
-            if (PowerPC::MMU::HostRead_U8(guard, aFielderAction)) {
-                fielder_with_ball.fielder_action = PowerPC::MMU::HostRead_U8(guard, aFielderAction); //2 = Slide, 3 = Walljump
+            if (PowerPC::MMU::HostRead<u8>(guard, aFielderAction)) {
+                fielder_with_ball.fielder_action = PowerPC::MMU::HostRead<u8>(guard, aFielderAction); //2 = Slide, 3 = Walljump
             }
-            if (PowerPC::MMU::HostRead_U8(guard, aFielderJump)) {
-                fielder_with_ball.fielder_jump = PowerPC::MMU::HostRead_U8(guard, aFielderJump); //1 = jump
+            if (PowerPC::MMU::HostRead<u8>(guard, aFielderJump)) {
+                fielder_with_ball.fielder_jump = PowerPC::MMU::HostRead<u8>(guard, aFielderJump); //1 = jump
             }
 
-            fielder_with_ball.fielder_manual_select_arg = PowerPC::MMU::HostRead_U8(guard, aFielder_ManualSelectArg);
+            fielder_with_ball.fielder_manual_select_arg = PowerPC::MMU::HostRead<u8>(guard, aFielder_ManualSelectArg);
 
             std::cout << "Fielder Pos=" << std::to_string(pos) << " Fielder RosterLoc=" << std::to_string(fielder_with_ball.fielder_roster_loc)
                       << " Fielder Action: " << std::to_string(fielder_with_ball.fielder_action)
@@ -1797,8 +1798,8 @@ std::optional<StatTracker::Fielder> StatTracker::logFielderBobble(const Core::CP
         u32 aFielderCharId = aFielder_CharId + (pos * cFielder_Offset);
         
         u8 typeOfFielderDisruption = 0x0;
-        u8 bobble_addr = PowerPC::MMU::HostRead_U8(guard, aFielderBobbleStatus);
-        u8 knockout_addr = PowerPC::MMU::HostRead_U8(guard, aFielderKnockoutStatus);
+        u8 bobble_addr = PowerPC::MMU::HostRead<u8>(guard, aFielderBobbleStatus);
+        u8 knockout_addr = PowerPC::MMU::HostRead<u8>(guard, aFielderKnockoutStatus);
 
         if (knockout_addr) {
             typeOfFielderDisruption = 0x10; //Knockout - no bobble
@@ -1810,24 +1811,24 @@ std::optional<StatTracker::Fielder> StatTracker::logFielderBobble(const Core::CP
         if (typeOfFielderDisruption > 0x1) {
             Fielder fielder_that_bobbled;
             //get char id
-            fielder_that_bobbled.fielder_roster_loc = PowerPC::MMU::HostRead_U8(guard, aFielderRosterLoc);
-            fielder_that_bobbled.fielder_char_id = PowerPC::MMU::HostRead_U8(guard, aFielderCharId);
+            fielder_that_bobbled.fielder_roster_loc = PowerPC::MMU::HostRead<u8>(guard, aFielderRosterLoc);
+            fielder_that_bobbled.fielder_char_id = PowerPC::MMU::HostRead<u8>(guard, aFielderCharId);
 
-            fielder_that_bobbled.fielder_x_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosX);
-            fielder_that_bobbled.fielder_y_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosY);
-            fielder_that_bobbled.fielder_z_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosZ);
+            fielder_that_bobbled.fielder_x_pos = PowerPC::MMU::HostRead<u32>(guard, aFielderPosX);
+            fielder_that_bobbled.fielder_y_pos = PowerPC::MMU::HostRead<u32>(guard, aFielderPosY);
+            fielder_that_bobbled.fielder_z_pos = PowerPC::MMU::HostRead<u32>(guard, aFielderPosZ);
             fielder_that_bobbled.fielder_pos = pos;
             fielder_that_bobbled.bobble = typeOfFielderDisruption;
 
-            if (PowerPC::MMU::HostRead_U8(guard, aFielderAction)) {
-                fielder_that_bobbled.fielder_action = PowerPC::MMU::HostRead_U8(guard, aFielderAction); //2 = Slide, 3 = Walljump
+            if (PowerPC::MMU::HostRead<u8>(guard, aFielderAction)) {
+                fielder_that_bobbled.fielder_action = PowerPC::MMU::HostRead<u8>(guard, aFielderAction); //2 = Slide, 3 = Walljump
             }
-            if (PowerPC::MMU::HostRead_U8(guard, aFielderJump)) {
-                fielder_that_bobbled.fielder_jump = PowerPC::MMU::HostRead_U8(guard, aFielderJump); //1 = jump
+            if (PowerPC::MMU::HostRead<u8>(guard, aFielderJump)) {
+                fielder_that_bobbled.fielder_jump = PowerPC::MMU::HostRead<u8>(guard, aFielderJump); //1 = jump
             }
 
             //We can read manual select now because we don't have the ball
-            fielder_that_bobbled.fielder_manual_select_arg = PowerPC::MMU::HostRead_U8(guard, aFielder_ManualSelectArg);
+            fielder_that_bobbled.fielder_manual_select_arg = PowerPC::MMU::HostRead<u8>(guard, aFielder_ManualSelectArg);
 
             std::cout << "Fielder Pos=" << std::to_string(pos) << " Fielder RosterLoc=" << std::to_string(fielder_that_bobbled.fielder_roster_loc)
                       << " Fielder Action: " << std::to_string(fielder_that_bobbled.fielder_action) 
@@ -1969,8 +1970,8 @@ void StatTracker::applyPendingNetplayGameID()
 // intact until the game rel is unloaded about 50 frames later, so the quit is logged in between
 bool StatTracker::hasLeftGame(const Core::CPUThreadGuard& guard)
 {
-  return static_cast<Core::RelNumber>(PowerPC::MMU::HostRead_U16(guard, aLoadedRel)) != Core::RelNumber::InGame ||
-         PowerPC::MMU::HostRead_U8(guard, aFramesExitingToMenu) != 0;
+  return static_cast<Core::RelNumber>(PowerPC::MMU::HostRead<u16>(guard, aLoadedRel)) != Core::RelNumber::InGame ||
+         PowerPC::MMU::HostRead<u8>(guard, aFramesExitingToMenu) != 0;
 }
 
 void StatTracker::initPlayerInfo(const Core::CPUThreadGuard& guard){
@@ -1980,19 +1981,19 @@ void StatTracker::initPlayerInfo(const Core::CPUThreadGuard& guard){
     m_game_info.start_local_date_time = std::asctime(std::localtime(&unix_time));
     m_game_info.start_local_date_time.pop_back();
 
-    m_game_info.first_batting_team = PowerPC::MMU::HostRead_U8(guard, aFirstBattingTeam);
-    m_game_info.star_skills_on     = PowerPC::MMU::HostRead_U8(guard, aStarSkillsOn);
-    m_game_info.mercy_on           = PowerPC::MMU::HostRead_U8(guard, aMercyOn);
-    m_game_info.away_logo         = PowerPC::MMU::HostRead_U32(guard, aAway_Logo);
-    m_game_info.home_logo         = PowerPC::MMU::HostRead_U32(guard, aHome_Logo);
+    m_game_info.first_batting_team = PowerPC::MMU::HostRead<u8>(guard, aFirstBattingTeam);
+    m_game_info.star_skills_on     = PowerPC::MMU::HostRead<u8>(guard, aStarSkillsOn);
+    m_game_info.mercy_on           = PowerPC::MMU::HostRead<u8>(guard, aMercyOn);
+    m_game_info.away_logo         = PowerPC::MMU::HostRead<u32>(guard, aAway_Logo);
+    m_game_info.home_logo         = PowerPC::MMU::HostRead<u32>(guard, aHome_Logo);
 
     //Collect port info for players
     if (m_game_info.team0_port == 0xFF && m_game_info.team1_port == 0xFF){
         //From Roeming
-        std::array<u8, 2> ports = {PowerPC::MMU::HostRead_U8(guard, aPlayer1Port), PowerPC::MMU::HostRead_U8(guard, aPlayer2Port)};
+        std::array<u8, 2> ports = {PowerPC::MMU::HostRead<u8>(guard, aPlayer1Port), PowerPC::MMU::HostRead<u8>(guard, aPlayer2Port)};
         
-        u8 BattingPort = ports[PowerPC::MMU::HostRead_U32(guard, aBattingTeam_P1P2)];
-        u8 FieldingPort = ports[PowerPC::MMU::HostRead_U32(guard, aFieldingTeam_P1P2)];
+        u8 BattingPort = ports[PowerPC::MMU::HostRead<u32>(guard, aBattingTeam_P1P2)];
+        u8 FieldingPort = ports[PowerPC::MMU::HostRead<u32>(guard, aFieldingTeam_P1P2)];
         
         m_game_info.team0_port = ports[0];
         m_game_info.team1_port = ports[1];
@@ -2001,7 +2002,7 @@ void StatTracker::initPlayerInfo(const Core::CPUThreadGuard& guard){
         //Read half_inning from live memory here: initPlayerInfo runs before logEventState populates
         //the current event's half_inning, so the event field is still stale (default 0) at this point.
         //BattingPort/FieldingPort above are live reads, so half_inning must be too or away/home flip.
-        u8 half_inning = PowerPC::MMU::HostRead_U8(guard, aAB_HalfInning);
+        u8 half_inning = PowerPC::MMU::HostRead<u8>(guard, aAB_HalfInning);
         if (half_inning == 0)
         {
             m_game_info.home_port = FieldingPort;
@@ -2026,8 +2027,8 @@ void StatTracker::initPlayerInfo(const Core::CPUThreadGuard& guard){
             home_player_name = m_game_info.team0_player.GetUsername();
         }
 
-        std::cout << "ports[0]=" << std::to_string(PowerPC::MMU::HostRead_U8(guard, aPlayer1Port)) << " ports[1]=" << std::to_string(PowerPC::MMU::HostRead_U8(guard, aPlayer2Port)) << "\n";
-        std::cout << "BattingPort=" << std::to_string(PowerPC::MMU::HostRead_U32(guard, aBattingTeam_P1P2)) << " FieldingPort=" << std::to_string(PowerPC::MMU::HostRead_U32(guard, aFieldingTeam_P1P2)) << "\n";
+        std::cout << "ports[0]=" << std::to_string(PowerPC::MMU::HostRead<u8>(guard, aPlayer1Port)) << " ports[1]=" << std::to_string(PowerPC::MMU::HostRead<u8>(guard, aPlayer2Port)) << "\n";
+        std::cout << "BattingPort=" << std::to_string(PowerPC::MMU::HostRead<u32>(guard, aBattingTeam_P1P2)) << " FieldingPort=" << std::to_string(PowerPC::MMU::HostRead<u32>(guard, aFieldingTeam_P1P2)) << "\n";
 
         std::cout << "Info:  Fielder Port=" << std::to_string(FieldingPort) << ", Batter Port=" << std::to_string(BattingPort) << "\n";
         std::cout << "Info:  Team0 Port=" << std::to_string(m_game_info.team0_port) << ", Team1 Port=" << std::to_string(m_game_info.team1_port) << "\n";
@@ -2040,8 +2041,8 @@ void StatTracker::initPlayerInfo(const Core::CPUThreadGuard& guard){
 
 void StatTracker::initCaptains(const Core::CPUThreadGuard& guard)
 {
-    m_game_info.team0_captain_roster_loc = PowerPC::MMU::HostRead_U8(guard, aTeam0_Captain_Roster_Loc);
-    m_game_info.team1_captain_roster_loc = PowerPC::MMU::HostRead_U8(guard, aTeam1_Captain_Roster_Loc);
+    m_game_info.team0_captain_roster_loc = PowerPC::MMU::HostRead<u8>(guard, aTeam0_Captain_Roster_Loc);
+    m_game_info.team1_captain_roster_loc = PowerPC::MMU::HostRead<u8>(guard, aTeam1_Captain_Roster_Loc);
 
     u8 away_captain_roster_loc = (m_game_info.away_port == m_game_info.team0_port) ? m_game_info.team0_captain_roster_loc : m_game_info.team1_captain_roster_loc;
     u8 home_captain_roster_loc = (m_game_info.home_port == m_game_info.team0_port) ? m_game_info.team0_captain_roster_loc : m_game_info.team1_captain_roster_loc;
@@ -2054,13 +2055,13 @@ void StatTracker::onGameQuit(const Core::CPUThreadGuard& guard){
     // only the team that opened the pause menu can quit from it. the owner isn't cleared when
     // the menu closes, so it only counts while the game is paused. the pause data is part of the
     // game rel, so it can't be read if the rel is already gone, e.g. after a reset
-    if (static_cast<Core::RelNumber>(PowerPC::MMU::HostRead_U16(guard, aLoadedRel)) == Core::RelNumber::InGame &&
-        PowerPC::MMU::HostRead_U8(guard, aIsPaused) != 0)
+    if (static_cast<Core::RelNumber>(PowerPC::MMU::HostRead<u16>(guard, aLoadedRel)) == Core::RelNumber::InGame &&
+        PowerPC::MMU::HostRead<u8>(guard, aIsPaused) != 0)
     {
-        const u32 quitter_team = PowerPC::MMU::HostRead_U32(guard, aPauseOwnerTeam);
+        const u32 quitter_team = PowerPC::MMU::HostRead<u32>(guard, aPauseOwnerTeam);
         if (quitter_team <= 1)
         {
-            const u8 quitter_port = PowerPC::MMU::HostRead_U8(guard, quitter_team == 0 ? aPlayer1Port : aPlayer2Port);
+            const u8 quitter_port = PowerPC::MMU::HostRead<u8>(guard, quitter_team == 0 ? aPlayer1Port : aPlayer2Port);
             m_game_info.quitter_team = (quitter_port == m_game_info.away_port);
         }
     }
@@ -2091,12 +2092,12 @@ void StatTracker::onGameQuit(const Core::CPUThreadGuard& guard){
 std::optional<StatTracker::Runner> StatTracker::logRunnerInfo(const Core::CPUThreadGuard& guard, u8 base){
     std::optional<Runner> runner;
     //See if there is a runner in this pos
-    if (PowerPC::MMU::HostRead_U8(guard, aRunner_RosterLoc + (base * cRunner_Offset)) != 0xFF){
+    if (PowerPC::MMU::HostRead<u8>(guard, aRunner_RosterLoc + (base * cRunner_Offset)) != 0xFF){
         Runner init_runner;
-        init_runner.roster_loc = PowerPC::MMU::HostRead_U8(guard, aRunner_RosterLoc + (base * cRunner_Offset));
-        init_runner.char_id = PowerPC::MMU::HostRead_U8(guard, aRunner_CharId + (base * cRunner_Offset));
+        init_runner.roster_loc = PowerPC::MMU::HostRead<u8>(guard, aRunner_RosterLoc + (base * cRunner_Offset));
+        init_runner.char_id = PowerPC::MMU::HostRead<u8>(guard, aRunner_CharId + (base * cRunner_Offset));
         init_runner.initial_base = base;
-        init_runner.basepath_location = PowerPC::MMU::HostRead_U32(guard, aRunner_BasepathPercentage + (base * cRunner_Offset));
+        init_runner.basepath_location = PowerPC::MMU::HostRead<u32>(guard, aRunner_BasepathPercentage + (base * cRunner_Offset));
         runner = std::make_optional(init_runner);
         return runner;        
     }
@@ -2105,9 +2106,9 @@ std::optional<StatTracker::Runner> StatTracker::logRunnerInfo(const Core::CPUThr
 
 bool StatTracker::anyRunnerStealing(const Core::CPUThreadGuard& guard, Event& in_event)
 {
-    u8 runner_1_stealing = PowerPC::MMU::HostRead_U8(guard, aRunner_Stealing + (1 * cRunner_Offset));
-    u8 runner_2_stealing = PowerPC::MMU::HostRead_U8(guard, aRunner_Stealing + (2 * cRunner_Offset));
-    u8 runner_3_stealing = PowerPC::MMU::HostRead_U8(guard, aRunner_Stealing + (3 * cRunner_Offset));
+    u8 runner_1_stealing = PowerPC::MMU::HostRead<u8>(guard, aRunner_Stealing + (1 * cRunner_Offset));
+    u8 runner_2_stealing = PowerPC::MMU::HostRead<u8>(guard, aRunner_Stealing + (2 * cRunner_Offset));
+    u8 runner_3_stealing = PowerPC::MMU::HostRead<u8>(guard, aRunner_Stealing + (3 * cRunner_Offset));
 
     return (runner_1_stealing || runner_2_stealing || runner_3_stealing);
 }
@@ -2117,12 +2118,12 @@ void StatTracker::logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_
     if (in_runner->out_type != static_cast<u8>(OUT_TYPE::NONE) ) { return; }
 
     //Return if runner has already gotten out, or the ball is dead due to HR, GRD, or Ball Dead.
-    in_runner->out_type = PowerPC::MMU::HostRead_U8(guard, aRunner_OutType + (in_runner->initial_base * cRunner_Offset));
-    u8 dead_ball_reason = PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason);
+    in_runner->out_type = PowerPC::MMU::HostRead<u8>(guard, aRunner_OutType + (in_runner->initial_base * cRunner_Offset));
+    u8 dead_ball_reason = PowerPC::MMU::HostRead<u8>(guard, aAB_DeadBallReason);
     if (in_runner->out_type != static_cast<u8>(OUT_TYPE::NONE)) {
-        in_runner->out_location = PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset));
+        in_runner->out_location = PowerPC::MMU::HostRead<u8>(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset));
         in_runner->result_base = 0xFF;
-        in_runner->basepath_location = PowerPC::MMU::HostRead_U32(guard, aRunner_BasepathPercentage + (in_runner->initial_base * cRunner_Offset));
+        in_runner->basepath_location = PowerPC::MMU::HostRead<u32>(guard, aRunner_BasepathPercentage + (in_runner->initial_base * cRunner_Offset));
 
         std::cout << "Logging Runner " << std::to_string(in_runner->initial_base) << ": Out. Type=" << std::to_string(in_runner->out_type)
         << " Location=" << std::to_string(in_runner->out_location) << "\n";
@@ -2134,9 +2135,9 @@ void StatTracker::logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_
     else if (dead_ball_reason == static_cast<u8>(DEAD_BALL_REASON::BALL_DEAD))
         // techincally, ball dead is "base reached at time of the throw" + 2 bases.
         // For simplicity, we are assuming the current base == base reached at time of throw, since they should be very similar.
-        in_runner->result_base = std::min<u8>(PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset)) + 2, 4);
+        in_runner->result_base = std::min<u8>(PowerPC::MMU::HostRead<u8>(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset)) + 2, 4);
     else {
-        in_runner->result_base = PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset));
+        in_runner->result_base = PowerPC::MMU::HostRead<u8>(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset));
         //A runner standing on home plate reads as base 0 until the game counts the run, which makes it 4.
         //If the run never counts (a foul, a caught fly, strike three) the runner goes back to their base
         if (in_runner->result_base == 0 && in_runner->initial_base != 0){
@@ -2146,13 +2147,13 @@ void StatTracker::logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_
         //credits no run on the play (running_recordOut sets the flag, processScoreChanges returns),
         //so the runner goes back to their base. Rio Web counts a play's runs from base 4.
         if (in_runner->result_base == 4 && in_runner->initial_base != 0 &&
-            PowerPC::MMU::HostRead_U8(guard, aAB_ForcedOutToEndInning) != 0){
+            PowerPC::MMU::HostRead<u8>(guard, aAB_ForcedOutToEndInning) != 0){
             in_runner->result_base = in_runner->initial_base;
         }
     }
 
-    if (PowerPC::MMU::HostRead_U8(guard, aRunner_Stealing + (in_runner->initial_base * cRunner_Offset)) > in_runner->steal){
-        in_runner->steal = PowerPC::MMU::HostRead_U8(guard, aRunner_Stealing + (in_runner->initial_base * cRunner_Offset));
+    if (PowerPC::MMU::HostRead<u8>(guard, aRunner_Stealing + (in_runner->initial_base * cRunner_Offset)) > in_runner->steal){
+        in_runner->steal = PowerPC::MMU::HostRead<u8>(guard, aRunner_Stealing + (in_runner->initial_base * cRunner_Offset));
         std::cout << "Logging Runner " << std::to_string(in_runner->initial_base) << ": Steal. Type=" << std::to_string(in_runner->steal)<< "\n";
     }
 }

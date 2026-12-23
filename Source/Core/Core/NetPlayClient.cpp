@@ -64,6 +64,7 @@
 #include "Core/IOS/Uids.h"
 #include "Core/Movie.h"
 #include "Core/NetPlayCommon.h"
+#include "Core/RioFunctions.h"
 #include "Core/SyncIdentifier.h"
 #include "Core/System.h"
 #include "DiscIO/Blob.h"
@@ -1540,6 +1541,10 @@ void NetPlayClient::Send(const sf::Packet& packet, const u8 channel_id)
 
 void NetPlayClient::DisplayPlayersPing()
 {
+  // Project Rio: TODO(netplay layer): complete. The stat tracker averages this even when the ping
+  // isn't shown.
+  maxPing = GetPlayersMaxPing();
+
   if (!Config::Get(Config::GFX_SHOW_NETPLAY_PING))
     return;
 
@@ -2488,6 +2493,92 @@ void NetPlayClient::SendTimeBase()
   }
 
   netplay_client->m_timebase_frame++;
+}
+
+// Project Rio: TODO(netplay layer): 2.3.0 stores the checksum in ourChecksum and sends the one from
+// 5 seconds ago as MessageID::Checksum. Until the message exists, desyncs aren't detected.
+void NetPlayClient::SendChecksum(u8 checksumId, u64 frame, u32 checksum)
+{
+}
+
+// Project Rio: TODO(netplay layer): 2.3.0 sends MessageID::GameID when we're the host. Until the
+// message exists, the players of a netplay game don't share a GameID.
+void NetPlayClient::SendGameID(u64 gameId)
+{
+}
+
+// Project Rio: TODO(netplay layer): complete, copied from 2.3.0
+bool NetPlayClient::sIsHost()
+{
+  std::lock_guard lk(crit_netplay_client);
+  return netplay_client && netplay_client->m_local_player &&
+         netplay_client->m_local_player->IsHost();
+}
+
+// Project Rio: TODO(netplay layer): complete, copied from 2.3.0
+bool NetPlayClient::isGolfMode()
+{
+  return netplay_client->m_host_input_authority;
+}
+
+// Project Rio: TODO(netplay layer): complete, copied from 2.3.0
+std::string NetPlayClient::GetNetplayNames(u8 PortInt)
+{
+    // NOTE: this is called every frame from DisplayPlayerNames(), so avoid logging here.
+    if (!Core::IsHumanPort(PortInt))
+        return "";
+
+    // called from the CPU thread, while the netplay thread can change the player list
+    std::lock_guard lk(crit_netplay_client);
+    if (!netplay_client)
+        return "";
+    std::lock_guard lkp(netplay_client->m_crit.players);
+
+    PlayerId pid = netplay_client->m_net_settings.pad_map[PortInt];
+
+    if (pid == 0)  // 0 means unassigned
+        return "";
+
+    auto it = netplay_client->m_players.find(pid);
+    if (it == netplay_client->m_players.end())
+        return "";
+
+    return it->second.name;
+}
+
+// Project Rio: TODO(netplay layer): copied from 2.3.0, but nothing fills in Player::riokey yet
+std::map<int, LocalPlayers::LocalPlayers::Player> NetPlayClient::getNetplayerUserInfo()
+{
+  std::map<int, LocalPlayers::LocalPlayers::Player> NetplayerUserInfo;
+
+  // called from the CPU thread, while the netplay thread can change the player list
+  std::lock_guard lk(crit_netplay_client);
+  if (!netplay_client)
+    return NetplayerUserInfo;
+  std::lock_guard lkp(netplay_client->m_crit.players);
+
+  for (auto& player : netplay_client->m_players)
+  {
+    LocalPlayers::LocalPlayers::Player player_info;
+    player_info.username = player.second.name;
+    player_info.userid = player.second.riokey;
+    int player_port = 0;
+
+    for (int i = 0; i < netplay_client->m_net_settings.pad_map.size(); i++)
+    {
+      if (netplay_client->m_net_settings.pad_map[i] == player.first)
+        player_port = i + 1;
+    }
+    NetplayerUserInfo.emplace(
+        std::pair<int, LocalPlayers::LocalPlayers::Player>(player_port, player_info));
+  }
+  return NetplayerUserInfo;
+}
+
+// Project Rio: TODO(netplay layer): complete, copied from 2.3.0
+u32 NetPlayClient::sGetPlayersMaxPing()
+{
+  return netplay_client->maxPing;
 }
 
 bool NetPlayClient::DoAllPlayersHaveGame()

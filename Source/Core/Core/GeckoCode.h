@@ -36,6 +36,8 @@ public:
   bool enabled = false;
   bool default_enabled = false;
   bool user_defined = false;
+  // Project Rio: one of Rio's own codes. Always active and never written to a game ini.
+  bool built_in_code = false;
 };
 
 bool operator==(const GeckoCode& lhs, const GeckoCode& rhs);
