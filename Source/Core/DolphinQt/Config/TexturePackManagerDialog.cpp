@@ -41,10 +41,11 @@
 #include "Core/Config/GraphicsSettings.h"
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
+#include "Core/System.h"
 
 #include "DolphinQt/Config/ConfigControls/ConfigBool.h"
 
-#include "VideoCommon/HiresTextures.h"
+#include "VideoCommon/TexturePacks.h"
 
 namespace
 {
@@ -769,7 +770,7 @@ std::vector<std::string> TexturePackManagerDialog::CurrentActiveOrder(const Tab&
 
 void TexturePackManagerDialog::UpdateInlineNotice()
 {
-  const bool emulation_running = Core::GetState() != Core::State::Uninitialized;
+  const bool emulation_running = Core::GetState(Core::System::GetInstance()) != Core::State::Uninitialized;
   const GameTag running = CurrentEmulatedGame();
   // Only show the in-emulation warning when the running game's list has actually changed —
   // edits to the other tab don't disturb the live texture cache.
@@ -958,7 +959,7 @@ void TexturePackManagerDialog::OnApply()
   const GameTag running = CurrentEmulatedGame();
   const bool running_list_changed = (running == GameTag::Baseball && baseball_changed) ||
                                     (running == GameTag::Golf && golf_changed);
-  if (running_list_changed && Core::GetState() != Core::State::Uninitialized &&
+  if (running_list_changed && Core::GetState(Core::System::GetInstance()) != Core::State::Uninitialized &&
       Config::Get(Config::GFX_HIRES_TEXTURES))
   {
     Config::SetBaseOrCurrent(Config::GFX_HIRES_TEXTURES, false);
@@ -976,7 +977,7 @@ void TexturePackManagerDialog::OnApply()
 
 TexturePackManagerDialog::GameTag TexturePackManagerDialog::CurrentEmulatedGame() const
 {
-  if (Core::GetState() == Core::State::Uninitialized)
+  if (Core::GetState(Core::System::GetInstance()) == Core::State::Uninitialized)
     return GameTag::Any;
   return GameTagFromHires(DetectCurrentTexturePackGame(SConfig::GetInstance().GetGameID()));
 }
