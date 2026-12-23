@@ -9,6 +9,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 #include <xxhash.h>
 
 #include "Common/CommonPaths.h"
@@ -21,6 +22,7 @@
 #include "VideoCommon/Assets/DirectFilesystemAssetLibrary.h"
 #include "VideoCommon/OnScreenDisplay.h"
 #include "VideoCommon/Resources/CustomResourceManager.h"
+#include "VideoCommon/TexturePacks.h"
 #include "VideoCommon/VideoConfig.h"
 
 constexpr std::string_view s_format_prefix{"tex1_"};
@@ -83,8 +85,14 @@ void HiresTexture::Update()
     return;
   }
 
-  const std::set<std::string> texture_directories = GetTextureDirectoriesForFirstMatchingGameId(
+  // Project Rio: the player's texture packs come first, in their order. The first folder to provide
+  // a texture wins, so the usual User/Load/Textures folders have the lowest priority.
+  std::vector<std::string> texture_directories =
+      GetActiveTexturePackDirectories(SConfig::GetInstance().GetGameID());
+  const std::set<std::string> custom_directories = GetTextureDirectoriesForFirstMatchingGameId(
       File::GetUserPath(D_HIRESTEXTURES_IDX), SConfig::GetInstance().GetGameIDsForTextures());
+  texture_directories.insert(texture_directories.end(), custom_directories.begin(),
+                             custom_directories.end());
 
   constexpr auto extensions = std::to_array<std::string_view>({".png", ".dds"});
 
