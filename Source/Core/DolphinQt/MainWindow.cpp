@@ -20,6 +20,7 @@
 
 #include <fmt/format.h>
 
+#include <chrono>
 #include <future>
 #include <optional>
 #include <utility>
@@ -37,7 +38,9 @@
 
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
+#include "Common/HttpRequest.h"
 #include "Common/ScopeGuard.h"
+#include "Common/TagSet.h"
 #include "Common/Version.h"
 #include "Common/WindowSystemInfo.h"
 
@@ -61,6 +64,7 @@
 #include "Core/HW/Wiimote.h"
 #include "Core/HotkeyManager.h"
 #include "Core/IOS/USB/Bluetooth/BTEmu.h"
+#include "Core/LocalPlayersConfig.h"
 #include "Core/Movie.h"
 #include "Core/NetPlayClient.h"
 #include "Core/NetPlayProto.h"
@@ -1433,9 +1437,31 @@ void MainWindow::ShowGraphicsWindow()
 
 void MainWindow::ShowNetPlaySetupDialog()
 {
+  // Project Rio: validate the Rio account
+  Common::HttpRequest http{std::chrono::minutes{3}};
+  if (LocalPlayers::m_online_player.ValidateAccount(http) == LocalPlayers::LocalPlayers::Invalid)
+  {
+    ModalMessageBox::critical(
+        this, tr("Error"),
+        tr("The Username and Rio Key of the Online Player could not be validated. You must make a "
+           "Rio account to access online play.\n\n"
+           "To access online play, please follow these steps:\n"
+           "- open the \"Rio Config\" tab and click the \"Add Player\" button.\n"
+           "- click \"Create Account\" and create a Rio account through the Project Rio website.\n"
+           "- make sure to verify your email and receive your Rio Key.\n"
+           "- enter your username and Rio Key into the appropriate text boxes, then click "
+           "\"Save\".\n"
+           "- set the \"Online Player\" combo box to your newly added account."));
+    return;
+  }
+
   m_netplay_setup_dialog->show();
   m_netplay_setup_dialog->raise();
   m_netplay_setup_dialog->activateWindow();
+
+  // Project Rio
+  m_user_tagsets = m_netplay_setup_dialog->assignOnlineAccount(LocalPlayers::m_online_player);
+  m_active_account.SetUserInfo(LocalPlayers::m_online_player);
 }
 
 void MainWindow::ShowNetPlayBrowser()
@@ -1627,6 +1653,8 @@ void MainWindow::NetPlayInit()
   connect(m_netplay_dialog, &NetPlayDialog::rejected, this, &MainWindow::NetPlayQuit);
   connect(m_netplay_setup_dialog, &NetPlaySetupDialog::Join, this, &MainWindow::NetPlayJoin);
   connect(m_netplay_setup_dialog, &NetPlaySetupDialog::Host, this, &MainWindow::NetPlayHost);
+  // Project Rio
+  connect(m_netplay_setup_dialog, &NetPlaySetupDialog::JoinBrowser, this, &MainWindow::NetPlayJoin);
 #ifdef USE_DISCORD_PRESENCE
   connect(m_netplay_discord, &DiscordHandler::Join, this, &MainWindow::NetPlayJoin);
 
@@ -1677,7 +1705,6 @@ bool MainWindow::NetPlayJoin()
 
   const std::string traversal_host = Config::Get(Config::NETPLAY_TRAVERSAL_SERVER);
   const u16 traversal_port = Config::Get(Config::NETPLAY_TRAVERSAL_PORT);
-  const std::string nickname = Config::Get(Config::NETPLAY_NICKNAME);
   const std::string network_mode = Config::Get(Config::NETPLAY_NETWORK_MODE);
   const bool host_input_authority = network_mode == "hostinputauthority" || network_mode == "golf";
 
@@ -1685,14 +1712,19 @@ bool MainWindow::NetPlayJoin()
   {
     server->SetHostInputAuthority(host_input_authority);
     server->AdjustPadBufferSize(Config::Get(Config::NETPLAY_BUFFER_SIZE));
+
+    // Project Rio
+    const auto tagset = m_netplay_setup_dialog->GetTagSet();
+    server->SetTagSet(tagset.has_value(), tagset.has_value() ? tagset->id : 0);
   }
 
-  // Create Client
+  // Create Client (Project Rio: with the Rio account and its game modes)
   const bool is_hosting_netplay = server != nullptr;
   Settings::Instance().ResetNetPlayClient(new NetPlay::NetPlayClient(
-      host_ip, host_port, m_netplay_dialog, nickname,
+      host_ip, host_port, m_netplay_dialog,
       NetPlay::NetTraversalConfig{is_hosting_netplay ? false : is_traversal, traversal_host,
-                                  traversal_port}));
+                                  traversal_port},
+      &m_active_account, &m_user_tagsets));
 
   if (!Settings::Instance().GetNetPlayClient()->IsConnected())
   {
@@ -1701,7 +1733,7 @@ bool MainWindow::NetPlayJoin()
   }
 
   m_netplay_setup_dialog->close();
-  m_netplay_dialog->show(nickname, is_traversal);
+  m_netplay_dialog->show(is_traversal);
 
   return true;
 }

@@ -7,6 +7,7 @@
 #include <QStringList>
 
 #include <array>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -16,6 +17,7 @@
 #endif  // USE_RETRO_ACHIEVEMENTS
 
 #include "Core/Boot/Boot.h"
+#include "Core/LocalPlayers.h"
 #include "DolphinQt/FIFO/FIFOPlayerWindow.h"
 
 class QMenu;
@@ -67,6 +69,11 @@ class System;
 namespace DiscIO
 {
 enum class Region;
+}
+
+namespace Tag
+{
+class TagSet;
 }
 
 namespace UICommon
@@ -270,6 +277,9 @@ private:
   NetPlayDialog* m_netplay_dialog;
   DiscordHandler* m_netplay_discord;
   NetPlaySetupDialog* m_netplay_setup_dialog;
+  // Project Rio: the online player's account and game modes, which the netplay client points to
+  LocalPlayers::LocalPlayers::Player m_active_account;
+  std::map<int, Tag::TagSet> m_user_tagsets;
   static constexpr int num_gc_controllers = 4;
   std::array<GCTASInputWindow*, num_gc_controllers> m_gc_tas_input_windows{};
   std::array<GBATASInputWindow*, num_gc_controllers> m_gba_tas_input_windows{};
