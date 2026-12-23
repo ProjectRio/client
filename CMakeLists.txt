@@ -5,9 +5,17 @@ cmake_minimum_required(VERSION 3.25...4.2.1)
 
 cmake_policy(SET CMP0080 OLD) # allow using BundleUtilities at configure time
 
-# Minimum OS X version.
-# This is inserted into the Info.plist as well.
-set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0.0" CACHE STRING "")
+# Project Rio: the oldest macOS Rio runs on. The Qt libraries we bundle need macOS 14, and Xcode 27
+# can't build for anything older than macOS 12. This goes in the bundle's Info.plist, which the
+# updater checks.
+set(RIO_MACOS_MINIMUM_VERSION "14.0")
+# Build everything for that macOS, MoltenVK and the updater included. A build folder configured
+# before the minimum went up still has the old target in its cache, so raise that one too.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "${RIO_MACOS_MINIMUM_VERSION}" CACHE STRING "")
+if(CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS RIO_MACOS_MINIMUM_VERSION)
+  message(STATUS "Raising CMAKE_OSX_DEPLOYMENT_TARGET from ${CMAKE_OSX_DEPLOYMENT_TARGET} to ${RIO_MACOS_MINIMUM_VERSION}")
+  set(CMAKE_OSX_DEPLOYMENT_TARGET "${RIO_MACOS_MINIMUM_VERSION}" CACHE STRING "" FORCE)
+endif()
 
 # When we don't set a sysroot, AppleClang will put /usr/local/include at a higher
 # priority than -isystem paths, which can cause weird include issues in Externals
