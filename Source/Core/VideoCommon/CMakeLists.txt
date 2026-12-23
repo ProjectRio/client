@@ -164,6 +164,7 @@ add_library(videocommon
   Resources/TextureDataResource.h
   Resources/TexturePool.cpp
   Resources/TexturePool.h
+  RioCamController.h
   ShaderCache.cpp
   ShaderCache.h
   ShaderCompileUtils.cpp
