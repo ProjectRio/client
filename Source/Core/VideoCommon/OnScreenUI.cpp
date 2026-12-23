@@ -319,7 +319,9 @@ void OnScreenUI::DrawDebugText()
   if (Config::Get(Config::GFX_SHOW_NETPLAY_MESSAGES) && g_netplay_chat_ui)
     g_netplay_chat_ui->Display();
 
-  if (Config::Get(Config::NETPLAY_GOLF_MODE_OVERLAY) && g_netplay_golf_ui)
+  // Project Rio: golf mode switches by itself, so the overlay is only for debugging
+  if (Config::Get(Config::NETPLAY_GOLF_MODE_OVERLAY) && g_netplay_golf_ui &&
+      Config::Get(Config::MAIN_ENABLE_DEBUGGING))
     g_netplay_golf_ui->Display();
 
   if (g_ActiveConfig.bOverlayProjStats)
