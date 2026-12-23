@@ -1,0 +1,11 @@
+#!/usr/bin/env xdg-open
+[Desktop Entry]
+Version=1.0
+Icon=ProjectRio
+Exec=dolphin-emu
+Terminal=false
+Type=Application
+Categories=Game;Emulator;
+Name=Project Rio
+GenericName=Wii/GameCube Emulator
+Comment=A Wii/GameCube Emulator
