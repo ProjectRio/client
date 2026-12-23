@@ -200,33 +200,7 @@ jobs:
         with:
           cache-name: linux-${{ matrix.arch }}
       - name: "Install prerequisites"
-        # Only what has to come from the system. CMake builds the rest from Externals.
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            gettext \
-            ninja-build \
-            pkg-config \
-            qt6-base-dev \
-            qt6-base-private-dev \
-            qt6-svg-dev \
-            qt6-xdgdesktopportal-platformtheme \
-            libasound2-dev \
-            libavcodec-dev \
-            libavformat-dev \
-            libavutil-dev \
-            libbluetooth-dev \
-            libcurl4-openssl-dev \
-            libegl-dev \
-            libevdev-dev \
-            libpulse-dev \
-            libswresample-dev \
-            libswscale-dev \
-            libudev-dev \
-            libx11-dev \
-            libxi-dev \
-            libxrandr-dev \
-            xvfb
+        run: .github/scripts/install-linux-packages.sh
       - name: "Build"
         run: |
           # The runner has LLVM installed. CMake would use it to show the JIT's output in the debugger,
