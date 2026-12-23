@@ -1,7 +1,15 @@
 cmake_minimum_required(VERSION 3.13)
 
 # for revision info
-if(GIT_FOUND)
+# Project Rio: a build without a Git checkout, such as the Flatpak, is told which commit it's
+# building. Netplay only accepts an exact revision match, so it needs the same value as every other
+# platform.
+if(RIO_SCM_REVISION)
+  set(DOLPHIN_WC_REVISION "${RIO_SCM_REVISION}")
+  set(DOLPHIN_WC_DESCRIBE "${RIO_SCM_REVISION}")
+  set(DOLPHIN_WC_BRANCH "master")
+  set(DOLPHIN_WC_COMMITS_AHEAD_MASTER 0)
+elseif(GIT_FOUND)
   # defines DOLPHIN_WC_REVISION
   execute_process(WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} COMMAND ${GIT_EXECUTABLE} rev-parse HEAD
       OUTPUT_VARIABLE DOLPHIN_WC_REVISION
@@ -28,6 +36,13 @@ if(GIT_FOUND)
     OUTPUT_VARIABLE DOLPHIN_WC_TAG
     OUTPUT_STRIP_TRAILING_WHITESPACE
     ERROR_QUIET)
+
+  # Project Rio: release builds check out a tag, which has no branch, so Git reports HEAD. Label
+  # them like a build of master, or they'd show "[HEAD]" in the title bar.
+  if(DOLPHIN_WC_BRANCH STREQUAL "HEAD")
+    set(DOLPHIN_WC_BRANCH "master")
+    set(DOLPHIN_WC_COMMITS_AHEAD_MASTER 0)
+  endif()
 endif()
 
 string(TIMESTAMP DOLPHIN_WC_BUILD_DATE "%Y-%m-%d" UTC)
@@ -36,6 +51,15 @@ string(TIMESTAMP DOLPHIN_WC_BUILD_DATE "%Y-%m-%d" UTC)
 set(DOLPHIN_VERSION_MAJOR "2609")
 set(DOLPHIN_VERSION_MINOR "2")
 set(DOLPHIN_VERSION_PATCH ${DOLPHIN_WC_REVISION})
+
+# Project Rio: Rio's own version number, for the macOS bundles. RIO_REV_STR in Version.cpp is the
+# only place it is set.
+file(STRINGS "${PROJECT_SOURCE_DIR}/Source/Core/Common/Version.cpp" RIO_VERSION
+  REGEX "^#define RIO_REV_STR ")
+string(REGEX REPLACE "^#define RIO_REV_STR \"(.*)\"$" "\\1" RIO_VERSION "${RIO_VERSION}")
+if(NOT RIO_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+  message(FATAL_ERROR "RIO_REV_STR in Version.cpp must be exactly three numbers, not '${RIO_VERSION}'")
+endif()
 
 # If Dolphin is not built from a Git repository, default the version info to
 # reasonable values.
