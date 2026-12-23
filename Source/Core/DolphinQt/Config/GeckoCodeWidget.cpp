@@ -15,9 +15,11 @@
 #include <QIcon>
 #endif  // USE_RETRO_ACHIEVEMENTS
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
 #include <QPushButton>
+#include <QScrollBar>
 #ifdef USE_RETRO_ACHIEVEMENTS
 #include <QStyle>
 #endif  // USE_RETRO_ACHIEVEMENTS
@@ -79,12 +81,25 @@ void GeckoCodeWidget::ChangeGame(std::string game_id, std::string gametdb_id,
 
 GeckoCodeWidget::~GeckoCodeWidget() = default;
 
+void GeckoCodeWidget::showEvent(QShowEvent* event)
+{
+  // Project Rio: this widget is kept alive between openings (the Mods dialog is created once and
+  // reused), so re-read the ini every time it's shown to pick up codes added since (e.g. by
+  // CGecko).
+  LoadCodes();
+  QWidget::showEvent(event);
+}
+
 void GeckoCodeWidget::CreateWidgets()
 {
   m_warning = new CheatWarningWidget(m_game_id, m_restart_required, this);
 #ifdef USE_RETRO_ACHIEVEMENTS
   m_hc_warning = new HardcoreWarningWidget(this);
 #endif  // USE_RETRO_ACHIEVEMENTS
+  // Project Rio
+  m_search_box = new QLineEdit;
+  m_search_box->setPlaceholderText(tr("Search codes..."));
+  m_search_box->setClearButtonEnabled(true);
   m_code_list = new QtUtils::MinimumSizeHintWidget<QListWidget>;
   m_name_label = new QLabel;
   m_creator_label = new QLabel;
@@ -98,7 +113,9 @@ void GeckoCodeWidget::CreateWidgets()
   m_code_description = new QTextEdit;
   m_code_description->setFont(monospace);
   m_code_description->setReadOnly(true);
-  m_code_description->setFixedHeight(line_height * 5);
+  // Project Rio: a taller description, with a permanent scroll bar to stop it auto-scrolling
+  m_code_description->setFixedHeight(line_height * 10);
+  m_code_description->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
 
   m_code_view = new QTextEdit;
   m_code_view->setFont(monospace);
@@ -113,14 +130,13 @@ void GeckoCodeWidget::CreateWidgets()
 
   m_cheat_code_editor = new CheatCodeEditor(this);
 
-  m_download_codes->setToolTip(tr("Download Codes from the WiiRD Database"));
-
   auto* const layout = new QVBoxLayout{this};
 
   layout->addWidget(m_warning);
 #ifdef USE_RETRO_ACHIEVEMENTS
   layout->addWidget(m_hc_warning);
 #endif  // USE_RETRO_ACHIEVEMENTS
+  layout->addWidget(m_search_box);
   layout->addWidget(m_code_list);
 
   auto* info_layout = new QFormLayout;
@@ -140,6 +156,7 @@ void GeckoCodeWidget::CreateWidgets()
   layout->addLayout(info_layout);
   layout->addWidget(m_code_description);
   layout->addWidget(m_code_view);
+  m_code_view->hide();  // Project Rio: show the longer description instead of the raw code
 
   QHBoxLayout* btn_layout = new QHBoxLayout;
 
@@ -162,6 +179,7 @@ void GeckoCodeWidget::ConnectWidgets()
   connect(m_code_list, &QListWidget::customContextMenuRequested, this,
           &GeckoCodeWidget::OnContextMenuRequested);
 
+  connect(m_search_box, &QLineEdit::textChanged, this, &GeckoCodeWidget::FilterList);
   connect(m_add_code, &QPushButton::clicked, this, &GeckoCodeWidget::AddCode);
   connect(m_remove_code, &QPushButton::clicked, this, &GeckoCodeWidget::RemoveCode);
   connect(m_edit_code, &QPushButton::clicked, this, &GeckoCodeWidget::EditCode);
@@ -202,6 +220,10 @@ void GeckoCodeWidget::OnSelectionChanged()
   for (const auto& line : code.notes)
     m_code_description->append(QString::fromStdString(line));
 
+  // Project Rio: start at the top of the description
+  QScrollBar* scroll_bar = m_code_description->verticalScrollBar();
+  scroll_bar->setValue(scroll_bar->minimum());
+
   m_code_view->clear();
 
   for (const auto& c : code.codes)
@@ -217,6 +239,7 @@ void GeckoCodeWidget::OnItemChanged(QListWidgetItem* item)
     Gecko::SetActiveCodes(m_gecko_codes, m_game_id, m_game_revision);
 
   UpdateToggleButton();
+  MakeEnabledList();
   SaveCodes();
 }
 
@@ -293,6 +316,14 @@ void GeckoCodeWidget::LoadCodes()
   m_remove_code->setEnabled(false);
   m_download_codes->setEnabled(!m_game_id.empty());
 
+  // Project Rio: say which game's codes the button downloads
+  if (m_game_id == "GYQE01")
+    m_download_codes->setToolTip(tr("Download Mario Superstar Baseball Codes"));
+  else if (m_game_id == "GFTE01")
+    m_download_codes->setToolTip(tr("Download Mario Golf Toadstool Tour Codes"));
+  else
+    m_download_codes->setToolTip(tr("Download Codes from WiiRD Database"));
+
   UpdateList();
 }
 
@@ -343,7 +374,10 @@ void GeckoCodeWidget::SortDisabledCodesFirst()
 
 bool GeckoCodeWidget::IsEveryCodeEnabled()
 {
-  return std::ranges::all_of(m_gecko_codes, &Gecko::GeckoCode::enabled);
+  // Project Rio: built-in codes aren't in the list, so they don't count
+  return std::ranges::all_of(m_gecko_codes, [](const Gecko::GeckoCode& code) {
+    return code.enabled || code.built_in_code;
+  });
 }
 
 void GeckoCodeWidget::UpdateToggleButton()
@@ -353,7 +387,7 @@ void GeckoCodeWidget::UpdateToggleButton()
   else
     m_toggle_all_codes->setText(tr("Enable All"));
 
-  m_toggle_all_codes->setDisabled(m_gecko_codes.empty());
+  m_toggle_all_codes->setDisabled(m_code_list->count() == 0);
 }
 
 void GeckoCodeWidget::OnListReordered()
@@ -382,6 +416,10 @@ void GeckoCodeWidget::UpdateList()
   for (size_t i = 0; i < m_gecko_codes.size(); i++)
   {
     const auto& code = m_gecko_codes[i];
+
+    // Project Rio: the codes Rio turns on itself aren't the player's to change
+    if (code.built_in_code)
+      continue;
 
     auto* item = new QListWidgetItem(QString::fromStdString(code.name)
                                          .replace(QStringLiteral("&lt;"), QChar::fromLatin1('<'))
@@ -412,6 +450,38 @@ void GeckoCodeWidget::UpdateList()
 
   m_code_list->setDragDropMode(QAbstractItemView::InternalMove);
   UpdateToggleButton();
+  FilterList(m_search_box->text());
+  MakeEnabledList();
+}
+
+// Project Rio
+void GeckoCodeWidget::FilterList(const QString& text)
+{
+  for (int i = 0; i < m_code_list->count(); i++)
+  {
+    QListWidgetItem* item = m_code_list->item(i);
+    item->setHidden(!text.isEmpty() && !item->text().contains(text, Qt::CaseInsensitive));
+  }
+}
+
+// Project Rio: lists the enabled codes in the code list's tooltip
+void GeckoCodeWidget::MakeEnabledList()
+{
+  QStringList enabled_codes;
+  for (const auto& code : m_gecko_codes)
+  {
+    if (code.enabled && !code.built_in_code)
+      enabled_codes.push_back(QString::fromStdString(code.name));
+  }
+
+  if (enabled_codes.empty())
+  {
+    m_code_list->setToolTip(tr("\nNo Codes Currently Enabled"));
+    return;
+  }
+
+  m_code_list->setToolTip(
+      tr("\nCurrently Enabled Codes: \n- %1").arg(enabled_codes.join(QStringLiteral("\n- "))));
 }
 
 void GeckoCodeWidget::DownloadCodes()
@@ -439,6 +509,7 @@ void GeckoCodeWidget::DownloadCodes()
   }
 
   size_t added_count = 0;
+  size_t updated_count = 0;
 
   for (const auto& code : codes)
   {
@@ -446,8 +517,14 @@ void GeckoCodeWidget::DownloadCodes()
 
     if (it == m_gecko_codes.end())
     {
+      // Project Rio: a changed code replaces the one with the same name
+      const size_t replaced_count = std::erase_if(
+          m_gecko_codes, [&code](const Gecko::GeckoCode& c) { return c.name == code.name; });
+      updated_count += replaced_count;
+
       m_gecko_codes.push_back(code);
-      added_count++;
+      if (replaced_count == 0)
+        added_count++;
     }
   }
 
@@ -456,8 +533,9 @@ void GeckoCodeWidget::DownloadCodes()
 
   ModalMessageBox::information(
       this, tr("Download complete"),
-      tr("Downloaded %1 codes. (added %2)")
-          .arg(QString::number(codes.size()), QString::number(added_count)));
+      tr("Downloaded %1 codes. (added %2, updated %3)")
+          .arg(QString::number(codes.size()), QString::number(added_count),
+               QString::number(updated_count)));
 }
 
 void GeckoCodeWidget::ToggleAllCodes()
@@ -471,10 +549,12 @@ void GeckoCodeWidget::ToggleAllCodes()
     // file once per code.
     QSignalBlocker blocker(m_code_list);
 
-    for (int i = 0; i < static_cast<int>(m_gecko_codes.size()); ++i)
+    // Project Rio: go by the list's items, as it leaves out the built-in codes
+    for (int i = 0; i < m_code_list->count(); ++i)
     {
-      m_gecko_codes[i].enabled = new_state;
-      m_code_list->item(i)->setCheckState(new_check_state);
+      QListWidgetItem* const item = m_code_list->item(i);
+      m_gecko_codes[item->data(Qt::UserRole).toInt()].enabled = new_state;
+      item->setCheckState(new_check_state);
     }
   }
 

@@ -110,6 +110,8 @@ add_executable(dolphin-emu
   Config/GamecubeControllersWidget.h
   Config/GeckoCodeWidget.cpp
   Config/GeckoCodeWidget.h
+  Config/GeckoDialog.cpp
+  Config/GeckoDialog.h
   Config/Graphics/AdvancedWidget.cpp
   Config/Graphics/AdvancedWidget.h
   Config/Graphics/EnhancementsWidget.cpp
