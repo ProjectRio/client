@@ -7,6 +7,7 @@
 #include <QStringList>
 
 #include <array>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -16,6 +17,7 @@
 #endif  // USE_RETRO_ACHIEVEMENTS
 
 #include "Core/Boot/Boot.h"
+#include "Core/LocalPlayers.h"
 #include "DolphinQt/FIFO/FIFOPlayerWindow.h"
 
 class QMenu;
@@ -35,9 +37,11 @@ class GameCount;
 class GameList;
 class GBATASInputWindow;
 class GCTASInputWindow;
+class GeckoDialog;
 class HotkeyScheduler;
 class InfinityBaseWindow;
 class JITWidget;
+class LocalPlayersWindow;
 class LogConfigWidget;
 class LogWidget;
 class MappingWindow;
@@ -51,6 +55,7 @@ class RenderWidget;
 class SearchBar;
 class SettingsWindow;
 class SkylanderPortalWindow;
+class TexturePackManagerDialog;
 class ThreadWidget;
 class ToolBar;
 class WatchWidget;
@@ -67,6 +72,11 @@ class System;
 namespace DiscIO
 {
 enum class Region;
+}
+
+namespace Tag
+{
+class TagSet;
 }
 
 namespace UICommon
@@ -187,6 +197,12 @@ private:
   void ShowCheatsManager();
   void ShowRiivolutionBootWidget(const UICommon::GameFile& game);
 
+  // Project Rio
+  void ShowLocalPlayersWindow();
+  void ShowGeckoCodes();
+  void ShowTexturePackManager();
+  void ShowDiscordMenu();
+
 #ifdef USE_RETRO_ACHIEVEMENTS
   void ShowAchievementsWindow();
   void ShowAchievementSettings();
@@ -211,6 +227,8 @@ private:
   void OnStopRecording();
   void OnExportRecording();
   void OnActivateChat();
+  void OnChatSnapLeft();   // Project Rio
+  void OnChatSnapRight();  // Project Rio
   void OnRequestGolfControl();
   void ShowTASInput();
   void ShowOSDWindow();
@@ -264,10 +282,19 @@ private:
   MappingWindow* m_hotkey_window = nullptr;
   FreeLookWindow* m_freelook_window = nullptr;
 
+  // Project Rio
+  GeckoDialog* m_gecko_dialog = nullptr;
+  TexturePackManagerDialog* m_texture_pack_dialog = nullptr;
+  LocalPlayersWindow* m_local_players_window = nullptr;
+  QMenu* discord_menu = nullptr;
+
   HotkeyScheduler* m_hotkey_scheduler;
   NetPlayDialog* m_netplay_dialog;
   DiscordHandler* m_netplay_discord;
   NetPlaySetupDialog* m_netplay_setup_dialog;
+  // Project Rio: the online player's account and game modes, which the netplay client points to
+  LocalPlayers::LocalPlayers::Player m_active_account;
+  std::map<int, Tag::TagSet> m_user_tagsets;
   static constexpr int num_gc_controllers = 4;
   std::array<GCTASInputWindow*, num_gc_controllers> m_gc_tas_input_windows{};
   std::array<GBATASInputWindow*, num_gc_controllers> m_gba_tas_input_windows{};

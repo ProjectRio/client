@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -60,6 +61,7 @@
 #include "Core/IOS/Uids.h"
 #include "Core/NetPlayClient.h"  //for NetPlayUI
 #include "Core/NetPlayCommon.h"
+#include "Core/RioFunctions.h"
 #include "Core/SyncIdentifier.h"
 
 #include "DiscIO/Enums.h"
@@ -87,8 +89,17 @@
 
 namespace NetPlay
 {
+// Project Rio: lets the stat tracker ask the server about desyncs from the CPU thread
+static std::mutex crit_netplay_server;
+static NetPlayServer* netplay_server = nullptr;
+
 NetPlayServer::~NetPlayServer()
 {
+  {
+    std::lock_guard lk(crit_netplay_server);
+    netplay_server = nullptr;
+  }
+
   if (is_connected)
   {
     m_do_loop = false;
@@ -131,6 +142,11 @@ NetPlayServer::NetPlayServer(const u16 port, const bool forward_port, NetPlayUI*
   m_gba_config.fill({});
   m_wiimote_map.fill(0);
 
+  // Project Rio: clear any netplay game options left over from a previous session in this process
+  // so a stale value can't apply before the host toggles/syncs them. The host's per-session
+  // checkbox state drives these via AdjustNightStadium/AdjustReplays.
+  Gecko::resetNetplayGameOptions();
+
   if (traversal_config.use_traversal)
   {
     if (!Common::EnsureTraversalClient(traversal_config.traversal_host,
@@ -166,8 +182,12 @@ NetPlayServer::NetPlayServer(const u16 port, const bool forward_port, NetPlayUI*
   {
     is_connected = true;
     m_do_loop = true;
+    {
+      std::lock_guard lk(crit_netplay_server);
+      netplay_server = this;
+    }
     m_thread = std::thread(&NetPlayServer::ThreadFunc, this);
-    m_target_buffer_size = 5;
+    m_target_buffer_size = 8;  // Project Rio: 5 in Dolphin
     m_chunked_data_thread = std::thread(&NetPlayServer::ChunkedDataThreadFunc, this);
 
 #ifdef USE_UPNP
@@ -451,6 +471,7 @@ ConnectionError NetPlayServer::OnConnect(ENetPeer* incoming_connection, sf::Pack
 
   received_packet >> new_player.revision;
   received_packet >> new_player.name;
+  received_packet >> new_player.riokey;  // Project Rio
 
   if (StringUTF8CodePointCount(new_player.name) > MAX_NAME_LENGTH)
     return ConnectionError::NameTooLong;
@@ -466,7 +487,7 @@ ConnectionError NetPlayServer::OnConnect(ENetPeer* incoming_connection, sf::Pack
 
   // tell other players a new player joined
   SendResponseToAllPlayers(MessageID::PlayerJoin, new_player.pid, new_player.name,
-                           new_player.revision);
+                           new_player.riokey, new_player.revision);
 
   // tell new client they connected and their ID
   SendResponseToPlayer(new_player, MessageID::ConnectionSuccessful, new_player.pid);
@@ -489,11 +510,28 @@ ConnectionError NetPlayServer::OnConnect(ENetPeer* incoming_connection, sf::Pack
   for (const auto& existing_player : std::views::values(m_players))
   {
     SendResponseToPlayer(new_player, MessageID::PlayerJoin, existing_player.pid,
-                         existing_player.name, existing_player.revision);
+                         existing_player.name, existing_player.riokey, existing_player.revision);
 
     SendResponseToPlayer(new_player, MessageID::GameStatus, existing_player.pid,
                          static_cast<u8>(existing_player.game_status));
   }
+
+  // Project Rio: send Game Mode state
+  int tagset_id = m_tagset_id.has_value() ? m_tagset_id.value() : 0;
+  SendResponseToPlayer(new_player, MessageID::GameMode, m_tagset_id.has_value(), tagset_id);
+
+  // send night stadium state
+  SendResponseToPlayer(new_player, MessageID::NightStadium, m_current_night_value);
+
+  // send disable replays state
+  SendResponseToPlayer(new_player, MessageID::DisableReplays, m_current_disable_replays_value);
+
+  // send fast reset from HUD state
+  SendResponseToPlayer(new_player, MessageID::FastResetFromHUD,
+                       m_current_fast_reset_from_HUD_value);
+
+  // send input authority state
+  SendResponseToPlayer(new_player, MessageID::HostInputAuthority, m_host_input_authority);
 
   if (Config::Get(Config::NETPLAY_ENABLE_QOS))
     new_player.qos_session = Common::QoSSession(new_player.socket);
@@ -554,6 +592,14 @@ unsigned int NetPlayServer::OnDisconnect(const Client& player)
     ChunkedDataAbort();
     m_dialog->OnGameStartAborted();
     m_start_pending = false;
+  }
+
+  // Project Rio: don't keep a fast reset HUD sync waiting on a player who left
+  {
+    std::lock_guard lkg(m_crit.game);
+    m_fast_reset_hud_reports.erase(pid);
+    if (m_fast_reset_hud_pending.erase(pid) > 0)
+      FinishFastResetHUDSyncIfReady();
   }
 
   sf::Packet spac;
@@ -686,6 +732,10 @@ void NetPlayServer::AdjustPadBufferSize(unsigned int size)
 {
   std::lock_guard lkg(m_crit.game);
 
+  // Project Rio: the buffer is never smaller than 8
+  if (size < 8)
+    size = 8;
+
   m_target_buffer_size = size;
 
   // not needed on clients with host input authority
@@ -698,6 +748,172 @@ void NetPlayServer::AdjustPadBufferSize(unsigned int size)
 
     SendAsyncToClients(std::move(spac));
   }
+}
+
+// Project Rio: the host's lobby options
+// called from ---GUI--- thread
+void NetPlayServer::AdjustNightStadium(const bool is_night)
+{
+  std::lock_guard lkg(m_crit.game);
+  m_current_night_value = is_night;
+
+  // Apply on the host directly so the code-sync build (LoadCodes with is_netplay=true) reads the
+  // correct value without depending on the host's loopback client processing the broadcast first.
+  Gecko::setNightStadiumNetplay(is_night);
+
+  // tell clients to change night stadium
+  sf::Packet spac;
+  spac << MessageID::NightStadium;
+  spac << m_current_night_value;
+
+  SendAsyncToClients(std::move(spac));
+}
+
+// called from ---GUI--- thread
+void NetPlayServer::AdjustReplays(const bool disable)
+{
+  std::lock_guard lkg(m_crit.game);
+  m_current_disable_replays_value = disable;
+
+  // Apply on the host directly so the code-sync build (LoadCodes with is_netplay=true) reads the
+  // correct value without depending on the host's loopback client processing the broadcast first.
+  Gecko::setDisableReplaysNetplay(disable);
+
+  // tell clients to change disable replays
+  sf::Packet spac;
+  spac << MessageID::DisableReplays;
+  spac << m_current_disable_replays_value;
+
+  SendAsyncToClients(std::move(spac));
+}
+
+// called from ---GUI--- thread
+void NetPlayServer::AdjustFastResetFromHUD(const bool load_from_hud)
+{
+  std::lock_guard lkg(m_crit.game);
+  m_current_fast_reset_from_HUD_value = load_from_hud;
+
+  if (load_from_hud)
+    BeginFastResetHUDSync();
+  else
+    CancelFastResetHUDSync();
+
+  // Disabling takes effect on the clients right away. Enabling only asks every client to report
+  // its HUD file; the clients enable once the HUD to boot from has been picked.
+  sf::Packet spac;
+  spac << MessageID::FastResetFromHUD;
+  spac << m_current_fast_reset_from_HUD_value;
+
+  SendAsyncToClients(std::move(spac));
+}
+
+void NetPlayServer::BeginFastResetHUDSync()
+{
+  std::lock_guard lkg(m_crit.game);
+  std::lock_guard lkp(m_crit.players);
+
+  m_fast_reset_hud_reports.clear();
+  m_fast_reset_hud_pending.clear();
+
+  // Only players on a port report their HUD, so a spectator's file can't be picked. Spectators
+  // still get the selected HUD and boot from it with everyone else.
+  for (const PlayerId pid : m_pad_map)
+  {
+    if (pid != 0 && m_players.contains(pid))
+      m_fast_reset_hud_pending.insert(pid);
+  }
+
+  // With nobody on a port, ask everyone so the sync still finishes.
+  if (m_fast_reset_hud_pending.empty())
+  {
+    for (const auto& player : m_players)
+      m_fast_reset_hud_pending.insert(player.first);
+  }
+
+  m_fast_reset_hud_sync_active = true;
+}
+
+void NetPlayServer::CancelFastResetHUDSync()
+{
+  std::lock_guard lkg(m_crit.game);
+
+  m_fast_reset_hud_sync_active = false;
+  m_fast_reset_hud_pending.clear();
+  m_fast_reset_hud_reports.clear();
+}
+
+// called from ---NETPLAY--- thread
+void NetPlayServer::FinishFastResetHUDSyncIfReady()
+{
+  std::lock_guard lkg(m_crit.game);
+
+  if (!m_fast_reset_hud_sync_active || !m_fast_reset_hud_pending.empty())
+    return;
+
+  // Clients can hold different "latest" HUDs when they noticed a desync or crash at different
+  // times. Boot everyone from the earliest one, which every client is known to have reached.
+  // Event numbers only compare within one game, so HUDs from a different game than the
+  // reference (the host's, else the first valid one) are left out.
+  const FastResetHUDReport* selected = nullptr;
+  PlayerId selected_pid = 0;
+  const auto host_report = m_fast_reset_hud_reports.find(1);
+  if (host_report != m_fast_reset_hud_reports.end() && host_report->second.valid)
+  {
+    selected = &host_report->second;
+    selected_pid = host_report->first;
+  }
+  for (const auto& [pid, report] : m_fast_reset_hud_reports)
+  {
+    if (!report.valid)
+      continue;
+    if (!selected)
+    {
+      selected = &report;
+      selected_pid = pid;
+    }
+    else if (report.game_id == selected->game_id && report.event_order < selected->event_order)
+    {
+      selected = &report;
+      selected_pid = pid;
+    }
+  }
+
+  sf::Packet spac;
+  spac << MessageID::FastResetHUDSelected;
+  spac << (selected != nullptr);
+  if (selected)
+  {
+    std::string source_name;
+    {
+      std::lock_guard lkp(m_crit.players);
+      const auto it = m_players.find(selected_pid);
+      if (it != m_players.end())
+        source_name = it->second.name;
+    }
+    INFO_LOG_FMT(NETPLAY, "Fast reset: using the HUD of player {} (event {})", selected_pid,
+                 selected->event_num);
+    spac << source_name;
+    spac << selected->event_num;
+    spac << selected->hud_json;
+  }
+  SendToClients(spac);
+
+  CancelFastResetHUDSync();
+}
+
+// called from ---GUI--- thread
+void NetPlayServer::SetTagSet(bool exists, int tagset_id)
+{
+  m_tagset_id = exists ? std::make_optional(tagset_id) : std::nullopt;
+
+  // tell clients about the new value
+  int temp_tagset_id = m_tagset_id.has_value() ? m_tagset_id.value() : 0;
+  sf::Packet spac;
+  spac << MessageID::GameMode;
+  spac << m_tagset_id.has_value();
+  spac << temp_tagset_id;
+
+  SendAsyncToClients(std::move(spac));
 }
 
 void NetPlayServer::SetHostInputAuthority(const bool enable)
@@ -785,6 +1001,199 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
     spac << msg;
 
     SendToClients(spac, player.pid);
+  }
+  break;
+
+  // Project Rio's messages. The host's own options reach the server directly, so a client only
+  // sends the ones marked "only the host" when it isn't Rio.
+  case MessageID::PadSpectator:
+  {
+    bool spectator = false;
+    packet >> spectator;
+
+    // the ports can't change during a game
+    if (!packet || m_is_running)
+      break;
+
+    auto padmap = this->GetPadMapping();
+    bool assigned = false;
+    for (size_t i = 0; i < padmap.size(); i++)
+    {
+      if (padmap[i] == player.pid)
+        assigned = true;
+      if (spectator && padmap[i] == player.pid)
+      {
+        padmap[i] = 0;
+      }
+      else if (!spectator && padmap[i] == 0 && !assigned)
+      {
+        padmap[i] = player.pid;
+        break;
+      }
+    }
+    this->SetPadMapping(padmap);
+  }
+  break;
+
+  case MessageID::SendCodes:
+  {
+    std::string codes;
+    packet >> codes;
+
+    // only the host
+    if (!packet || !player.IsHost())
+      break;
+
+    // send codes to other clients
+    sf::Packet spac;
+    spac << MessageID::SendCodes;
+    spac << codes;
+
+    SendToClients(spac);
+  }
+  break;
+
+  case MessageID::CoinFlip:
+  {
+    int coinNum = 0;
+    packet >> coinNum;
+    if (!packet)
+      break;
+
+    sf::Packet spac;
+    spac << MessageID::CoinFlip;
+    spac << coinNum;
+
+    SendToClients(spac);
+  }
+  break;
+
+  case MessageID::NightStadium:
+  {
+    bool is_night = false;
+    packet >> is_night;
+
+    // only the host
+    if (!packet || !player.IsHost())
+      break;
+
+    sf::Packet spac;
+    spac << MessageID::NightStadium;
+    spac << is_night;
+
+    SendToClients(spac);
+  }
+  break;
+
+  case MessageID::GameID:
+  {
+    u64 id = 0;
+    packet >> id;
+
+    // only the host decides the game id
+    if (!packet || !player.IsHost())
+      break;
+
+    // send the host's game id to every client
+    sf::Packet spac;
+    spac << MessageID::GameID;
+    spac << id;
+
+    SendToClients(spac);
+  }
+  break;
+
+  case MessageID::Stadium:
+  {
+    int stadium = 0;
+    packet >> stadium;
+    if (!packet)
+      break;
+
+    sf::Packet spac;
+    spac << MessageID::Stadium;
+    spac << stadium;
+
+    SendToClients(spac);
+  }
+  break;
+
+  case MessageID::DisableReplays:
+  {
+    bool disable = false;
+    packet >> disable;
+
+    // only the host
+    if (!packet || !player.IsHost())
+      break;
+
+    sf::Packet spac;
+    spac << MessageID::DisableReplays;
+    spac << disable;
+
+    SendToClients(spac);
+  }
+  break;
+
+  case MessageID::FastResetFromHUD:
+  {
+    bool load_from_hud = false;
+    packet >> load_from_hud;
+
+    // only the host
+    if (!packet || !player.IsHost())
+      break;
+
+    {
+      std::lock_guard lkg(m_crit.game);
+      m_current_fast_reset_from_HUD_value = load_from_hud;
+      if (load_from_hud)
+        BeginFastResetHUDSync();
+      else
+        CancelFastResetHUDSync();
+    }
+
+    sf::Packet spac;
+    spac << MessageID::FastResetFromHUD;
+    spac << load_from_hud;
+
+    SendToClients(spac);
+  }
+  break;
+
+  case MessageID::FastResetHUDReport:
+  {
+    FastResetHUDReport report;
+    packet >> report.valid;
+    packet >> report.game_id;
+    packet >> report.event_order;
+    packet >> report.event_num;
+    packet >> report.hud_json;
+    if (!packet)
+      report = {};  // counts as a player without a usable HUD
+
+    std::lock_guard lkg(m_crit.game);
+    // Only the reports asked for by the current sync count.
+    if (m_fast_reset_hud_sync_active && m_fast_reset_hud_pending.erase(player.pid) > 0)
+    {
+      m_fast_reset_hud_reports[player.pid] = std::move(report);
+      FinishFastResetHUDSyncIfReady();
+    }
+  }
+  break;
+
+  case MessageID::Course:
+  {
+    std::string message;
+    packet >> message;
+    if (!packet)
+      break;
+
+    sf::Packet spac;
+    spac << MessageID::Course;
+    spac << message;
+
+    SendToClients(spac);
   }
   break;
 
@@ -1108,6 +1517,24 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
       }
       m_timebase_by_frame.erase(frame);
     }
+  }
+  break;
+
+  // Project Rio: every client compares the others' checksums with its own
+  case MessageID::Checksum:
+  {
+    u32 inChecksum = 0;
+    u8 checksumId = 0;
+    packet >> inChecksum;
+    packet >> checksumId;
+    if (!packet)
+      break;
+
+    sf::Packet spac;
+    spac << MessageID::Checksum;
+    spac << inChecksum;
+    spac << checksumId;
+    SendToClients(spac);
   }
   break;
 
@@ -1445,7 +1872,10 @@ bool NetPlayServer::SetupNetSettings()
   settings.sync_gpu_min_distance = Config::Get(Config::MAIN_SYNC_GPU_MIN_DISTANCE);
   settings.sync_gpu_overclock = Config::Get(Config::MAIN_SYNC_GPU_OVERCLOCK);
   settings.jit_follow_branch = Config::Get(Config::MAIN_JIT_FOLLOW_BRANCH);
-  settings.fast_disc_speed = Config::Get(Config::MAIN_FAST_DISC_SPEED);
+  // Project Rio: always on. Emulated disc read timing otherwise depends on where each file sits
+  // on the disc, which differs between a good ISO, an NKit image and an extracted folder (all
+  // accepted as the same game), and the players would drift apart on every load.
+  settings.fast_disc_speed = true;
   settings.mmu = Config::Get(Config::MAIN_MMU);
   settings.fastmem = Config::Get(Config::MAIN_FASTMEM);
   settings.skip_ipl = Config::Get(Config::MAIN_SKIP_IPL) || !DoAllPlayersHaveIPLDump();
@@ -1475,7 +1905,7 @@ bool NetPlayServer::SetupNetSettings()
       settings.savedata_load && Config::Get(Config::NETPLAY_SAVEDATA_SYNC_ALL_WII);
 
   settings.strict_settings_sync = Config::Get(Config::NETPLAY_STRICT_SETTINGS_SYNC);
-  settings.sync_codes = Config::Get(Config::NETPLAY_SYNC_CODES);
+  settings.sync_codes = true;  // Project Rio: always on
   settings.golf_mode = Config::Get(Config::NETPLAY_NETWORK_MODE) == "golf";
   settings.use_fma = DoAllPlayersHaveHardwareFMA();
   settings.hide_remote_gbas = Config::Get(Config::NETPLAY_HIDE_REMOTE_GBAS);
@@ -1514,6 +1944,18 @@ struct SaveSyncInfo
 bool NetPlayServer::RequestStartGame()
 {
   INFO_LOG_FMT(NETPLAY, "Start Game requested.");
+
+  {
+    // Project Rio: starting now would boot the clients that already have the fast reset state
+    // without the ones that are still waiting for it.
+    std::lock_guard lkg(m_crit.game);
+    if (m_fast_reset_hud_sync_active)
+    {
+      m_dialog->AppendChat(
+          "Fast Reset is still syncing the game state between players. Try again in a moment.");
+      return false;
+    }
+  }
 
   if (!SetupNetSettings())
     return false;
@@ -1554,8 +1996,8 @@ bool NetPlayServer::RequestStartGame()
     }
   }
 
-  // Check To Send Codes to Clients
-  if (m_settings.sync_codes && m_players.size() > 1)
+  // Check To Send Codes to Clients (Project Rio: always)
+  if (m_players.size() > 1)
   {
     start_now = false;
     m_start_pending = true;
@@ -2094,10 +2536,24 @@ bool NetPlayServer::SyncCodes()
   }
   // Sync Gecko Codes
   {
-    std::vector<Gecko::GeckoCode> codes = Gecko::LoadCodes(globalIni, localIni);
+    std::vector<Gecko::GeckoCode> codes =
+        Gecko::LoadCodes(globalIni, localIni, std::string(game_id), true);
 
 #ifdef USE_RETRO_ACHIEVEMENTS
-    AchievementManager::GetInstance().FilterApprovedGeckoCodes(codes, game_id, revision);
+    // Project Rio: hardcore mode must not turn off the built-in codes, which Rio needs to work
+    std::vector<Gecko::GeckoCode> player_codes;
+    std::ranges::copy_if(codes, std::back_inserter(player_codes),
+                         [](const auto& code) { return !code.built_in_code; });
+    AchievementManager::GetInstance().FilterApprovedGeckoCodes(player_codes, game_id, revision);
+    // The filter removes every code when it can't read its list of approved ones
+    if (player_codes.empty())
+      std::erase_if(codes, [](const auto& code) { return !code.built_in_code; });
+    auto player_code = player_codes.begin();
+    for (Gecko::GeckoCode& code : codes)
+    {
+      if (!code.built_in_code)
+        code = std::move(*player_code++);
+    }
 #endif  // USE_RETRO_ACHIEVEMENTS
 
     // Create a Gecko Code Vector with just the active codes
@@ -2144,6 +2600,22 @@ bool NetPlayServer::SyncCodes()
         }
       }
       SendAsyncToClients(std::move(pac));
+    }
+
+    // Project Rio: list the host's own codes in the chat, unless playing under a tagset
+    if (!Core::isTagSetActive(true))
+    {
+      std::string codeStr;
+      for (const Gecko::GeckoCode& active_code : active_codes)
+      {
+        if (!active_code.built_in_code)
+          codeStr += "• " + active_code.name + "\n";
+      }
+
+      sf::Packet packet;
+      packet << MessageID::SendCodes;
+      packet << codeStr;
+      SendAsyncToClients(std::move(packet));
     }
   }
 
@@ -2273,15 +2745,8 @@ void NetPlayServer::AssignNewUserAPad(const Client& player)
       break;
     }
   }
-  for (PlayerId& mapping : m_wiimote_map)
-  {
-    // 0 means unmapped
-    if (mapping == 0)
-    {
-      mapping = player.pid;
-      break;
-    }
-  }
+  // Project Rio: Wii Remotes aren't assigned. Rio's games only use the GameCube ports, and a
+  // spectator with a Wii Remote would stop the game when leaving.
 }
 
 PlayerId NetPlayServer::GiveFirstAvailableIDTo(ENetPeer* player)
@@ -2567,5 +3032,12 @@ void NetPlayServer::ChunkedDataAbort()
   m_abort_chunked_data = true;
   m_chunked_data_event.Set();
   m_chunked_data_complete_event.Set();
+}
+
+// Project Rio
+bool NetPlay_IsDesyncDetected()
+{
+  std::lock_guard lk(crit_netplay_server);
+  return (netplay_server && netplay_server->IsDesyncDetected()) || NetPlay_IsClientDesyncDetected();
 }
 }  // namespace NetPlay

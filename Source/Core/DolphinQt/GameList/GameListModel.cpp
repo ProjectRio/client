@@ -298,6 +298,10 @@ bool GameListModel::ShouldDisplayGameListItem(int index) const
     }
   }
 
+  // Project Rio: only list the games Rio supports
+  if (game.GetGameID() != "GYQE01" && game.GetGameID() != "GFTE01")
+    return false;
+
   const bool show_platform = [&game] {
     switch (game.GetPlatform())
     {

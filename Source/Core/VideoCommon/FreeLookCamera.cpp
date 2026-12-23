@@ -10,6 +10,7 @@
 #include "Common/ChunkFile.h"
 #include "Common/Config/Config.h"
 #include "Core/Core.h"
+#include "VideoCommon/RioCamController.h"
 
 FreeLookCamera g_freelook_camera;
 
@@ -25,6 +26,8 @@ std::string to_string(FreeLook::ControlType type)
     return "First Person";
   case FreeLook::ControlType::Orbital:
     return "Orbital";
+  case FreeLook::ControlType::RioCam:  // Project Rio
+    return "Rio Cam";
   }
 
   return "";
@@ -273,6 +276,10 @@ void FreeLookCamera::RefreshConfig()
   else if (type == FreeLook::ControlType::FPS)
   {
     m_camera_controller = std::make_unique<FPSController>();
+  }
+  else if (type == FreeLook::ControlType::RioCam)  // Project Rio
+  {
+    m_camera_controller = std::make_unique<RioCamController>();
   }
   else
   {

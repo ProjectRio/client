@@ -5,12 +5,17 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
+#include <sstream>
+#include <string>
 #include <thread>
 #include <tuple>
 #include <type_traits>
@@ -26,11 +31,13 @@
 #include "Common/Crypto/SHA1.h"
 #include "Common/ENet.h"
 #include "Common/FileUtil.h"
+#include "Common/HttpRequest.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 #include "Common/NandPaths.h"
 #include "Common/QoSSession.h"
 #include "Common/SFMLHelper.h"
+#include "Common/TagSet.h"
 #include "Common/Timer.h"
 #include "Common/Version.h"
 
@@ -41,7 +48,9 @@
 #include "Core/Config/NetplaySettings.h"
 #include "Core/Config/SessionSettings.h"
 #include "Core/ConfigManager.h"
+#include "Core/Core.h"
 #include "Core/GeckoCode.h"
+#include "Core/GeckoCodeConfig.h"
 #include "Core/HW/EXI/EXI.h"
 #include "Core/HW/EXI/EXI_DeviceIPL.h"
 #ifdef HAS_LIBMGBA
@@ -59,11 +68,14 @@
 #include "Core/HW/WiiSaveStructs.h"
 #include "Core/HW/Wiimote.h"
 #include "Core/HW/WiimoteEmu/DesiredWiimoteState.h"
+#include "Core/HotkeyManager.h"
 #include "Core/IOS/FS/FileSystem.h"
 #include "Core/IOS/FS/HostBackend/FS.h"
 #include "Core/IOS/Uids.h"
+#include "Core/MSB_HUDStateLoader.h"
 #include "Core/Movie.h"
 #include "Core/NetPlayCommon.h"
+#include "Core/RioFunctions.h"
 #include "Core/SyncIdentifier.h"
 #include "Core/System.h"
 #include "DiscIO/Blob.h"
@@ -100,6 +112,9 @@ NetPlayClient::~NetPlayClient()
     m_dialog->HideChunkedProgressDialog();
   }
 
+  // Project Rio: a HUD selected in this lobby must not boot the next local game
+  Gecko::setFastResetFromHUD(false);
+
   if (m_server)
   {
     Disconnect();
@@ -122,12 +137,46 @@ NetPlayClient::~NetPlayClient()
 }
 
 // called from ---GUI--- thread
+// Project Rio: online play needs a Rio account
 NetPlayClient::NetPlayClient(const std::string& address, const u16 port, NetPlayUI* dialog,
-                             std::string name, const NetTraversalConfig& traversal_config)
-    : m_dialog(dialog), m_player_name(std::move(name))
+                             const NetTraversalConfig& traversal_config,
+                             LocalPlayers::LocalPlayers::Player* player,
+                             std::map<int, Tag::TagSet>* tagset_map)
+    : NetPlayClient(dialog, player, tagset_map)
+{
+  Common::HttpRequest http{std::chrono::minutes{3}};
+  if (player->ValidateAccount(http) == LocalPlayers::LocalPlayers::Invalid)
+  {
+    m_dialog->OnConnectionError(
+        _trans("The Username and Rio Key of the Online Player could not be validated. You must "
+               "make a Rio account to access online play.\n\n"
+               "To access online play, please follow these steps:\n"
+               "- open the \"Rio Config\" tab and click the \"Add Player\" button.\n"
+               "- click \"Create Account\" and create a Rio account through the Project Rio "
+               "website.\n"
+               "- make sure to verify your email and receive your Rio Key.\n"
+               "- enter your username and Rio Key into the appropriate text boxes, then click "
+               "\"Save\".\n"
+               "- set the \"Online Player\" combo box to your newly added account."));
+    return;  // no netplay for invalid account
+  }
+
+  ConnectToHost(address, port, traversal_config);
+}
+
+// Project Rio: the player's name comes from the Rio account
+NetPlayClient::NetPlayClient(NetPlayUI* dialog, LocalPlayers::LocalPlayers::Player* player,
+                             std::map<int, Tag::TagSet>* tagset_map)
+    : m_dialog(dialog), TagSetMap(tagset_map), m_player_key(player->GetUserID()),
+      m_player_name(player->GetUsername())
 {
   ClearBuffers();
+}
 
+// Project Rio: the rest of Dolphin's constructor
+void NetPlayClient::ConnectToHost(const std::string& address, const u16 port,
+                                  const NetTraversalConfig& traversal_config)
+{
   if (!traversal_config.use_traversal)
   {
     // Direct Connection
@@ -246,6 +295,7 @@ bool NetPlayClient::Connect()
   packet << Common::GetScmRevGitStr();
   packet << Common::GetNetplayDolphinVer();
   packet << m_player_name;
+  packet << m_player_key;  // Project Rio
   Send(packet);
   enet_host_flush(m_client);
   sf::Packet rpac;
@@ -302,6 +352,7 @@ bool NetPlayClient::Connect()
 
     Player player;
     player.name = m_player_name;
+    player.riokey = m_player_key;
     player.pid = m_pid;
     player.revision = Common::GetNetplayDolphinVer();
 
@@ -472,6 +523,51 @@ void NetPlayClient::OnData(sf::Packet& packet)
     OnGameDigestAbort();
     break;
 
+  // Project Rio's messages
+  case MessageID::GameMode:
+    OnGameModeMsg(packet);
+    break;
+
+  case MessageID::SendCodes:
+    OnSendCodesMsg(packet);
+    break;
+
+  case MessageID::CoinFlip:
+    OnCoinFlipMsg(packet);
+    break;
+
+  case MessageID::NightStadium:
+    OnNightMsg(packet);
+    break;
+
+  case MessageID::Checksum:
+    OnChecksumMsg(packet);
+    break;
+
+  case MessageID::GameID:
+    OnGameIDMsg(packet);
+    break;
+
+  case MessageID::Stadium:
+    OnStadiumMsg(packet);
+    break;
+
+  case MessageID::DisableReplays:
+    OnDisableReplaysMsg(packet);
+    break;
+
+  case MessageID::FastResetFromHUD:
+    OnFastResetFromHUDMsg(packet);
+    break;
+
+  case MessageID::FastResetHUDSelected:
+    OnFastResetHUDSelectedMsg(packet);
+    break;
+
+  case MessageID::Course:
+    OnCourseMsg(packet);
+    break;
+
   default:
     PanicAlertFmtT("Unknown message received with id : {0}", static_cast<u8>(mid));
     break;
@@ -483,6 +579,7 @@ void NetPlayClient::OnPlayerJoin(sf::Packet& packet)
   Player player{};
   packet >> player.pid;
   packet >> player.name;
+  packet >> player.riokey;  // Project Rio
   packet >> player.revision;
 
   INFO_LOG_FMT(NETPLAY, "Player {} ({}) using {} joined", player.name, player.pid, player.revision);
@@ -626,10 +723,18 @@ void NetPlayClient::OnChunkedDataAbort(sf::Packet& packet)
 
 void NetPlayClient::OnPadMapping(sf::Packet& packet)
 {
+  const PadMappingArray old_pad_map = m_net_settings.pad_map;
   for (PlayerId& mapping : m_net_settings.pad_map)
     packet >> mapping;
 
+  // Project Rio: a player without a port is a spectator
+  m_dialog->SetSpectating(!std::ranges::contains(m_net_settings.pad_map, m_pid));
+
   m_dialog->Update();
+
+  // Project Rio
+  if (m_net_settings.pad_map != old_pad_map)
+    m_dialog->OnPadMappingChanged();
 }
 
 void NetPlayClient::OnWiimoteMapping(sf::Packet& packet)
@@ -845,6 +950,7 @@ void NetPlayClient::OnStartGame(sf::Packet& packet)
   {
     std::lock_guard lkg(m_crit.game);
 
+    m_desync_detected = false;  // Project Rio
     INFO_LOG_FMT(NETPLAY, "Start of game {}", m_selected_game.game_id);
 
     packet >> m_current_game;
@@ -1003,6 +1109,7 @@ void NetPlayClient::OnDesyncDetected(sf::Packet& packet)
 
   INFO_LOG_FMT(NETPLAY, "Player {} ({}) desynced!", player, pid_to_blame);
 
+  m_desync_detected = true;  // Project Rio
   m_dialog->OnDesync(frame, player);
 }
 
@@ -1533,6 +1640,271 @@ void NetPlayClient::OnGameDigestAbort()
   m_dialog->AbortGameDigest();
 }
 
+void NetPlayClient::OnGameModeMsg(sf::Packet& packet)
+{
+  bool exists = false;
+  int tagset_id = 0;
+  packet >> exists;
+  packet >> tagset_id;
+
+  m_game_mode_active = exists;
+  // Joining by room code can land in a game mode we don't have.
+  m_missing_game_mode = exists && (!TagSetMap || !TagSetMap->count(tagset_id));
+  SendGameStatus();
+  if (m_missing_game_mode)
+  {
+    m_dialog->AppendChat(fmt::format(
+        "ERROR: You don't have the host's game mode (ID {}). Please leave this lobby.", tagset_id));
+    Core::SetTagSet(std::nullopt, true);
+    return;
+  }
+
+  std::optional<Tag::TagSet> current_tagset =
+      exists ? std::optional<Tag::TagSet>{TagSetMap->at(tagset_id)} : std::nullopt;
+
+  std::string mode = exists ? current_tagset.value().name : "none";
+  std::string description = exists ? current_tagset.value().description() : "No Description";
+  std::vector<std::string> tags =
+      exists ? current_tagset.value().tag_names_vector() : std::vector<std::string>{"none"};
+
+  Core::SetTagSet(std::move(current_tagset), true);
+  m_dialog->OnGameMode(mode, description, tags);
+}
+
+void NetPlayClient::OnSendCodesMsg(sf::Packet& packet)
+{
+  std::string codeStr;
+  packet >> codeStr;
+  auto ss = std::stringstream{codeStr};
+
+  // add to chat
+  m_dialog->OnActiveGeckoCodes("Active Gecko Codes:");
+  for (std::string line; std::getline(ss, line, '\n');)
+    m_dialog->OnActiveGeckoCodes(line);
+}
+
+void NetPlayClient::OnCoinFlipMsg(sf::Packet& packet)
+{
+  int coinFlip = 0;
+  packet >> coinFlip;
+  m_dialog->OnCoinFlipResult(coinFlip);
+}
+
+void NetPlayClient::OnNightMsg(sf::Packet& packet)
+{
+  bool is_night = false;
+  packet >> is_night;
+  m_dialog->OnNightResult(is_night);
+  Gecko::setNightStadiumNetplay(is_night);
+}
+
+void NetPlayClient::OnDisableReplaysMsg(sf::Packet& packet)
+{
+  bool disable = false;
+  packet >> disable;
+  m_dialog->OnDisableReplaysResult(disable);
+  Gecko::setDisableReplaysNetplay(disable);
+}
+
+// Chat line explaining a game mode (3) or player (4) mismatch between a HUD and the lobby.
+static std::string FastResetMismatchMessage(int result_code, const HUDValidationDetails& details,
+                                            const std::map<int, Tag::TagSet>* tagset_map,
+                                            const std::string& p1_username,
+                                            const std::string& p2_username)
+{
+  if (result_code == 3)
+  {
+    std::string hudTagSetLabel = std::to_string(details.hudTagSetId);
+    if (details.hudTagSetId >= 0 && tagset_map && tagset_map->count(details.hudTagSetId))
+      hudTagSetLabel = tagset_map->at(details.hudTagSetId).name;
+
+    if (details.hudTagSetId == -1)
+      return fmt::format("HUD has no Game Mode, but '{}' is active in the lobby.",
+                         details.activeTagSetName);
+    if (details.activeTagSetName.empty())
+      return fmt::format("HUD expects '{}', but no Game Mode is active in the lobby.",
+                         hudTagSetLabel);
+    return fmt::format("HUD expects '{}', but '{}' is active in the lobby.", hudTagSetLabel,
+                       details.activeTagSetName);
+  }
+  if (result_code == 4)
+  {
+    return fmt::format("HUD expects Away='{}', Home='{}'. Lobby has P1='{}', P2='{}'.",
+                       details.hudAwayPlayer, details.hudHomePlayer,
+                       p1_username.empty() ? "None" : p1_username,
+                       p2_username.empty() ? "None" : p2_username);
+  }
+  return "";
+}
+
+// Resolve player names from the lobby directly so callers don't need the static netplay_client
+// pointer. Returns the second player's 1-based controller port, if there is a second player.
+std::optional<u8> NetPlayClient::GetFastResetPlayerNames(std::string& p1_username,
+                                                         std::string& p2_username) const
+{
+  const PadMappingArray& pad_map = m_net_settings.pad_map;
+  p1_username = std::string(
+      StripWhitespace(m_players.count(pad_map[0]) ? m_players.at(pad_map[0]).name : ""));
+  p2_username.clear();
+  for (int i = 1; i < 4; i++)
+  {
+    PlayerId pid = pad_map[i];
+    if (pid != 0 && m_players.count(pid))
+    {
+      p2_username = std::string(StripWhitespace(m_players.at(pid).name));
+      return static_cast<u8>(i + 1);
+    }
+  }
+  return std::nullopt;
+}
+
+void NetPlayClient::OnFastResetFromHUDMsg(sf::Packet& packet)
+{
+  bool load_from_hud = false;
+  packet >> load_from_hud;
+
+  // Enabling is a two step exchange (see OnFastResetHUDSelectedMsg), so nothing is enabled yet.
+  Gecko::setFastResetFromHUD(false);
+
+  if (!load_from_hud)
+  {
+    m_dialog->OnFastResetFromHUDResult(1);  // play disable message
+    return;
+  }
+
+  // Players can hold different "latest" HUD files (each one stops writing when it notices the
+  // desync/crash), so report ours to the server. It picks the earliest of everyone's and sends
+  // that one back for all clients to boot from.
+  std::string p1Username;
+  std::string p2Username;
+  GetFastResetPlayerNames(p1Username, p2Username);
+
+  INFO_LOG_FMT(COMMON, "HUD reset check: P1='{}', P2='{}'", p1Username,
+               p2Username.empty() ? "none" : p2Username);
+
+  std::string hudPath = File::GetUserPath(D_HUDFILES_IDX) + "hud.json";
+  std::string hudJson;
+  HUDValidationDetails details;
+  HUDEventInfo eventInfo;
+  int resultCode = 2;
+
+  if (ReadHUDFile(hudPath, hudJson))
+    resultCode = allowLoadFromHUDJson(hudJson, p1Username, p2Username, true, &details);
+  if (resultCode == 0 && !GetHUDEventInfo(hudJson, eventInfo))
+    resultCode = 2;
+
+  m_fast_reset_local_result = resultCode;
+  m_fast_reset_local_error =
+      FastResetMismatchMessage(resultCode, details, TagSetMap, p1Username, p2Username);
+
+  const bool valid = (resultCode == 0);
+  sf::Packet report;
+  report << MessageID::FastResetHUDReport;
+  report << valid;
+  report << eventInfo.gameId;
+  report << eventInfo.eventOrder;
+  report << eventInfo.eventNum;
+  report << (valid ? hudJson : std::string());
+
+  Send(report);
+}
+
+void NetPlayClient::OnFastResetHUDSelectedMsg(sf::Packet& packet)
+{
+  bool found = false;
+  packet >> found;
+
+  if (!found)
+  {
+    // No player had a usable HUD; explain what was wrong with ours.
+    m_dialog->OnFastResetFromHUDResult(m_fast_reset_local_result != 0 ? m_fast_reset_local_result :
+                                                                        2);
+    if (!m_fast_reset_local_error.empty())
+      m_dialog->AppendChat(m_fast_reset_local_error);
+    Gecko::setFastResetFromHUD(false);
+    return;
+  }
+
+  std::string sourceName;
+  std::string eventNum;
+  std::string hudJson;
+  packet >> sourceName;
+  packet >> eventNum;
+  packet >> hudJson;
+
+  std::string p1Username;
+  std::string p2Username;
+  const std::optional<u8> p2Port = GetFastResetPlayerNames(p1Username, p2Username);
+
+  // Every client loads this same HUD, whether or not it is the one in its own HudFiles folder.
+  HUDValidationDetails details;
+  int resultCode = allowLoadFromHUDJson(hudJson, p1Username, p2Username, true, &details);
+
+  if (resultCode == 0)
+  {
+    if (!LoadStateFromHudJson(hudJson, Gecko::HUDState, p1Username, p2Username, p2Port))
+      resultCode = 2;
+  }
+
+  m_dialog->OnFastResetFromHUDResult(resultCode);
+
+  if (resultCode == 0)
+  {
+    m_dialog->AppendChat(
+        fmt::format("Fast Reset will resume from event {} ({}'s HUD).", eventNum, sourceName));
+  }
+  else
+  {
+    const std::string error =
+        FastResetMismatchMessage(resultCode, details, TagSetMap, p1Username, p2Username);
+    if (!error.empty())
+      m_dialog->AppendChat(error);
+  }
+
+  Gecko::setFastResetFromHUD(resultCode == 0);
+}
+
+void NetPlayClient::OnChecksumMsg(sf::Packet& packet)
+{
+  u32 inChecksum = 0;
+  u8 checksumId = 0;
+  packet >> inChecksum;
+  packet >> checksumId;
+
+  if (!packet || checksumId >= CHECKSUM_SLOTS)
+    return;
+
+  if (ourChecksum[checksumId] != inChecksum)
+  {
+    m_desync_detected = true;
+    m_dialog->OnDesync(0, "");
+  }
+}
+
+void NetPlayClient::OnGameIDMsg(sf::Packet& packet)
+{
+  u64 gameID = 0;
+  packet >> gameID;
+  if (!packet)
+    return;
+
+  Core::SetNetplayGameID(gameID);
+}
+
+void NetPlayClient::OnStadiumMsg(sf::Packet& packet)
+{
+  int stadium = -1;
+  packet >> stadium;
+  m_dialog->OnRandomStadiumResult(stadium);
+}
+
+void NetPlayClient::OnCourseMsg(sf::Packet& packet)
+{
+  std::string message;
+  packet >> message;
+  m_dialog->OnCourseResult(message);
+}
+
 void NetPlayClient::Send(const sf::Packet& packet, const u8 channel_id)
 {
   Common::ENet::SendPacket(m_server, packet, channel_id);
@@ -1540,11 +1912,79 @@ void NetPlayClient::Send(const sf::Packet& packet, const u8 channel_id)
 
 void NetPlayClient::DisplayPlayersPing()
 {
+  // Project Rio: the stat tracker averages the ping even when it isn't shown
+  maxPing = GetPlayersMaxPing();
+
   if (!Config::Get(Config::GFX_SHOW_NETPLAY_PING))
     return;
 
-  OSD::AddTypedMessage(OSD::MessageType::NetPlayPing, fmt::format("Ping: {}", GetPlayersMaxPing()),
+  OSD::AddTypedMessage(OSD::MessageType::NetPlayPing, fmt::format("Ping: {}", maxPing.load()),
                        OSD::Duration::SHORT, OSD::Color::CYAN);
+}
+
+// Project Rio: the static functions below are called from ---CPU--- thread
+bool NetPlayClient::isGolfMode()
+{
+  std::lock_guard lk(crit_netplay_client);
+  return netplay_client && netplay_client->m_host_input_authority;
+}
+
+std::string NetPlayClient::GetNetplayNames(u8 PortInt)
+{
+  // NOTE: this is called every frame from DisplayPlayerNames(), so avoid logging here.
+  if (!Core::IsHumanPort(PortInt))
+    return "";
+
+  // called from the CPU thread, while the netplay thread can change the player list
+  std::lock_guard lk(crit_netplay_client);
+  if (!netplay_client)
+    return "";
+  std::lock_guard lkp(netplay_client->m_crit.players);
+
+  PlayerId pid = netplay_client->m_net_settings.pad_map[PortInt];
+
+  if (pid == 0)  // 0 means unassigned
+    return "";
+
+  auto it = netplay_client->m_players.find(pid);
+  if (it == netplay_client->m_players.end())
+    return "";
+
+  return it->second.name;
+}
+
+std::map<int, LocalPlayers::LocalPlayers::Player> NetPlayClient::getNetplayerUserInfo()
+{
+  std::map<int, LocalPlayers::LocalPlayers::Player> NetplayerUserInfo;
+
+  // called from the CPU thread, while the netplay thread can change the player list
+  std::lock_guard lk(crit_netplay_client);
+  if (!netplay_client)
+    return NetplayerUserInfo;
+  std::lock_guard lkp(netplay_client->m_crit.players);
+
+  for (auto& player : netplay_client->m_players)
+  {
+    LocalPlayers::LocalPlayers::Player player_info;
+    player_info.username = player.second.name;
+    player_info.userid = player.second.riokey;
+    int player_port = 0;
+
+    for (size_t i = 0; i < netplay_client->m_net_settings.pad_map.size(); i++)
+    {
+      if (netplay_client->m_net_settings.pad_map[i] == player.first)
+        player_port = static_cast<int>(i) + 1;
+    }
+    NetplayerUserInfo.emplace(
+        std::pair<int, LocalPlayers::LocalPlayers::Player>(player_port, player_info));
+  }
+  return NetplayerUserInfo;
+}
+
+u32 NetPlayClient::sGetPlayersMaxPing()
+{
+  std::lock_guard lk(crit_netplay_client);
+  return netplay_client ? netplay_client->maxPing.load() : 0;
 }
 
 u32 NetPlayClient::GetPlayersMaxPing() const
@@ -1619,6 +2059,11 @@ void NetPlayClient::ThreadFunc()
     if (m_traversal_client)
       m_traversal_client->HandleResends();
     net = enet_host_service(m_client, &netEvent, 250);
+
+    // Project Rio: run auto golf mode stuff here
+    if (Core::IsRunningOrStarting(Core::System::GetInstance()) && m_is_running.IsSet())
+      AutoGolfMode();
+
     while (!m_async_queue.Empty())
     {
       INFO_LOG_FMT(NETPLAY, "Processing async queue event.");
@@ -1703,6 +2148,69 @@ void NetPlayClient::SendChatMessage(const std::string& msg)
   sf::Packet packet;
   packet << MessageID::ChatMessage;
   packet << msg;
+
+  SendAsync(std::move(packet));
+}
+
+// Project Rio's messages, called from ---GUI--- thread
+void NetPlayClient::SendSpectatorSetting(bool spectator)
+{
+  sf::Packet packet;
+  packet << MessageID::PadSpectator;
+  packet << spectator;
+  SendAsync(std::move(packet));
+}
+
+void NetPlayClient::SendNightStadium(bool is_night)
+{
+  sf::Packet packet;
+  packet << MessageID::NightStadium;
+  packet << is_night;
+
+  SendAsync(std::move(packet));
+}
+
+void NetPlayClient::SendDisableReplays(bool disable)
+{
+  sf::Packet packet;
+  packet << MessageID::DisableReplays;
+  packet << disable;
+
+  SendAsync(std::move(packet));
+}
+
+void NetPlayClient::SendFastResetFromHUD(bool load_from_hud)
+{
+  sf::Packet packet;
+  packet << MessageID::FastResetFromHUD;
+  packet << load_from_hud;
+
+  SendAsync(std::move(packet));
+}
+
+void NetPlayClient::SendCoinFlip(int randNum)
+{
+  sf::Packet packet;
+  packet << MessageID::CoinFlip;
+  packet << randNum;
+
+  SendAsync(std::move(packet));
+}
+
+void NetPlayClient::SendStadium(int stadium)
+{
+  sf::Packet packet;
+  packet << MessageID::Stadium;
+  packet << stadium;
+
+  SendAsync(std::move(packet));
+}
+
+void NetPlayClient::SendCourse(std::string message)
+{
+  sf::Packet packet;
+  packet << MessageID::Course;
+  packet << message;
 
   SendAsync(std::move(packet));
 }
@@ -1820,6 +2328,9 @@ bool NetPlayClient::StartGame(const std::string& path)
   boot_session_data->SetNetplaySettings(std::make_unique<NetPlay::NetSettings>(m_net_settings));
 
   m_dialog->BootGame(path, std::move(boot_session_data));
+
+  // Project Rio
+  m_dialog->StartingMsg(Core::isTagSetActive(true));
 
   return true;
 }
@@ -2049,10 +2560,18 @@ bool NetPlayClient::GetNetPads(const int pad_nb, const bool batching, GCPadStatu
 
       std::chrono::duration<double> time_diff =
           std::chrono::steady_clock::now() - m_buffer_under_target_last;
-      if (time_diff.count() >= 1.0 || !buffer_over_target)
+      // Project Rio: a hotkey drains the netplay buffer of the players who aren't golfing
+      const bool drain_hotkey_pressed = HotkeyManagerEmu::IsPressed(HK_DRAIN_GOLF_BUFFER, true);
+
+      if (time_diff.count() >= 1.0 || (!buffer_over_target && !drain_hotkey_pressed))
       {
         // run fast if the buffer is overfilled, otherwise run normal speed
         Config::SetCurrent(Config::MAIN_EMULATION_SPEED, buffer_over_target ? 0.0f : 1.0f);
+      }
+      if (drain_hotkey_pressed)
+      {
+        Config::SetCurrent(Config::MAIN_EMULATION_SPEED,
+                           m_pad_buffer[pad_nb].Size() > 1 ? 0.0f : 1.0f);
       }
     }
     else
@@ -2345,6 +2864,84 @@ void NetPlayClient::RequestGolfControl()
   RequestGolfControl(m_local_player->pid);
 }
 
+// called from ---CPU--- thread
+// Project Rio: the host decides the game id for everyone (see StatTracker::generateGameID)
+void NetPlayClient::SendGameID(u64 gameId)
+{
+  std::lock_guard lk(crit_netplay_client);
+  if (!netplay_client || !netplay_client->m_local_player ||
+      !netplay_client->m_local_player->IsHost())
+  {
+    return;
+  }
+
+  sf::Packet packet;
+  packet << MessageID::GameID;
+  packet << gameId;
+  netplay_client->SendAsync(std::move(packet));
+}
+
+bool NetPlayClient::sIsHost()
+{
+  std::lock_guard lk(crit_netplay_client);
+  return netplay_client && netplay_client->m_local_player &&
+         netplay_client->m_local_player->IsHost();
+}
+
+// called from ---NETPLAY--- thread
+// Project Rio: passes golf control to the player the game needs it from
+void NetPlayClient::AutoGolfMode()
+{
+  // check core here
+  // - make sure CPU thread isn't active
+  // - if so, check if we're the golfer
+  // - if so, check core for next golfer value and call auto golf function
+  if (Core::IsCPUThread())
+    return;
+
+  // refers to netplay client (the computer that's connected)
+  PlayerId clientID = m_local_player->pid;
+
+  // don't run the rest of the code unless we're the golfer
+  if (clientID != m_current_golfer)
+  {
+    framesAsGolfer = 0;
+    return;
+  }
+
+  // this little block makes it so that the auto golf logic will only complete if the client's been
+  // the golfer for more than 60 frames. this is to ensure that under laggier conditions, a golfer
+  // who's game is too far behind doesn't swap the golfer status back and forth for a short while,
+  // which can be extra jarring to players
+  if (framesAsGolfer < 255)  // don't want a memory overflow here
+    framesAsGolfer += 1;
+  // delay this so that swapping bugs are way less likely; 1 second lockout window (60 frames)
+  if (framesAsGolfer <= 60)
+    return;
+
+  // if the player who should be the gofler isn't in the lobby, return
+  int nextGolfer = Core::GetNextGolferID();
+  // something's wrong. probably a CPU player. return to avoid array out-of-range errors
+  if (!Core::IsHumanPort(nextGolfer))
+    return;
+  if (!PortHasPlayerAssigned(nextGolfer))
+    return;
+
+  // if the current golfer is also the one who should be the golfer, return
+  // this prevents bugs due to requesting a swap every frame, which i think caused problems in the
+  // old code. pad_map is an array. the indices are the ports (0->3) and the values are the client
+  // ID's assigned to that port
+  const PlayerId nextGolferPid = m_net_settings.pad_map[nextGolfer];
+  if (nextGolferPid == clientID)
+    return;
+
+  // find the player that should be the golfer and assign them as the golfer
+  NOTICE_LOG_FMT(NETPLAY, "Client {} will swap golfer to port {}", clientID, nextGolfer + 1);
+  RequestGolfControl(nextGolferPid);
+  framesAsGolfer = 0;
+  NOTICE_LOG_FMT(NETPLAY, "Client {} swaps golfer to port {}", clientID, nextGolfer + 1);
+}
+
 // called from ---GUI--- thread
 std::string NetPlayClient::GetCurrentGolfer()
 {
@@ -2352,6 +2949,12 @@ std::string NetPlayClient::GetCurrentGolfer()
   if (const auto it = m_players.find(m_current_golfer); it != m_players.end())
     return it->second.name;
   return "";
+}
+
+// Project Rio
+bool NetPlayClient::PortHasPlayerAssigned(int port)
+{
+  return m_net_settings.pad_map[port] != 0;
 }
 
 // called from ---GUI--- thread
@@ -2466,9 +3069,35 @@ void NetPlayClient::SendGameStatus()
       result = SyncIdentifierComparison::DifferentGame;
     }
   }
+  // Project Rio: we can't play without the host's game mode
+  if (m_missing_game_mode)
+    result = SyncIdentifierComparison::DifferentGame;
 
   packet << result;
   Send(packet);
+}
+
+// called from ---CPU--- thread
+// Project Rio: how Mario Superstar Baseball detects desyncs (see Core::RunRioFunctions)
+void NetPlayClient::SendChecksum(u8 checksumId, u64 frame, u32 checksum)
+{
+  std::lock_guard lk(crit_netplay_client);
+  if (!netplay_client)
+    return;
+
+  netplay_client->ourChecksum[checksumId & 0xF] = checksum;
+
+  if (frame < 1000)  // dont send the initial ones since they're whack
+    return;
+
+  u8 newId = (checksumId + 11) & 0xf;  // send checksum from 5 seconds ago
+
+  sf::Packet packet;
+  packet << MessageID::Checksum;
+  packet << netplay_client->ourChecksum[newId].load();
+  packet << newId;
+
+  netplay_client->SendAsync(std::move(packet));
 }
 
 void NetPlayClient::SendTimeBase()
@@ -2722,6 +3351,14 @@ void NetPlay_Disable()
   std::lock_guard lk(crit_netplay_client);
   netplay_client = nullptr;
 }
+
+// Project Rio
+bool NetPlay_IsClientDesyncDetected()
+{
+  std::lock_guard lk(crit_netplay_client);
+  return netplay_client && netplay_client->IsDesyncDetected();
+}
+
 }  // namespace NetPlay
 
 // stuff hacked into dolphin

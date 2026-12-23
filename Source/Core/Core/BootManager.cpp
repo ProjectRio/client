@@ -56,6 +56,16 @@ bool BootCore(Core::System& system, std::unique_ptr<BootParameters> boot,
   if (!StartUp.SetPathsAndGameMetadata(system, *boot))
     return false;
 
+  // Project Rio: Block running anything other than MSSB
+  if (!StartUp.GetGameID().empty() && !StartUp.GameIsAllowed())
+  {
+    PanicAlertFmt("This is not a copy of Mario Superstar Baseball.\n"
+                  "Project Rio is only intended to be used for Mario Superstar Baseball.\n"
+                  "Please use regular Dolphin (https://dolphin-emu.org/) for running "
+                  "games other than Mario Superstar Baseball.");
+    return false;
+  }
+
   // Movie settings
   auto& movie = system.GetMovie();
   if (movie.IsPlayingInput() && movie.IsConfigSaved())

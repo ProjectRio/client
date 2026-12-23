@@ -71,6 +71,7 @@ private:
   void OpenWiiSaveFolder();
   void OpenGCSaveFolder();
   void OpenWiki();
+  void OpenProjectRio();
   void StartWithRiivolution();
   void SetDefaultISO();
   void DeleteFile();

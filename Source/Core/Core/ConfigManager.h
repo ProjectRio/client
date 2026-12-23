@@ -100,6 +100,9 @@ struct SConfig
   DiscIO::Language GetLanguageAdjustedForRegion(bool wii, DiscIO::Region region) const;
   std::string GetGameTDBImageRegionCode(bool wii, DiscIO::Region region) const;
 
+  // Project Rio: only Mario Superstar Baseball and Mario Golf: Toadstool Tour boot
+  bool GameIsAllowed() const;
+
   Common::IniFile LoadDefaultGameIni() const;
   Common::IniFile LoadLocalGameIni() const;
   Common::IniFile LoadGameIni() const;

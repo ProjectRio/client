@@ -11,7 +11,8 @@ enum class ControlType : int
 {
   SixAxis,
   FPS,
-  Orbital
+  Orbital,
+  RioCam,  // Project Rio: fixed camera positions for broadcasts
 };
 }
 

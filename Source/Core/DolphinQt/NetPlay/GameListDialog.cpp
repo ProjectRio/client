@@ -49,9 +49,16 @@ void GameListDialog::PopulateGameList()
   for (int i = 0; i < m_game_list_model.rowCount(QModelIndex()); i++)
   {
     std::shared_ptr<const UICommon::GameFile> game = m_game_list_model.GetGameFile(i);
+    const std::string name = m_game_list_model.GetNetPlayName(*game);
 
-    auto* item =
-        new QListWidgetItem(QString::fromStdString(m_game_list_model.GetNetPlayName(*game)));
+    // Project Rio: only the games Rio supports
+    if (name != "Mario Superstar Baseball (GYQE01)" &&
+        name != "Mario Golf: Toadstool Tour (GFTE01)")
+    {
+      continue;
+    }
+
+    auto* item = new QListWidgetItem(QString::fromStdString(name));
     item->setData(Qt::UserRole, QVariant::fromValue(std::move(game)));
     m_game_list->addItem(item);
   }
