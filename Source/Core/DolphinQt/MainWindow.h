@@ -211,6 +211,8 @@ private:
   void OnStopRecording();
   void OnExportRecording();
   void OnActivateChat();
+  void OnChatSnapLeft();   // Project Rio
+  void OnChatSnapRight();  // Project Rio
   void OnRequestGolfControl();
   void ShowTASInput();
   void ShowOSDWindow();

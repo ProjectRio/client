@@ -28,6 +28,8 @@ signals:
   void ExitHotkey();
   void UnlockCursor();
   void ActivateChat();
+  void ChatSnapLeft();   // Project Rio
+  void ChatSnapRight();  // Project Rio
   void RequestGolfControl();
   void FullScreenHotkey();
   void StopHotkey();
