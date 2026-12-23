@@ -69,6 +69,7 @@
 #include "Core/PowerPC/GDBStub.h"
 #include "Core/PowerPC/JitInterface.h"
 #include "Core/PowerPC/PowerPC.h"
+#include "Core/RioFunctions.h"
 #include "Core/State.h"
 #include "Core/System.h"
 #include "Core/WiiRoot.h"
@@ -144,8 +145,8 @@ void SetIsThrottlerTempDisabled(bool disable)
 
 void FrameUpdateOnCPUThread()
 {
-  if (NetPlay::IsNetPlayRunning())
-    NetPlay::NetPlayClient::SendTimeBase();
+  // Project Rio: decides whether to send the time base
+  RioFrameUpdateOnCPUThread(Core::System::GetInstance());
 }
 
 void OnFrameEnd(Core::System& system)
@@ -244,6 +245,9 @@ bool Init(Core::System& system, std::unique_ptr<BootParameters> boot, const Wind
   WindowSystemInfo prepared_wsi(wsi);
   g_video_backend->PrepareWindow(prepared_wsi);
 
+  // Project Rio: note which game is being played, before the emu thread loads its codes
+  RioOnBoot();
+
   // Start the emu thread
   s_state.store(State::Starting);
   s_emu_thread = std::thread(EmuThread, std::ref(system), std::move(boot), prepared_wsi);
@@ -286,6 +290,9 @@ void Stop(Core::System& system)  // - Hammertime!
   // Stop the CPU
   INFO_LOG_FMT(CONSOLE, "{}", StopMessage(true, "Stop CPU"));
   system.GetCPU().Stop();
+
+  // Project Rio: write the stat file of an unfinished game
+  RioOnStop(system);
 }
 
 void DeclareAsCPUThread()
@@ -340,6 +347,9 @@ static void CpuThread(Core::System& system, const std::optional<std::string>& sa
 #ifdef USE_MEMORYWATCHER
   s_memory_watcher = std::make_unique<MemoryWatcher>();
 #endif
+
+  // Project Rio: create the stat tracker
+  RioOnCPUThreadStart();
 
   if (savestate_path)
   {

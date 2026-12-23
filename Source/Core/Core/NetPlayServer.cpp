@@ -2094,7 +2094,8 @@ bool NetPlayServer::SyncCodes()
   }
   // Sync Gecko Codes
   {
-    std::vector<Gecko::GeckoCode> codes = Gecko::LoadCodes(globalIni, localIni);
+    std::vector<Gecko::GeckoCode> codes =
+        Gecko::LoadCodes(globalIni, localIni, std::string(game_id), true);
 
 #ifdef USE_RETRO_ACHIEVEMENTS
     AchievementManager::GetInstance().FilterApprovedGeckoCodes(codes, game_id, revision);
@@ -2567,5 +2568,12 @@ void NetPlayServer::ChunkedDataAbort()
   m_abort_chunked_data = true;
   m_chunked_data_event.Set();
   m_chunked_data_complete_event.Set();
+}
+
+// Project Rio: TODO(netplay layer): 2.3.0 asks the server and the client, which compare the
+// players' checksums. Until they do, no stat file is marked as desynced.
+bool NetPlay_IsDesyncDetected()
+{
+  return false;
 }
 }  // namespace NetPlay

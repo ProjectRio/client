@@ -3,6 +3,7 @@
 
 #include "Core/GeckoCodeConfig.h"
 
+#include <algorithm>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -12,13 +13,22 @@
 #include "Common/IniFile.h"
 #include "Common/StringUtil.h"
 #include "Core/CheatCodes.h"
+#include "Core/MSB_BuiltInGeckoCodes.h"
+#include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
 
 namespace Gecko
 {
 std::expected<std::vector<GeckoCode>, int> DownloadCodes(std::string_view gametdb_id)
 {
   // codes.rc24.xyz is a mirror of the now defunct geckocodes.org.
-  std::string endpoint{"https://codes.rc24.xyz/txt.php?txt=" + std::string(gametdb_id)};
+  std::string endpoint;
+  // Project Rio: download Rio's own mods for the games it supports
+  if (gametdb_id == "GYQE01")
+    endpoint = "https://pastebin.com/raw/cPBAFkKf";
+  else if (gametdb_id == "GFTE01")
+    endpoint = "https://pastebin.com/raw/N1aupMyU";
+  else
+    endpoint = "https://codes.rc24.xyz/txt.php?txt=" + std::string(gametdb_id);
   Common::HttpRequest http;
 
   // The server always redirects once to the same location.
@@ -121,72 +131,73 @@ std::expected<std::vector<GeckoCode>, int> DownloadCodes(std::string_view gametd
   return gcodes;
 }
 
-std::vector<GeckoCode> LoadCodes(const Common::IniFile& globalIni, const Common::IniFile& localIni)
+std::vector<GeckoCode> LoadCodes(const Common::IniFile& globalIni, const Common::IniFile& localIni,
+                                 std::string gameId, bool is_netplay)
 {
   std::vector<GeckoCode> gcodes;
+
+  {
+    std::vector<std::string> lines;
+    std::optional<std::string> BuiltInGeckoCodes;
+    if (gameId == "GYQE01")
+    {
+      // Honor the local options for local play and the netplay-synced options for netplay; the two
+      // sets are kept separate so a persisted local setting can never leak into a netplay match.
+      const bool night_stadium = is_netplay ? isNightStadiumNetplay : isNightStadiumLocal;
+      const bool disable_replays = is_netplay ? isDisableReplaysNetplay : isDisableReplaysLocal;
+
+      BuiltInGeckoCodes = MSSB_BuiltInGeckoCodes;
+      if (night_stadium)
+        BuiltInGeckoCodes = BuiltInGeckoCodes.value() + MSSB_NightStadium;
+      if (disable_replays)
+        BuiltInGeckoCodes = BuiltInGeckoCodes.value() + MSSB_DisableReplays;
+    }
+    // else if (gameId == "GFTE01")
+    //   BuiltInGeckoCodes = MGTT_BuiltInGeckoCodes;
+
+    // Split the stringLiteral by newline characters
+    if (BuiltInGeckoCodes.has_value())
+    {
+      size_t start = 0;
+      while (start != std::string::npos)
+      {
+        size_t end = BuiltInGeckoCodes.value().find('\n', start);
+        lines.emplace_back(BuiltInGeckoCodes.value().substr(start, end - start));
+        if (end == std::string::npos)
+        {
+          break;
+        }
+        start = end + 1;
+      }
+
+      lines.erase(std::remove_if(lines.begin(), lines.end(),
+                                 [](const auto& line) { return line.empty() || line[0] == '#'; }),
+                  lines.end());
+      ReadLines(gcodes, lines, true);
+
+      for (GeckoCode& code : gcodes)
+        code.built_in_code = true;
+    }
+  }
+
+  // append the gecko codes to allow starting a game from the latest hud game state.
+  // HUDState is pre-populated by OnFastResetHUDSelectedMsg before the game starts. The codes patch
+  // MSSB's code, so only add them for MSSB, whatever route set the flag.
+  if (isLoadingFromHUD && gameId == "GYQE01")
+  {
+          auto hudCodes = MSBQuickMatchCodeBuilder::MSB_GenerateQuickMatchSetupGeckoCode(HUDState);
+          for (auto& code : hudCodes)
+              gcodes.push_back(std::move(code));
+  }
 
   for (const auto* ini : {&globalIni, &localIni})
   {
     std::vector<std::string> lines;
     ini->GetLines("Gecko", &lines, false);
 
-    GeckoCode gcode;
-
     std::erase_if(lines, [](const auto& line) { return line.empty() || line[0] == '#'; });
 
-    for (auto& line : lines)
-    {
-      std::istringstream ss(line);
-
-      // Some locales (e.g. fr_FR.UTF-8) don't split the string stream on space
-      // Use the C locale to workaround this behavior
-      ss.imbue(std::locale::classic());
-
-      switch ((line)[0])
-      {
-      // enabled or disabled code
-      case '+':
-        ss.seekg(1);
-        [[fallthrough]];
-      case '$':
-        if (!gcode.name.empty())
-          gcodes.push_back(gcode);
-        gcode = GeckoCode();
-        gcode.enabled = (1 == ss.tellg());  // silly
-        gcode.user_defined = (ini == &localIni);
-        ss.seekg(1, std::ios_base::cur);
-        // read the code name
-        std::getline(ss, gcode.name, '[');  // stop at [ character (beginning of contributor name)
-        gcode.name = StripWhitespace(gcode.name);
-        // read the code creator name
-        std::getline(ss, gcode.creator, ']');
-        break;
-
-      // notes
-      case '*':
-        gcode.notes.push_back(std::string(++line.begin(), line.end()));
-        break;
-
-      // either part of the code, or an option choice
-      default:
-      {
-        GeckoCode::Code new_code;
-        // TODO: support options
-        if (std::optional<GeckoCode::Code> code = DeserializeLine(line))
-          new_code = *code;
-        else
-          new_code.original_line = line;
-        gcode.codes.push_back(new_code);
-      }
-      break;
-      }
-    }
-
-    // add the last code
-    if (!gcode.name.empty())
-    {
-      gcodes.push_back(gcode);
-    }
+    ReadLines(gcodes, lines, ini == &localIni);
 
     ReadEnabledAndDisabled(*ini, "Gecko", &gcodes);
 
@@ -215,7 +226,7 @@ static std::string MakeGeckoCodeTitle(const GeckoCode& code)
 // used by the SaveGeckoCodes function
 static void SaveGeckoCode(std::vector<std::string>& lines, const GeckoCode& gcode)
 {
-  if (!gcode.user_defined)
+  if (!gcode.user_defined || gcode.built_in_code)
     return;
 
   lines.push_back(MakeGeckoCodeTitle(gcode));
@@ -266,6 +277,121 @@ std::optional<GeckoCode::Code> DeserializeLine(const std::string& line)
     return std::nullopt;
 
   return code;
+}
+
+void ReadLines(std::vector<GeckoCode>& gcodes, std::vector<std::string>& lines, bool user_defined)
+{
+  GeckoCode gcode;
+
+  for (auto& line : lines)
+  {
+    std::istringstream ss(line);
+
+    // Some locales (e.g. fr_FR.UTF-8) don't split the string stream on space
+    // Use the C locale to workaround this behavior
+    ss.imbue(std::locale::classic());
+
+    switch ((line)[0])
+    {
+    // enabled or disabled code
+    case '+':
+      ss.seekg(1);
+      [[fallthrough]];
+    case '$':
+      if (!gcode.name.empty())
+        gcodes.push_back(gcode);
+      gcode = GeckoCode();
+      gcode.enabled = (1 == ss.tellg());  // silly
+      gcode.user_defined = user_defined;
+      ss.seekg(1, std::ios_base::cur);
+      // read the code name
+      std::getline(ss, gcode.name, '[');  // stop at [ character (beginning of contributor name)
+      gcode.name = StripWhitespace(gcode.name);
+      // read the code creator name
+      std::getline(ss, gcode.creator, ']');
+      break;
+
+    // notes
+    case '*':
+      gcode.notes.push_back(std::string(++line.begin(), line.end()));
+      break;
+
+    // either part of the code, or an option choice
+    default:
+    {
+      GeckoCode::Code new_code;
+      // TODO: support options
+      if (std::optional<GeckoCode::Code> code = DeserializeLine(line))
+        new_code = *code;
+      else
+        new_code.original_line = line;
+      gcode.codes.push_back(new_code);
+    }
+    break;
+    }
+  }
+
+  // add the last code
+  if (!gcode.name.empty())
+  {
+    gcodes.push_back(gcode);
+  }
+}
+
+bool isNightStadiumLocal = false;
+bool isNightStadiumNetplay = false;
+void setNightStadiumLocal(bool is_night)
+{
+  isNightStadiumLocal = is_night;
+}
+void setNightStadiumNetplay(bool is_night)
+{
+  isNightStadiumNetplay = is_night;
+}
+
+bool isDisableReplaysLocal = false;
+bool isDisableReplaysNetplay = false;
+void setDisableReplaysLocal(bool disable)
+{
+  isDisableReplaysLocal = disable;
+}
+void setDisableReplaysNetplay(bool disable)
+{
+  isDisableReplaysNetplay = disable;
+}
+
+void resetNetplayGameOptions()
+{
+  isNightStadiumNetplay = false;
+  isDisableReplaysNetplay = false;
+}
+
+// One-shot flag for the "fast reset from HUD" feature: when set, the next game boot is started
+// mid-game from a saved HUD state instead of from scratch.
+//
+// Set true by setFastResetFromHUD() after the HUD state is validated and loaded into HUDState:
+//   - local play: LocalPlayersWidget::ValidateAndApplyFastReset() when the checkbox is checked
+//   - netplay:    NetPlayClient::OnFastResetHUDSelectedMsg() once the server has picked which
+//                 player's HUD the whole lobby boots from
+//
+// Used during boot:
+//   - LoadCodes() generates the quick-match setup gecko code from HUDState (see line ~190)
+//   - RioFunctions.cpp sends MSBQuickMatchBattingOrderMsg using HUDState
+// Both run before the game reaches INGAME.
+//
+// Reset to false:
+//   - StatTracker consumes it at the PREGAME->INGAME transition: it copies the value into
+//     m_game_info.fastResetFromHUD (the "Loaded from HUD" stat) and then immediately clears it,
+//     so the flag applies only to the game it was booted for and never leaks into the next game
+//     played in the same session.
+//   - Also cleared by the UI/netplay paths above when fast reset is disabled or emulation stops,
+//     and when a netplay session ends (~NetPlayClient).
+bool isLoadingFromHUD = false;
+MSBQuickMatchGameState HUDState;
+
+void setFastResetFromHUD(bool load_from_hud)
+{
+  isLoadingFromHUD = load_from_hud;
 }
 
 }  // namespace Gecko

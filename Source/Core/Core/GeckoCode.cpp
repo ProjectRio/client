@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <iterator>
 #include <mutex>
+#include <optional>
+#include <string>
 #include <tuple>
 #include <vector>
 
@@ -17,9 +19,11 @@
 #include "Core/AchievementManager.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
+#include "Core/GeckoCodeConfig.h"
 #include "Core/Host.h"
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PowerPC.h"
+#include "Core/RioFunctions.h"
 #include "Core/System.h"
 
 namespace Gecko
@@ -51,11 +55,13 @@ static std::mutex s_active_codes_lock;
 
 size_t CountEnabledCodes()
 {
-  if (!Config::AreCheatsEnabled())
+  // Project Rio: only count the codes the player turned on. Those run even with cheats disabled
+  // (see RunCodeHandler), but not while a tag set is active.
+  if (Core::isTagSetActive())
     return 0;
 
   std::lock_guard guard(s_active_codes_lock);
-  return s_active_codes.size();
+  return std::ranges::count(s_active_codes, false, &GeckoCode::built_in_code);
 }
 
 void SetActiveCodes(std::span<const GeckoCode> gcodes, const std::string& game_id, u16 revision)
@@ -63,16 +69,46 @@ void SetActiveCodes(std::span<const GeckoCode> gcodes, const std::string& game_i
   std::lock_guard lk(s_active_codes_lock);
 
   s_active_codes.clear();
-  if (Config::AreCheatsEnabled())
+
+  // Project Rio: the built-in codes always run, whether or not cheats are enabled. While a tag set
+  // is active, they and the tag set's own codes are the only ones that run.
+  std::optional<std::vector<std::string>> tagset_gecko_string = Core::GetTagSetGeckoString();
+
+  const auto should_be_activated = [&game_id, &revision](const GeckoCode& code) {
+    return AchievementManager::GetInstance().ShouldGeckoCodeBeActivated(code, game_id, revision);
+  };
+
+  if (Core::isTagSetActive() == false)
   {
     s_active_codes.reserve(gcodes.size());
-
-    const auto should_be_activated = [&game_id, &revision](const GeckoCode& code) {
-      return AchievementManager::GetInstance().ShouldGeckoCodeBeActivated(code, game_id, revision);
-    };
     std::copy_if(gcodes.begin(), gcodes.end(), std::back_inserter(s_active_codes),
-                 should_be_activated);
+                 [&](const GeckoCode& code) {
+                   return code.built_in_code || should_be_activated(code);
+                 });
   }
+  else
+  {
+    s_active_codes.reserve(gcodes.size());
+    std::copy_if(gcodes.begin(), gcodes.end(), std::back_inserter(s_active_codes),
+                 [](const GeckoCode& code) { return code.built_in_code; });
+
+    if (tagset_gecko_string.has_value())
+    {
+      GeckoCode gcode;
+      for (auto& line : tagset_gecko_string.value())
+      {
+        GeckoCode::Code new_code;
+        // TODO: support options
+        if (std::optional<GeckoCode::Code> code = DeserializeLine(line))
+          new_code = *code;
+        else
+          new_code.original_line = line;
+        gcode.codes.push_back(new_code);
+      }
+      s_active_codes.push_back(gcode);
+    }
+  }
+
   s_active_codes.shrink_to_fit();
 
   s_code_handler_installed = Installation::Uninstalled;
@@ -99,12 +135,11 @@ std::vector<GeckoCode> SetAndReturnActiveCodes(std::span<const GeckoCode> gcodes
   std::lock_guard lk(s_active_codes_lock);
 
   s_active_codes.clear();
-  if (Config::AreCheatsEnabled())
-  {
-    s_active_codes.reserve(gcodes.size());
-    std::copy_if(gcodes.begin(), gcodes.end(), std::back_inserter(s_active_codes),
-                 [](const GeckoCode& code) { return code.enabled; });
-  }
+
+  // Project Rio: codes run whether or not cheats are enabled
+  s_active_codes.reserve(gcodes.size());
+  std::copy_if(gcodes.begin(), gcodes.end(), std::back_inserter(s_active_codes),
+               [](const GeckoCode& code) { return code.enabled; });
   s_active_codes.shrink_to_fit();
 
   s_code_handler_installed = Installation::Uninstalled;
@@ -152,9 +187,56 @@ static Installation InstallCodeHandlerLocked(const Core::CPUThreadGuard& guard)
     }
   }
 
-  const u32 codelist_base_address =
-      INSTALLER_BASE_ADDRESS + static_cast<u32>(data.size()) - CODE_SIZE;
-  const u32 codelist_end_address = INSTALLER_END_ADDRESS;
+  // Project Rio: the code list goes at the top of memory instead of behind the code handler, which
+  // only has room for a short list. Both netplay players must end up with the same placement.
+  u32 codelist_base_address = INSTALLER_BASE_ADDRESS + static_cast<u32>(data.size()) - CODE_SIZE;
+  u32 codelist_end_address = INSTALLER_END_ADDRESS;
+
+  u32 gecko_end = PowerPC::MMU::HostRead<u32>(guard, 0x80000034);
+  u32 total_bytes = 0;
+  for (const GeckoCode& code : s_active_codes)
+    total_bytes += static_cast<u32>(code.codes.size()) * CODE_SIZE;
+
+  // A big list would overwrite the BI2 header the game reads at boot, so put it below BI2.
+  // Smaller lists stay where they always were.
+  // 0x10 padding is required. if you remove it the last code in the list won't be added. don't ask
+  // questions
+  constexpr u32 LIST_OVERHEAD = 0x10;
+  constexpr u32 BI2_HEADER_SIZE = 0x28;
+  const u32 list_bytes = total_bytes + LIST_OVERHEAD;
+  const u32 bi2 = PowerPC::MMU::HostRead<u32>(guard, 0x800000F4);
+  if (PowerPC::MMU::HostIsRAMAddress(guard, bi2) && bi2 < gecko_end &&
+      gecko_end - bi2 < u64{list_bytes} + BI2_HEADER_SIZE)
+  {
+    NOTICE_LOG_FMT(ACTIONREPLAY,
+                   "Codelist ({} bytes) would overwrite the BI2 header at {:08x}; placing it "
+                   "below BI2",
+                   total_bytes, bi2);
+    gecko_end = bi2;
+  }
+  if (gecko_end < INSTALLER_END_ADDRESS || list_bytes > gecko_end - INSTALLER_END_ADDRESS)
+  {
+    ERROR_LOG_FMT(ACTIONREPLAY, "Could not enable cheats: the Gecko code list ({} bytes) does not "
+                  "fit in memory below {:08x}.", total_bytes, gecko_end);
+    return Installation::Failed;
+  }
+  if (total_bytes >= 0x100000)
+  {
+    WARN_LOG_FMT(ACTIONREPLAY, "The Gecko code list is very large ({} KiB) and uses game memory.",
+                 total_bytes / 1024);
+  }
+  codelist_base_address = gecko_end - list_bytes;
+  codelist_end_address = gecko_end;
+  PowerPC::MMU::HostWrite<u32>(guard, codelist_base_address, 0x80000034);
+  NOTICE_LOG_FMT(ACTIONREPLAY, "Codelist size: {:08x}", total_bytes);
+  NOTICE_LOG_FMT(ACTIONREPLAY, "Codelist base: {:08x}", codelist_base_address);
+  NOTICE_LOG_FMT(ACTIONREPLAY, "Codelist end:  {:08x}", codelist_end_address);
+
+  // Point the code handler at the list (lis r15, ori r15)
+  PowerPC::MMU::HostWrite<u32>(guard, ((codelist_base_address & 0xFFFF0000) >> 16) + 0x3DE00000,
+                               0x80001904);
+  PowerPC::MMU::HostWrite<u32>(guard, (codelist_base_address & 0x0000FFFF) + 0x61EF0000,
+                               0x80001908);
 
   // Write a magic value to 'gameid' (codehandleronly does not actually read this).
   // This value will be read back and modified over time by HLE_Misc::GeckoCodeHandlerICacheFlush.
@@ -210,6 +292,10 @@ static Installation InstallCodeHandlerLocked(const Core::CPUThreadGuard& guard)
   {
     ppc_state.iCache.Invalidate(memory, jit_interface, INSTALLER_BASE_ADDRESS + j);
   }
+  for (u32 j = 0; j < (codelist_end_address - codelist_base_address); j += 32)
+  {
+    ppc_state.iCache.Invalidate(memory, jit_interface, codelist_base_address + j);
+  }
   Host_JitCacheInvalidation();
   return Installation::Installed;
 }
@@ -235,9 +321,7 @@ void Shutdown()
 
 void RunCodeHandler(const Core::CPUThreadGuard& guard)
 {
-  if (!Config::AreCheatsEnabled())
-    return;
-
+  // Project Rio: not skipped when cheats are disabled, the built-in codes always run
   // NOTE: Need to release the lock because of GUI deadlocks with PanicAlert in HostWrite_*
   {
     std::lock_guard codes_lock(s_active_codes_lock);

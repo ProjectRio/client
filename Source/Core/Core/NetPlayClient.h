@@ -19,6 +19,7 @@
 #include "Common/Event.h"
 #include "Common/SPSCQueue.h"
 #include "Common/TraversalClient.h"
+#include "Core/LocalPlayers.h"
 #include "Core/NetPlayProto.h"
 #include "Core/SyncIdentifier.h"
 #include "InputCommon/GCPadStatus.h"
@@ -103,6 +104,8 @@ public:
   std::string revision;
   u32 ping = 0;
   SyncIdentifierComparison game_status = SyncIdentifierComparison::Unknown;
+  // Project Rio: TODO(netplay layer): sent when joining in 2.3.0, always empty for now
+  std::string riokey;
 
   bool IsHost() const { return pid == 1; }
 };
@@ -165,6 +168,17 @@ public:
   const PlayerId& GetLocalPlayerId() const;
 
   static void SendTimeBase();
+
+  // Project Rio: TODO(netplay layer): what the core needs from netplay
+  static void SendChecksum(u8 checksumId, u64 frame, u32 checksum);
+  static void SendGameID(u64 gameId);
+  static bool sIsHost();
+  static bool isGolfMode();
+  static std::string GetNetplayNames(u8 PortInt);
+  static std::map<int, LocalPlayers::LocalPlayers::Player> getNetplayerUserInfo();
+  static u32 sGetPlayersMaxPing();
+  u32 maxPing = 0;
+
   bool DoAllPlayersHaveGame();
 
   const PadMappingArray& GetPadMapping() const;

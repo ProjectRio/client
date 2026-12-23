@@ -211,4 +211,7 @@ private:
   NetPlayUI* m_dialog = nullptr;
   NetPlayIndex m_index;
 };
+
+// Project Rio: TODO(netplay layer): true when the running netplay game has desynced
+bool NetPlay_IsDesyncDetected();
 }  // namespace NetPlay

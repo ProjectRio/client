@@ -4,6 +4,7 @@
 #include "Common/StringUtil.h"
 #include "Common/TagSet.h"
 #include "Core/Core.h"
+#include "Core/RioFunctions.h"
 #include <cmath>
 #include <fstream>
 #include <limits>
