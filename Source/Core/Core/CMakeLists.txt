@@ -719,6 +719,11 @@ PRIVATE
   ZLIB::ZLIB
 )
 
+# Project Rio: the stat tracker asks NetPlayServer whether the game has desynced, and NetPlayServer uses
+# UICommon's NetPlayIndex. Without this, GNU ld doesn't look in uicommon again after it gets to core,
+# and programs that don't use netplay themselves, such as dolphin-tool, fail to link.
+target_link_libraries(core INTERFACE $<LINK_ONLY:uicommon>)
+
 if(LIBUDEV_FOUND)
   target_include_directories(core PRIVATE ${LIBUDEV_INCLUDE_DIR})
   target_link_libraries(core PRIVATE ${LIBUDEV_LIBRARY})
