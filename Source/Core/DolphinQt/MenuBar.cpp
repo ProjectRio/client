@@ -291,11 +291,7 @@ void MenuBar::AddToolsMenu()
   usb_device_menu->addAction(tr("&Logitech USB Microphone"), this, &MenuBar::ShowLogitechMicWindow);
   tools_menu->addMenu(usb_device_menu);
 
-  tools_menu->addSeparator();
-
-  tools_menu->addAction(tr("Start &NetPlay..."), this, &MenuBar::StartNetPlay);
-  tools_menu->addAction(tr("Browse &NetPlay Sessions...."), this, &MenuBar::BrowseNetPlay);
-
+  // Project Rio: no netplay entries. Online games start from the toolbar's Online Play.
   tools_menu->addSeparator();
 
 #ifdef USE_RETRO_ACHIEVEMENTS

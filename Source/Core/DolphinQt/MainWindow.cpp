@@ -5,6 +5,7 @@
 
 #include <QApplication>
 #include <QCloseEvent>
+#include <QCursor>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
@@ -12,6 +13,7 @@
 #include <QDropEvent>
 #include <QFileInfo>
 #include <QIcon>
+#include <QMenu>
 #include <QMimeData>
 #include <QStackedWidget>
 #include <QStyleHints>
@@ -81,10 +83,13 @@
 #include "DolphinQt/Achievements/AchievementsWindow.h"
 #include "DolphinQt/CheatsManager.h"
 #include "DolphinQt/Config/FreeLookWindow.h"
+#include "DolphinQt/Config/GeckoDialog.h"
+#include "DolphinQt/Config/LocalPlayersWindow.h"
 #include "DolphinQt/Config/LogConfigWidget.h"
 #include "DolphinQt/Config/LogWidget.h"
 #include "DolphinQt/Config/Mapping/MappingWindow.h"
 #include "DolphinQt/Config/SettingsWindow.h"
+#include "DolphinQt/Config/TexturePackManagerDialog.h"
 #include "DolphinQt/Debugger/AssemblerWidget.h"
 #include "DolphinQt/Debugger/BreakpointWidget.h"
 #include "DolphinQt/Debugger/CodeViewWidget.h"
@@ -327,6 +332,10 @@ MainWindow::MainWindow(Core::System& system, std::unique_ptr<BootParameters> boo
       return;
     }
   }
+
+  // Project Rio: lazy fix -- call this here so local players are loaded in every time client
+  // launches
+  LocalPlayers::LoadLocalPorts();
 
   Host::GetInstance()->SetMainWindowHandle(reinterpret_cast<void*>(winId()));
 
@@ -704,6 +713,13 @@ void MainWindow::ConnectToolBar()
   connect(m_tool_bar, &ToolBar::SettingsPressed, this, &MainWindow::ShowSettingsWindow);
   connect(m_tool_bar, &ToolBar::ControllersPressed, this, &MainWindow::ShowControllersWindow);
   connect(m_tool_bar, &ToolBar::GraphicsPressed, this, &MainWindow::ShowGraphicsWindow);
+
+  // Project Rio
+  connect(m_tool_bar, &ToolBar::StartNetPlayPressed, this, &MainWindow::ShowNetPlaySetupDialog);
+  connect(m_tool_bar, &ToolBar::ViewGeckoCodes, this, &MainWindow::ShowGeckoCodes);
+  connect(m_tool_bar, &ToolBar::ViewTexturePacks, this, &MainWindow::ShowTexturePackManager);
+  connect(m_tool_bar, &ToolBar::ViewLocalPlayers, this, &MainWindow::ShowLocalPlayersWindow);
+  connect(m_tool_bar, &ToolBar::DiscordPressed, this, &MainWindow::ShowDiscordMenu);
 
   connect(m_tool_bar, &ToolBar::StepPressed, m_code_widget, &CodeWidget::Step);
   connect(m_tool_bar, &ToolBar::StepOverPressed, m_code_widget, &CodeWidget::StepOver);
@@ -1350,6 +1366,63 @@ void MainWindow::ShowTriforceWindow()
 {
   ShowSettingsWindow();
   m_settings_window->SelectPane(SettingsWindowPaneIndex::Triforce);
+}
+
+// Project Rio
+void MainWindow::ShowLocalPlayersWindow()
+{
+  if (!m_local_players_window)
+  {
+    m_local_players_window = new LocalPlayersWindow(this);
+    InstallHotkeyFilter(m_local_players_window);
+  }
+
+  m_local_players_window->show();
+  m_local_players_window->raise();
+  m_local_players_window->activateWindow();
+}
+
+void MainWindow::ShowGeckoCodes()
+{
+  if (!m_gecko_dialog)
+  {
+    m_gecko_dialog = new GeckoDialog(this);
+    InstallHotkeyFilter(m_gecko_dialog);
+  }
+
+  m_gecko_dialog->show();
+  m_gecko_dialog->raise();
+  m_gecko_dialog->activateWindow();
+}
+
+void MainWindow::ShowTexturePackManager()
+{
+  if (!m_texture_pack_dialog)
+  {
+    m_texture_pack_dialog = new TexturePackManagerDialog(this);
+    InstallHotkeyFilter(m_texture_pack_dialog);
+  }
+
+  m_texture_pack_dialog->show();
+  m_texture_pack_dialog->raise();
+  m_texture_pack_dialog->activateWindow();
+}
+
+void MainWindow::ShowDiscordMenu()
+{
+  discord_menu = new QMenu(this);
+  discord_menu->setTitle(tr("Discord"));
+
+  QAction* mssb_discord = discord_menu->addAction(tr("&Mario Baseball Community/Netplay Server"));
+  connect(mssb_discord, &QAction::triggered, this, []() {
+    QDesktopServices::openUrl(QUrl(QStringLiteral("https://discord.com/invite/9ZZtpuEPCd")));
+  });
+  QAction* rio_discord = discord_menu->addAction(tr("&Project Rio Development/Support Server"));
+  connect(rio_discord, &QAction::triggered, this, []() {
+    QDesktopServices::openUrl(QUrl(QStringLiteral("https://discord.com/invite/c3r9PabfRU")));
+  });
+
+  discord_menu->exec(QCursor::pos());
 }
 
 void MainWindow::ShowFreeLookWindow()

@@ -16,6 +16,7 @@ class CheatWarningWidget;
 class HardcoreWarningWidget;
 #endif  // USE_RETRO_ACHIEVEMENTS
 class QLabel;
+class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
 class QTextEdit;
@@ -42,6 +43,9 @@ signals:
   void OpenAchievementSettings();
 #endif  // USE_RETRO_ACHIEVEMENTS
 
+protected:
+  void showEvent(QShowEvent* event) override;
+
 private:
   void OnSelectionChanged();
   void OnItemChanged(QListWidgetItem* item);
@@ -63,6 +67,10 @@ private:
   void SortDisabledCodesFirst();
   void UpdateToggleButton();
 
+  // Project Rio
+  void FilterList(const QString& text);
+  void MakeEnabledList();
+
   bool IsEveryCodeEnabled();
 
   std::string m_game_id;
@@ -73,6 +81,7 @@ private:
 #ifdef USE_RETRO_ACHIEVEMENTS
   HardcoreWarningWidget* m_hc_warning;
 #endif  // USE_RETRO_ACHIEVEMENTS
+  QLineEdit* m_search_box;  // Project Rio
   QListWidget* m_code_list;
   QLabel* m_name_label;
   QLabel* m_creator_label;
