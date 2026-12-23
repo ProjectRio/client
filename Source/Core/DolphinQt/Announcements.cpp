@@ -27,8 +27,8 @@
 #include "Common/Logging/Log.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
+#include "Core/System.h"
 
-#include "DolphinQt/QtUtils/SetWindowDecorations.h"
 #include "DolphinQt/Settings.h"
 #include "DolphinQt/Updater.h"
 
@@ -103,7 +103,7 @@ void Announcements::OnUpdateCheckFinished()
 bool Announcements::IsIdle() const
 {
   return m_update_check_finished && m_main_window->isVisible() && !m_main_window->isMinimized() &&
-         Core::GetState() == Core::State::Uninitialized &&
+         Core::GetState(Core::System::GetInstance()) == Core::State::Uninitialized &&
          !Settings::Instance().GetNetPlayClient() && !Settings::Instance().GetNetPlayServer() &&
          !QApplication::activeModalWidget();
 }
@@ -140,7 +140,6 @@ void Announcements::Show(const AnnouncementChecker::Announcement& announcement)
   auto* dialog = new QDialog(m_main_window);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowTitle(tr("Project Rio announcement"));
-  dialog->setWindowFlags(dialog->windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
   // A bold title the size of the update prompt's heading, on the same left edge as the body.
   // A font rather than <h2> markup, which would add margins that push it out of line.
@@ -219,7 +218,6 @@ void Announcements::Show(const AnnouncementChecker::Announcement& announcement)
   // The dialog takes exactly the size its contents need.
   layout->setSizeConstraint(QLayout::SetFixedSize);
   dialog->setLayout(layout);
-  SetQWidgetWindowDecorations(dialog);
 
   // "Got It" or "Check for Updates" dismiss it for good. "Remind Me Later" or the window's close
   // button show it again next launch.
