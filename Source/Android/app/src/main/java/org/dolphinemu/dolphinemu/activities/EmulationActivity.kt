@@ -2,12 +2,14 @@
 
 package org.dolphinemu.dolphinemu.activities
 
-import android.annotation.SuppressLint
 import android.content.DialogInterface
 import android.content.Intent
 import android.graphics.Rect
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.SparseIntArray
 import android.view.KeyEvent
 import android.view.MenuItem
@@ -16,10 +18,13 @@ import android.view.View
 import android.view.ViewGroup.MarginLayoutParams
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
@@ -38,6 +43,7 @@ import org.dolphinemu.dolphinemu.features.infinitybase.ui.FigureSlotAdapter
 import org.dolphinemu.dolphinemu.features.input.model.ControllerInterface
 import org.dolphinemu.dolphinemu.features.input.model.DolphinSensorEventListener
 import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
+import org.dolphinemu.dolphinemu.utils.ContentHandler
 import org.dolphinemu.dolphinemu.features.settings.model.IntSetting
 import org.dolphinemu.dolphinemu.features.settings.model.Settings
 import org.dolphinemu.dolphinemu.features.settings.model.StringSetting
@@ -58,6 +64,7 @@ import org.dolphinemu.dolphinemu.ui.main.ThemeProvider
 import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
 import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
 import org.dolphinemu.dolphinemu.utils.FileBrowserHelper
+import org.dolphinemu.dolphinemu.utils.RateLimiter
 import org.dolphinemu.dolphinemu.utils.ThemeHelper
 import kotlin.math.roundToInt
 
@@ -80,11 +87,106 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     private var infinityFigureData = Figure(-1, "Position")
     private var skylanderSlot = -1
     private var infinityPosition = -1
-    private var infinityListPosition = -1
     private lateinit var skylandersBinding: DialogNfcFiguresManagerBinding
     private lateinit var infinityBinding: DialogNfcFiguresManagerBinding
 
     private lateinit var binding: ActivityEmulationBinding
+
+    private val refreshInputOverlayRateLimiter = RateLimiter(Handler(Looper.getMainLooper()), 100) {
+        emulationFragment?.refreshInputOverlay()
+    }
+
+    private val requestChangeDisc = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            NativeLibrary.ChangeDisc(uri.toString())
+        }
+    }
+
+    val requestSkylanderFile = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val slot = SkylanderConfig.loadSkylander(
+                skylanderSlots[skylanderSlot].portalSlot,
+                uri.toString()
+            )
+            if (slot != null && slot.first != null && slot.second != null) {
+                clearSkylander(skylanderSlot)
+                skylanderSlots[skylanderSlot].portalSlot = slot.first!!
+                skylanderSlots[skylanderSlot].label = slot.second!!
+                skylandersBinding.figureManager.adapter?.notifyItemChanged(skylanderSlot)
+            } else {
+                Toast.makeText(this, R.string.skylander_load_failed, Toast.LENGTH_SHORT).show()
+            }
+            skylanderSlot = -1
+            skylanderData = Skylander.BLANK_SKYLANDER
+        }
+    }
+
+    val requestCreateSkylander = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            if (skylanderData.id != -1 && skylanderData.variant != -1) {
+                val slot = SkylanderConfig.createSkylander(
+                    skylanderData.id,
+                    skylanderData.variant,
+                    uri.toString(),
+                    skylanderSlots[skylanderSlot].portalSlot
+                )
+                if (slot.first != -1) {
+                    clearSkylander(skylanderSlot)
+                    skylanderSlots[skylanderSlot].portalSlot = slot.first
+                    skylanderSlots[skylanderSlot].label = slot.second
+                    skylandersBinding.figureManager.adapter?.notifyItemChanged(skylanderSlot)
+                }
+                skylanderSlot = -1
+                skylanderData = Skylander.BLANK_SKYLANDER
+            }
+        }
+    }
+
+    val requestInfinityFigureFile = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val label = InfinityConfig.loadFigure(infinityPosition, uri.toString())
+            if (label != null && label != "Unknown Figure") {
+                clearInfinityFigure(infinityPosition)
+                infinityFigures[infinityPosition].label = label
+                infinityBinding.figureManager.adapter?.notifyItemChanged(infinityPosition)
+                infinityPosition = -1
+                infinityFigureData = Figure.BLANK_FIGURE
+            } else {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.incompatible_figure_selected)
+                    .setMessage(R.string.select_compatible_figure)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+            }
+        }
+    }
+
+    val requestCreateInfinityFigure = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            if (infinityFigureData.number != -1L) {
+                val label = InfinityConfig.createFigure(
+                    infinityFigureData.number,
+                    uri.toString(),
+                    infinityPosition
+                )
+                clearInfinityFigure(infinityPosition)
+                infinityFigures[infinityPosition].label = label!!
+                infinityBinding.figureManager.adapter?.notifyItemChanged(infinityPosition)
+                infinityPosition = -1
+                infinityFigureData = Figure.BLANK_FIGURE
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeHelper.setTheme(this)
@@ -140,12 +242,14 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
         if (infinityFigures.isEmpty()) {
             infinityFigures.apply {
                 add(FigureSlot(getString(R.string.infinity_hexagon_label), 0))
-                add(FigureSlot(getString(R.string.infinity_p1_label), 1))
-                add(FigureSlot(getString(R.string.infinity_p1a1_label), 3))
+                add(FigureSlot(getString(R.string.infinity_power_hex_two_label), 1))
+                add(FigureSlot(getString(R.string.infinity_power_hex_three_label), 2))
+                add(FigureSlot(getString(R.string.infinity_p1_label), 3))
+                add(FigureSlot(getString(R.string.infinity_p1a1_label), 4))
                 add(FigureSlot(getString(R.string.infinity_p1a2_label), 5))
-                add(FigureSlot(getString(R.string.infinity_p2_label), 2))
-                add(FigureSlot(getString(R.string.infinity_p2a1_label), 4))
-                add(FigureSlot(getString(R.string.infinity_p2a2_label), 6))
+                add(FigureSlot(getString(R.string.infinity_p2_label), 6))
+                add(FigureSlot(getString(R.string.infinity_p2a1_label), 7))
+                add(FigureSlot(getString(R.string.infinity_p2a2_label), 8))
             }
         }
     }
@@ -164,7 +268,6 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             putInt(EXTRA_SKYLANDER_VAR, skylanderData.variant)
             putString(EXTRA_SKYLANDER_NAME, skylanderData.name)
             putInt(EXTRA_INFINITY_POSITION, infinityPosition)
-            putInt(EXTRA_INFINITY_LIST_POSITION, infinityListPosition)
             putLong(EXTRA_INFINITY_NUM, infinityFigureData.number)
             putString(EXTRA_INFINITY_NAME, infinityFigureData.name)
         }
@@ -183,7 +286,6 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                 savedInstanceState.getString(EXTRA_SKYLANDER_NAME)!!
             )
             infinityPosition = savedInstanceState.getInt(EXTRA_INFINITY_POSITION)
-            infinityListPosition = savedInstanceState.getInt(EXTRA_INFINITY_LIST_POSITION)
             infinityFigureData = Figure(
                 savedInstanceState.getLong(EXTRA_INFINITY_NUM),
                 savedInstanceState.getString(EXTRA_INFINITY_NAME)!!
@@ -221,7 +323,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
 
     override fun onStop() {
         super.onStop()
-        settings.saveSettings(null)
+        settings.saveSettings()
     }
 
     fun onTitleChanged() {
@@ -262,79 +364,12 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
         return super.onKeyLongPress(keyCode, event)
     }
 
-    override fun onActivityResult(requestCode: Int, resultCode: Int, result: Intent?) {
-        super.onActivityResult(requestCode, resultCode, result)
-        // If the user picked a file, as opposed to just backing out.
-        if (resultCode == RESULT_OK) {
-            if (requestCode == REQUEST_CHANGE_DISC) {
-                NativeLibrary.ChangeDisc(result!!.data.toString())
-            } else if (requestCode == REQUEST_SKYLANDER_FILE) {
-                val slot = SkylanderConfig.loadSkylander(
-                    skylanderSlots[skylanderSlot].portalSlot,
-                    result!!.data.toString()
-                )!!
-                clearSkylander(skylanderSlot)
-                skylanderSlots[skylanderSlot].portalSlot = slot.first!!
-                skylanderSlots[skylanderSlot].label = slot.second!!
-                skylandersBinding.figureManager.adapter!!.notifyItemChanged(skylanderSlot)
-                skylanderSlot = -1
-                skylanderData = Skylander.BLANK_SKYLANDER
-            } else if (requestCode == REQUEST_CREATE_SKYLANDER) {
-                if (skylanderData.id != -1 && skylanderData.variant != -1) {
-                    val slot = SkylanderConfig.createSkylander(
-                        skylanderData.id,
-                        skylanderData.variant,
-                        result!!.data.toString(),
-                        skylanderSlots[skylanderSlot].portalSlot
-                    )
-                    clearSkylander(skylanderSlot)
-                    skylanderSlots[skylanderSlot].portalSlot = slot.first
-                    skylanderSlots[skylanderSlot].label = slot.second
-                    skylandersBinding.figureManager.adapter?.notifyItemChanged(skylanderSlot)
-                    skylanderSlot = -1
-                    skylanderData = Skylander.BLANK_SKYLANDER
-                }
-            } else if (requestCode == REQUEST_INFINITY_FIGURE_FILE) {
-                val label = InfinityConfig.loadFigure(infinityPosition, result!!.data.toString())
-                if (label != null && label != "Unknown Figure") {
-                    clearInfinityFigure(infinityListPosition)
-                    infinityFigures[infinityListPosition].label = label
-                    infinityBinding.figureManager.adapter?.notifyItemChanged(infinityListPosition)
-                    infinityPosition = -1
-                    infinityListPosition = -1
-                    infinityFigureData = Figure.BLANK_FIGURE
-                } else {
-                    MaterialAlertDialogBuilder(this)
-                        .setTitle(R.string.incompatible_figure_selected)
-                        .setMessage(R.string.select_compatible_figure)
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show()
-                }
-            } else if (requestCode == REQUEST_CREATE_INFINITY_FIGURE) {
-                if (infinityFigureData.number != -1L) {
-                    val label = InfinityConfig.createFigure(
-                        infinityFigureData.number,
-                        result!!.data.toString(),
-                        infinityPosition
-                    )
-                    clearInfinityFigure(infinityListPosition)
-                    infinityFigures[infinityListPosition].label = label!!
-                    infinityBinding.figureManager.adapter?.notifyItemChanged(infinityListPosition)
-                    infinityPosition = -1
-                    infinityListPosition = -1
-                    infinityFigureData = Figure.BLANK_FIGURE
-                }
-            }
-        }
-    }
-
     private fun enableFullscreenImmersive() {
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).let { controller ->
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
     }
 
     private fun updateDisplaySettings() {
@@ -457,7 +492,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             MENU_ACTION_REFRESH_WIIMOTES -> NativeLibrary.RefreshWiimotes()
             MENU_ACTION_PAUSE_EMULATION -> {
                 hasUserPausedEmulation = true
-                NativeLibrary.PauseEmulation()
+                NativeLibrary.PauseEmulation(false)
             }
 
             MENU_ACTION_UNPAUSE_EMULATION -> {
@@ -466,28 +501,23 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             }
 
             MENU_ACTION_TAKE_SCREENSHOT -> NativeLibrary.SaveScreenShot()
-            MENU_ACTION_QUICK_SAVE -> NativeLibrary.SaveState(9, false)
+            MENU_ACTION_QUICK_SAVE -> NativeLibrary.SaveState(9)
             MENU_ACTION_QUICK_LOAD -> NativeLibrary.LoadState(9)
             MENU_ACTION_SAVE_ROOT -> showSubMenu(SaveOrLoad.SAVE)
             MENU_ACTION_LOAD_ROOT -> showSubMenu(SaveOrLoad.LOAD)
-            MENU_ACTION_SAVE_SLOT1 -> NativeLibrary.SaveState(0, false)
-            MENU_ACTION_SAVE_SLOT2 -> NativeLibrary.SaveState(1, false)
-            MENU_ACTION_SAVE_SLOT3 -> NativeLibrary.SaveState(2, false)
-            MENU_ACTION_SAVE_SLOT4 -> NativeLibrary.SaveState(3, false)
-            MENU_ACTION_SAVE_SLOT5 -> NativeLibrary.SaveState(4, false)
-            MENU_ACTION_SAVE_SLOT6 -> NativeLibrary.SaveState(5, false)
+            MENU_ACTION_SAVE_SLOT1 -> NativeLibrary.SaveState(0)
+            MENU_ACTION_SAVE_SLOT2 -> NativeLibrary.SaveState(1)
+            MENU_ACTION_SAVE_SLOT3 -> NativeLibrary.SaveState(2)
+            MENU_ACTION_SAVE_SLOT4 -> NativeLibrary.SaveState(3)
+            MENU_ACTION_SAVE_SLOT5 -> NativeLibrary.SaveState(4)
+            MENU_ACTION_SAVE_SLOT6 -> NativeLibrary.SaveState(5)
             MENU_ACTION_LOAD_SLOT1 -> NativeLibrary.LoadState(0)
             MENU_ACTION_LOAD_SLOT2 -> NativeLibrary.LoadState(1)
             MENU_ACTION_LOAD_SLOT3 -> NativeLibrary.LoadState(2)
             MENU_ACTION_LOAD_SLOT4 -> NativeLibrary.LoadState(3)
             MENU_ACTION_LOAD_SLOT5 -> NativeLibrary.LoadState(4)
             MENU_ACTION_LOAD_SLOT6 -> NativeLibrary.LoadState(5)
-            MENU_ACTION_CHANGE_DISC -> {
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
-                intent.addCategory(Intent.CATEGORY_OPENABLE)
-                intent.type = "*/*"
-                startActivityForResult(intent, REQUEST_CHANGE_DISC)
-            }
+            MENU_ACTION_CHANGE_DISC -> requestChangeDisc.launch("*/*")
 
             MENU_SET_IR_MODE -> setIRMode()
             MENU_ACTION_CHOOSE_DOUBLETAP -> chooseDoubleTapButton()
@@ -545,6 +575,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                 ) { _: DialogInterface?, indexSelected: Int, isChecked: Boolean ->
                     BooleanSetting.valueOf(gcSettingBase + indexSelected)
                         .setBoolean(settings, isChecked)
+                    emulationFragment?.refreshInputOverlay()
                 }
             }
             InputOverlay.OVERLAY_WIIMOTE_CLASSIC -> {
@@ -559,6 +590,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                 ) { _: DialogInterface?, indexSelected: Int, isChecked: Boolean ->
                     BooleanSetting.valueOf(classicSettingBase + indexSelected)
                         .setBoolean(settings, isChecked)
+                    emulationFragment?.refreshInputOverlay()
                 }
             }
             InputOverlay.OVERLAY_WIIMOTE_NUNCHUK -> {
@@ -580,6 +612,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                 ) { _: DialogInterface?, indexSelected: Int, isChecked: Boolean ->
                     BooleanSetting.valueOf(nunchukSettingBase + translateToSettingsIndex(indexSelected))
                         .setBoolean(settings, isChecked)
+                    emulationFragment?.refreshInputOverlay()
                 }
             }
             else -> {
@@ -595,14 +628,13 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                 ) { _: DialogInterface?, indexSelected: Int, isChecked: Boolean ->
                     BooleanSetting.valueOf(wiimoteSettingBase + indexSelected)
                         .setBoolean(settings, isChecked)
+                    emulationFragment?.refreshInputOverlay()
                 }
             }
         }
 
         builder
-            .setPositiveButton(R.string.ok) { _: DialogInterface?, _: Int ->
-                emulationFragment?.refreshInputOverlay()
-            }
+            .setPositiveButton(R.string.ok, null)
             .show()
     }
 
@@ -624,6 +656,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             ) { _: DialogInterface?, indexSelected: Int, isChecked: Boolean ->
                 BooleanSetting
                     .valueOf(gcSettingBase + indexSelected).setBoolean(settings, isChecked)
+                emulationFragment?.refreshInputOverlay()
             }
         } else if (currentController == InputOverlay.OVERLAY_WIIMOTE_CLASSIC) {
             val wiiClassicEnabledButtons = BooleanArray(14)
@@ -637,6 +670,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             ) { _: DialogInterface?, indexSelected: Int, isChecked: Boolean ->
                 BooleanSetting.valueOf(classicSettingBase + indexSelected)
                     .setBoolean(settings, isChecked)
+                emulationFragment?.refreshInputOverlay()
             }
         } else {
             val wiiEnabledButtons = BooleanArray(11)
@@ -651,6 +685,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                 ) { _: DialogInterface?, indexSelected: Int, isChecked: Boolean ->
                     BooleanSetting
                         .valueOf(wiiSettingBase + indexSelected).setBoolean(settings, isChecked)
+                    emulationFragment?.refreshInputOverlay()
                 }
             } else {
                 builder.setMultiChoiceItems(
@@ -658,6 +693,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                 ) { _: DialogInterface?, indexSelected: Int, isChecked: Boolean ->
                     BooleanSetting
                         .valueOf(wiiSettingBase + indexSelected).setBoolean(settings, isChecked)
+                    emulationFragment?.refreshInputOverlay()
                 }
             }
         }
@@ -666,7 +702,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
             .setNeutralButton(R.string.emulation_toggle_all) { _: DialogInterface?, _: Int ->
                 emulationFragment!!.toggleInputOverlayVisibility(settings)
             }
-            .setPositiveButton(R.string.ok) { _: DialogInterface?, _: Int -> emulationFragment?.refreshInputOverlay() }
+            .setPositiveButton(R.string.ok, null)
             .show()
     }
 
@@ -691,10 +727,9 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                     settings,
                     InputOverlayPointer.DOUBLE_TAP_OPTIONS[which]
                 )
-            }
-            .setPositiveButton(R.string.ok) { _: DialogInterface?, _: Int ->
                 emulationFragment?.initInputPointer()
             }
+            .setPositiveButton(R.string.ok, null)
             .show()
     }
 
@@ -705,9 +740,11 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                 valueTo = 150f
                 value = IntSetting.MAIN_CONTROL_SCALE.int.toFloat()
                 stepSize = 1f
-                addOnChangeListener(Slider.OnChangeListener { _: Slider?, progress: Float, _: Boolean ->
-                    dialogBinding.inputScaleValue.text = "${(progress.toInt() + 50)}%"
-                })
+                addOnChangeListener { _: Slider?, value: Float, _: Boolean ->
+                    dialogBinding.inputScaleValue.text = "${(value.toInt() + 50)}%"
+                    IntSetting.MAIN_CONTROL_SCALE.setInt(settings, value.toInt())
+                    refreshInputOverlayRateLimiter.run()
+                }
             }
             inputScaleValue.text =
                 "${(dialogBinding.inputScaleSlider.value.toInt() + 50)}%"
@@ -716,9 +753,11 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                 valueTo = 100f
                 value = IntSetting.MAIN_CONTROL_OPACITY.int.toFloat()
                 stepSize = 1f
-                addOnChangeListener(Slider.OnChangeListener { _: Slider?, progress: Float, _: Boolean ->
-                    inputOpacityValue.text = progress.toInt().toString() + "%"
-                })
+                addOnChangeListener { _: Slider?, value: Float, _: Boolean ->
+                    inputOpacityValue.text = value.toInt().toString() + "%"
+                    IntSetting.MAIN_CONTROL_OPACITY.setInt(settings, value.toInt())
+                    refreshInputOverlayRateLimiter.run()
+                }
             }
             inputOpacityValue.text = inputOpacitySlider.value.toInt().toString() + "%"
         }
@@ -726,17 +765,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.emulation_control_adjustments)
             .setView(dialogBinding.root)
-            .setPositiveButton(R.string.ok) { _: DialogInterface?, _: Int ->
-                IntSetting.MAIN_CONTROL_SCALE.setInt(
-                    settings,
-                    dialogBinding.inputScaleSlider.value.toInt()
-                )
-                IntSetting.MAIN_CONTROL_OPACITY.setInt(
-                    settings,
-                    dialogBinding.inputOpacitySlider.value.toInt()
-                )
-                emulationFragment?.refreshInputOverlay()
-            }
+            .setPositiveButton(R.string.ok, null)
             .setNeutralButton(R.string.default_values) { _: DialogInterface?, _: Int ->
                 IntSetting.MAIN_CONTROL_SCALE.delete(settings)
                 IntSetting.MAIN_CONTROL_OPACITY.delete(settings)
@@ -842,10 +871,9 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                 entries.toArray(arrayOf<CharSequence>()), checkedItem
             ) { _: DialogInterface?, indexSelected: Int ->
                 controllerSetting.setInt(settings, values[indexSelected])
-            }
-            .setPositiveButton(R.string.ok) { _: DialogInterface?, _: Int ->
                 emulationFragment?.refreshInputOverlay()
             }
+            .setPositiveButton(R.string.ok, null)
             .setNeutralButton(
                 R.string.emulation_more_controller_settings
             ) { _: DialogInterface?, _: Int -> SettingsActivity.launch(this, MenuTag.SETTINGS) }
@@ -860,10 +888,9 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                 IntSetting.MAIN_IR_MODE.int
             ) { _: DialogInterface?, indexSelected: Int ->
                 IntSetting.MAIN_IR_MODE.setInt(settings, indexSelected)
-            }
-            .setPositiveButton(R.string.ok) { _: DialogInterface?, _: Int ->
                 emulationFragment?.refreshOverlayPointer()
             }
+            .setPositiveButton(R.string.ok, null)
             .show()
     }
 
@@ -906,18 +933,19 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     fun setInfinityFigureData(num: Long, name: String, position: Int, listPosition: Int) {
         infinityFigureData = Figure(num, name)
         infinityPosition = position
-        infinityListPosition = listPosition
     }
 
     fun clearInfinityFigure(position: Int) {
         when (position) {
             0 -> infinityFigures[position].label = getString(R.string.infinity_hexagon_label)
-            1 -> infinityFigures[position].label = getString(R.string.infinity_p1_label)
-            2 -> infinityFigures[position].label = getString(R.string.infinity_p1a1_label)
-            3 -> infinityFigures[position].label = getString(R.string.infinity_p1a2_label)
-            4 -> infinityFigures[position].label = getString(R.string.infinity_p2_label)
-            5 -> infinityFigures[position].label = getString(R.string.infinity_p2a1_label)
-            6 -> infinityFigures[position].label = getString(R.string.infinity_p2a2_label)
+            1 -> infinityFigures[position].label = getString(R.string.infinity_power_hex_two_label)
+            2 -> infinityFigures[position].label = getString(R.string.infinity_power_hex_three_label)
+            3 -> infinityFigures[position].label = getString(R.string.infinity_p1_label)
+            4 -> infinityFigures[position].label = getString(R.string.infinity_p1a1_label)
+            5 -> infinityFigures[position].label = getString(R.string.infinity_p1a2_label)
+            6 -> infinityFigures[position].label = getString(R.string.infinity_p2_label)
+            7 -> infinityFigures[position].label = getString(R.string.infinity_p2a1_label)
+            8 -> infinityFigures[position].label = getString(R.string.infinity_p2a2_label)
         }
         infinityBinding.figureManager.adapter?.notifyItemChanged(position)
     }
@@ -998,11 +1026,6 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     companion object {
         private const val BACKSTACK_NAME_MENU = "menu"
         private const val BACKSTACK_NAME_SUBMENU = "submenu"
-        const val REQUEST_CHANGE_DISC = 1
-        const val REQUEST_SKYLANDER_FILE = 2
-        const val REQUEST_CREATE_SKYLANDER = 3
-        const val REQUEST_INFINITY_FIGURE_FILE = 4
-        const val REQUEST_CREATE_INFINITY_FIGURE = 5
 
         private var ignoreLaunchRequests = false
 

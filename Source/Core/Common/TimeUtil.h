@@ -10,6 +10,4 @@ namespace Common
 {
 // Threadsafe and error-checking variant of std::localtime()
 std::optional<std::tm> LocalTime(std::time_t time);
-// Threadsafe and error-checking variant of std::gmtime()
-std::optional<std::tm> GmTime(std::time_t time);
-}  // namespace Common
+}  // Namespace Common

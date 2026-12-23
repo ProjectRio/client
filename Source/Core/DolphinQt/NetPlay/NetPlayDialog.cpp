@@ -6,7 +6,6 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
-#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QFileDialog>
@@ -23,20 +22,21 @@
 #include <QTableWidget>
 #include <QTextBrowser>
 
-#include <fmt/ranges.h>
-
 #include <algorithm>
-#include <sstream>
+#include <utility>
 
-#include "Common/CommonPaths.h"
+#ifdef HAS_LIBMGBA
+#include <fmt/ranges.h>
+#endif
+
 #include "Common/Config/Config.h"
-#include "Common/HttpRequest.h"
 #include "Common/Logging/Log.h"
 #include "Common/TraversalClient.h"
+#include "Core/NetPlayCommon.h"
+#include "Core/NetPlayProto.h"
 
 #include "Core/Boot/Boot.h"
 #include "Core/Config/GraphicsSettings.h"
-#include "Core/Config/MainSettings.h"
 #include "Core/Config/NetplaySettings.h"
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
@@ -46,15 +46,16 @@
 #include "Core/IOS/FS/FileSystem.h"
 #include "Core/NetPlayServer.h"
 #include "Core/SyncIdentifier.h"
+#include "Core/System.h"
 
 #include "DolphinQt/NetPlay/ChunkedProgressDialog.h"
+#include "DolphinQt/NetPlay/ClickBlurLabel.h"
 #include "DolphinQt/NetPlay/GameDigestDialog.h"
 #include "DolphinQt/NetPlay/GameListDialog.h"
 #include "DolphinQt/NetPlay/PadMappingDialog.h"
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
 #include "DolphinQt/QtUtils/QueueOnObject.h"
 #include "DolphinQt/QtUtils/RunOnObject.h"
-#include "DolphinQt/QtUtils/SetWindowDecorations.h"
 #include "DolphinQt/Resources.h"
 #include "DolphinQt/Settings.h"
 #include "DolphinQt/Settings/GameCubePane.h"
@@ -65,8 +66,6 @@
 
 #include "VideoCommon/NetPlayChatUI.h"
 #include "VideoCommon/NetPlayGolfUI.h"
-#include "VideoCommon/VideoConfig.h"
-#include <Core/LocalPlayersConfig.h>
 
 namespace
 {
@@ -98,8 +97,6 @@ NetPlayDialog::NetPlayDialog(const GameListModel& game_list_model,
     : QDialog(parent), m_game_list_model(game_list_model),
       m_start_game_callback(std::move(start_game_callback))
 {
-  setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
-
   setWindowTitle(tr("NetPlay"));
   setWindowIcon(Resources::GetAppIcon());
 
@@ -114,11 +111,10 @@ NetPlayDialog::NetPlayDialog(const GameListModel& game_list_model,
   LoadSettings();
   ConnectWidgets();
 
-  auto& settings = Settings::Instance().GetQSettings();
+  const auto& settings = Settings::Instance().GetQSettings();
 
   restoreGeometry(settings.value(QStringLiteral("netplaydialog/geometry")).toByteArray());
   m_splitter->restoreState(settings.value(QStringLiteral("netplaydialog/splitter")).toByteArray());
-  srand(time(0));
 }
 
 NetPlayDialog::~NetPlayDialog()
@@ -132,21 +128,14 @@ NetPlayDialog::~NetPlayDialog()
 void NetPlayDialog::CreateMainLayout()
 {
   m_main_layout = new QGridLayout;
-  m_game_label = new QLabel;
+  m_game_button = new QPushButton;
   m_start_button = new QPushButton(tr("Start"));
   m_buffer_size_box = new QSpinBox;
-  m_buffer_size_box->setToolTip(tr(
-      "Set the buffer based on the ping. The buffer should be ping ÷ 8 (rounded up).\n\n"
-      "For a simple method, use 8 for 64 ping and less, 12 for 100 ping and less, and 16 for 150 "
-      "ping and less."));
+  m_buffer_size_box->setMaximum(NetPlay::MAX_TARGET_PAD_BUFFER_SIZE);
   m_buffer_label = new QLabel(tr("Buffer:"));
   m_quit_button = new QPushButton(tr("Quit"));
   m_splitter = new QSplitter(Qt::Horizontal);
   m_menu_bar = new QMenuBar(this);
-  m_night_stadium = new QCheckBox(tr("Night Mario Stadium"));
-  m_disable_replays = new QCheckBox(tr("Disable Replays"));
-  m_fast_reset_from_HUD = new QCheckBox(tr("Fast Reset"));
-  m_spectator_toggle = new QCheckBox(tr("Spectator"));
 
   m_data_menu = m_menu_bar->addMenu(tr("Data"));
   m_data_menu->setToolTipsVisible(true);
@@ -183,8 +172,8 @@ void NetPlayDialog::CreateMainLayout()
 
   m_data_menu->addSeparator();
 
-  // m_sync_codes_action = m_data_menu->addAction(tr("Sync AR/Gecko Codes"));
-  // m_sync_codes_action->setCheckable(true);
+  m_sync_codes_action = m_data_menu->addAction(tr("Sync AR/Gecko Codes"));
+  m_sync_codes_action->setCheckable(true);
   m_strict_settings_sync_action = m_data_menu->addAction(tr("Strict Settings Sync"));
   m_strict_settings_sync_action->setToolTip(
       tr("This will sync additional graphics settings, and force everyone to the same internal "
@@ -194,22 +183,29 @@ void NetPlayDialog::CreateMainLayout()
 
   m_network_menu = m_menu_bar->addMenu(tr("Network"));
   m_network_menu->setToolTipsVisible(true);
-  m_golf_mode_action = m_network_menu->addAction(tr("Auto Golf Mode"));
-  m_golf_mode_action->setToolTip(tr("One player will have 0 input delay (the golfer), while the "
-                                    "opponent will have a latency penalty.\n"
-                                    "With Auto Golf Mode, the Batter is always set to the golfer, "
-                                    "then when the ball is hit the golfer\n"
-                                    "will automatically switch to the fielder.\n\nThis is the standard for competitive NetPlay."));
-  m_golf_mode_action->setCheckable(true);
   m_fixed_delay_action = m_network_menu->addAction(tr("Fair Input Delay"));
   m_fixed_delay_action->setToolTip(
       tr("Each player sends their own inputs to the game, with equal buffer size for all players, "
-         "configured by the host.\nRecommended only for casual games or when playing minigames."));
+         "configured by the host.\nSuitable for competitive games where fairness and minimal "
+         "latency are most important."));
   m_fixed_delay_action->setCheckable(true);
+  m_host_input_authority_action = m_network_menu->addAction(tr("Host Input Authority"));
+  m_host_input_authority_action->setToolTip(
+      tr("Host has control of sending all inputs to the game, as received from other players, "
+         "giving the host zero latency but increasing latency for others.\nSuitable for casual "
+         "games with 3+ players, possibly on unstable or high latency connections."));
+  m_host_input_authority_action->setCheckable(true);
+  m_golf_mode_action = m_network_menu->addAction(tr("Golf Mode"));
+  m_golf_mode_action->setToolTip(
+      tr("Identical to Host Input Authority, except the \"Host\" (who has zero latency) can be "
+         "switched at any time.\nSuitable for turn-based games with timing-sensitive controls, "
+         "such as golf."));
+  m_golf_mode_action->setCheckable(true);
 
   m_network_mode_group = new QActionGroup(this);
   m_network_mode_group->setExclusive(true);
   m_network_mode_group->addAction(m_fixed_delay_action);
+  m_network_mode_group->addAction(m_host_input_authority_action);
   m_network_mode_group->addAction(m_golf_mode_action);
   m_fixed_delay_action->setChecked(true);
 
@@ -220,7 +216,6 @@ void NetPlayDialog::CreateMainLayout()
   m_game_digest_menu->addAction(tr("Other game..."), this, [this] {
     GameListDialog gld(m_game_list_model, this);
 
-    SetQWidgetWindowDecorations(&gld);
     if (gld.exec() != QDialog::Accepted)
       return;
     Settings::Instance().GetNetPlayServer()->ComputeGameDigest(
@@ -239,37 +234,15 @@ void NetPlayDialog::CreateMainLayout()
   m_hide_remote_gbas_action = m_other_menu->addAction(tr("Hide Remote GBAs"));
   m_hide_remote_gbas_action->setCheckable(true);
 
-  // TODO gecko options: batter hold Z for easy batting?, custom music
-  //m_gecko_menu = m_menu_bar->addMenu(tr("Gecko Code Options"));
-  //m_gecko_menu->setToolTipsVisible(true);
-  //m_night_stadium_action = m_gecko_menu->addAction(tr("Night Time Mario Stadium"));
-  //m_night_stadium_action->setToolTip(
-  //    tr("Changes Mario Stadium to under the lights, as in Bom-omb Derby."));
-  //m_night_stadium_action->setCheckable(true);
-  //m_disable_music_action = m_gecko_menu->addAction(tr("Disable Music"));
-  //m_disable_music_action->setToolTip(tr("Turns off music."));
-  //m_disable_music_action->setCheckable(true);
-
-  //m_highlight_ball_shadow_action = m_gecko_menu->addAction(tr("Highlight Ball Shadow"));
-  //m_highlight_ball_shadow_action->setToolTip(tr(
-  //    "If drop spots are turned off, a drop spot will appear around the ball's shadow instead."));
-  //m_highlight_ball_shadow_action->setCheckable(true);
-
-  //m_never_cull_action = m_gecko_menu->addAction(tr("Never Cull"));
-  //m_never_cull_action->setToolTip(
-  //    tr("Characters and stadium hazards never disappear when\noffscreen. Useful for content creators/widescreen "
-  //       "users.\nWARNING: can cause lag on weaker systems."));
-  //m_never_cull_action->setCheckable(true);
-
-  m_game_label->setTextFormat(Qt::PlainText);
-  m_game_label->setAlignment(Qt::AlignCenter);
+  m_game_button->setDefault(false);
+  m_game_button->setAutoDefault(false);
 
   m_savedata_load_only_action->setChecked(true);
-  // m_sync_codes_action->setChecked(true);
+  m_sync_codes_action->setChecked(true);
 
   m_main_layout->setMenuBar(m_menu_bar);
 
-  m_main_layout->addWidget(m_game_label, 0, 0, 1, -1);
+  m_main_layout->addWidget(m_game_button, 0, 0, 1, -1);
   m_main_layout->addWidget(m_splitter, 1, 0, 1, -1);
 
   m_splitter->addWidget(m_chat_box);
@@ -280,13 +253,8 @@ void NetPlayDialog::CreateMainLayout()
   options_widget->addWidget(m_start_button, 0, 0, Qt::AlignVCenter);
   options_widget->addWidget(m_buffer_label, 0, 1, Qt::AlignVCenter);
   options_widget->addWidget(m_buffer_size_box, 0, 2, Qt::AlignVCenter);
-  options_widget->addWidget(m_quit_button, 0, 7, Qt::AlignVCenter | Qt::AlignRight);
-  options_widget->setColumnStretch(5, 1000);
-  //options_widget->addWidget(m_coin_flipper, 0, 3, Qt::AlignVCenter);
-  options_widget->addWidget(m_night_stadium, 0, 3, Qt::AlignVCenter);
-  options_widget->addWidget(m_disable_replays, 0, 4, Qt::AlignVCenter);
-  options_widget->addWidget(m_fast_reset_from_HUD, 0, 5, Qt::AlignVCenter);
-  options_widget->addWidget(m_spectator_toggle, 0, 6, Qt::AlignVCenter | Qt::AlignRight);
+  options_widget->addWidget(m_quit_button, 0, 3, Qt::AlignVCenter | Qt::AlignRight);
+  options_widget->setColumnStretch(3, 1000);
 
   m_main_layout->addLayout(options_widget, 2, 0, 1, -1, Qt::AlignRight);
   m_main_layout->setRowStretch(1, 1000);
@@ -300,19 +268,6 @@ void NetPlayDialog::CreateChatLayout()
   m_chat_edit = new QTextBrowser;
   m_chat_type_edit = new QLineEdit;
   m_chat_send_button = new QPushButton(tr("Send"));
-  m_coin_flipper = new QPushButton(tr("Coin Flip"));
-  m_coin_flipper->setAutoDefault(false); // prevents accidental coin flips when trying to send a chat msg
-  m_random_stadium = new QPushButton(tr("Random Stadium"));
-  m_random_stadium->setAutoDefault(false);
-  m_random_stadium->setToolTip(tr("Generates a random stadium and posts in the netplay chat."));
-
-  // MGTT buttons
-  m_random_9 = new QPushButton(tr("Random 9"));
-  m_random_9->setAutoDefault(false);
-  m_random_9->setToolTip(tr("Generates a random 9-hole course and posts in the netplay chat."));
-  m_random_18 = new QPushButton(tr("Random 18"));
-  m_random_18->setAutoDefault(false);
-  m_random_18->setToolTip(tr("Generates a random 18-hole course and posts in the netplay chat."));
 
   // This button will get re-enabled when something gets entered into the chat box
   m_chat_send_button->setEnabled(false);
@@ -326,10 +281,6 @@ void NetPlayDialog::CreateChatLayout()
   layout->addWidget(m_chat_edit, 0, 0, 1, -1);
   layout->addWidget(m_chat_type_edit, 1, 0);
   layout->addWidget(m_chat_send_button, 1, 1);
-  layout->addWidget(m_coin_flipper, 1, 2);
-  layout->addWidget(m_random_stadium, 1, 3);
-  layout->addWidget(m_random_9, 1, 3); // these buttons should overlay the existing buttons so that we can easily disable/enable when changing games
-  layout->addWidget(m_random_18, 1, 4);
 
   m_chat_box->setLayout(layout);
 }
@@ -338,7 +289,7 @@ void NetPlayDialog::CreatePlayersLayout()
 {
   m_players_box = new QGroupBox(tr("Players"));
   m_room_box = new QComboBox;
-  m_hostcode_label = new QLabel;
+  m_hostcode_label = new ClickBlurLabel;
   m_hostcode_action_button = new QPushButton(tr("Copy"));
   m_players_list = new QTableWidget;
   m_kick_button = new QPushButton(tr("Kick Player"));
@@ -377,19 +328,20 @@ void NetPlayDialog::ConnectWidgets()
       QApplication::clipboard()->setText(m_hostcode_label->text());
   });
   connect(m_players_list, &QTableWidget::itemSelectionChanged, [this] {
-    int row = m_players_list->currentRow();
+    const int row = m_players_list->currentRow();
     m_kick_button->setEnabled(row > 0 &&
                               !m_players_list->currentItem()->data(Qt::UserRole).isNull());
   });
   connect(m_kick_button, &QPushButton::clicked, [this] {
-    auto id = m_players_list->currentItem()->data(Qt::UserRole).toInt();
+    const auto id = m_players_list->currentItem()->data(Qt::UserRole).toInt();
     Settings::Instance().GetNetPlayServer()->KickPlayer(id);
   });
   connect(m_assign_ports_button, &QPushButton::clicked, [this] {
-    SetQWidgetWindowDecorations(m_pad_mapping);
     m_pad_mapping->exec();
 
     Settings::Instance().GetNetPlayServer()->SetPadMapping(m_pad_mapping->GetGCPadArray());
+    Settings::Instance().GetNetPlayServer()->SetGBAConfig(m_pad_mapping->GetGBAArray(), true);
+    Settings::Instance().GetNetPlayServer()->SetWiimoteMapping(m_pad_mapping->GetWiimoteArray());
   });
 
   // Chat
@@ -403,62 +355,45 @@ void NetPlayDialog::ConnectWidgets()
     if (value == m_buffer_size)
       return;
 
-    auto client = Settings::Instance().GetNetPlayClient();
-    auto server = Settings::Instance().GetNetPlayServer();
+    const auto client = Settings::Instance().GetNetPlayClient();
+    const auto server = Settings::Instance().GetNetPlayServer();
     if (server && !m_host_input_authority)
       server->AdjustPadBufferSize(value);
     else
       client->AdjustPadBufferSize(value);
   });
 
-  connect(m_night_stadium, &QCheckBox::stateChanged, [this](bool is_night) {
-    auto client = Settings::Instance().GetNetPlayClient();
-    auto server = Settings::Instance().GetNetPlayServer();
-    if (server)
-      server->AdjustNightStadium(is_night);
-    else
-      client->SendNightStadium(is_night);
-  });
-
-  connect(m_disable_replays, &QCheckBox::stateChanged, [this](bool disable) {
-    auto client = Settings::Instance().GetNetPlayClient();
-    auto server = Settings::Instance().GetNetPlayServer();
-    if (server)
-      server->AdjustReplays(disable);
-    else
-      client->SendDisableReplays(disable);
-  });
-
-  connect(m_fast_reset_from_HUD, &QCheckBox::stateChanged, [this](bool load_from_hud) {
-    auto client = Settings::Instance().GetNetPlayClient();
-    auto server = Settings::Instance().GetNetPlayServer();
-    if (server)
-      server->AdjustFastResetFromHUD(load_from_hud);
-    else
-      client->SendFastResetFromHUD(load_from_hud);
-  });
-
-  connect(m_spectator_toggle, &QCheckBox::stateChanged, this, &NetPlayDialog::OnSpectatorToggle);
-
-  connect(m_coin_flipper, &QPushButton::clicked, this, &NetPlayDialog::OnCoinFlip);
-  connect(m_random_stadium, &QPushButton::clicked, this, &NetPlayDialog::OnRandomStadium);
-  connect(m_random_9, &QPushButton::clicked, this, [this] { NetPlayDialog::OnRandomCourse(true); });
-  connect(m_random_18, &QPushButton::clicked, this, [this] { NetPlayDialog::OnRandomCourse(false); });
-  
   const auto hia_function = [this](bool enable) {
     if (m_host_input_authority != enable)
     {
-      auto server = Settings::Instance().GetNetPlayServer();
+      const auto server = Settings::Instance().GetNetPlayServer();
       if (server)
         server->SetHostInputAuthority(enable);
     }
   };
 
+  connect(m_host_input_authority_action, &QAction::toggled, this,
+          [hia_function] { hia_function(true); });
   connect(m_golf_mode_action, &QAction::toggled, this, [hia_function] { hia_function(true); });
   connect(m_fixed_delay_action, &QAction::toggled, this, [hia_function] { hia_function(false); });
 
   connect(m_start_button, &QPushButton::clicked, this, &NetPlayDialog::OnStart);
   connect(m_quit_button, &QPushButton::clicked, this, &NetPlayDialog::reject);
+
+  connect(m_game_button, &QPushButton::clicked, [this] {
+    GameListDialog gld(m_game_list_model, this);
+    if (gld.exec() == QDialog::Accepted)
+    {
+      Settings& settings = Settings::Instance();
+
+      const UICommon::GameFile& game = gld.GetSelectedGame();
+      const std::string netplay_name = m_game_list_model.GetNetPlayName(game);
+
+      settings.GetNetPlayServer()->ChangeGame(game.GetSyncIdentifier(), netplay_name);
+      Settings::GetQSettings().setValue(QStringLiteral("netplay/hostgame"),
+                                        QString::fromStdString(netplay_name));
+    }
+  });
 
   connect(&Settings::Instance(), &Settings::EmulationStateChanged, this, [this](Core::State state) {
     if (isVisible())
@@ -481,18 +416,14 @@ void NetPlayDialog::ConnectWidgets()
   connect(m_savedata_load_only_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
   connect(m_savedata_load_and_write_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
   connect(m_savedata_all_wii_saves_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
-  // connect(m_sync_codes_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
+  connect(m_sync_codes_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
   connect(m_record_input_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
   connect(m_strict_settings_sync_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
-  //connect(m_host_input_authority_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
+  connect(m_host_input_authority_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
   connect(m_golf_mode_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
   connect(m_golf_mode_overlay_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
   connect(m_fixed_delay_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
   connect(m_hide_remote_gbas_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
-  //connect(m_night_stadium_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
-  //connect(m_disable_music_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
-  //connect(m_highlight_ball_shadow_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
-  //connect(m_never_cull_action, &QAction::toggled, this, &NetPlayDialog::SaveSettings);
 }
 
 void NetPlayDialog::SendMessage(const std::string& msg)
@@ -504,17 +435,10 @@ void NetPlayDialog::SendMessage(const std::string& msg)
       "");
 }
 
-void NetPlayDialog::OnSpectatorToggle()
-{
-  // ask server to set mapping
-  const bool spectator = m_spectator_toggle->isChecked();
-  Settings::Instance().GetNetPlayClient()->SendSpectatorSetting(spectator);
-}
-
 void NetPlayDialog::OnChat()
 {
   QueueOnObject(this, [this] {
-    auto msg = m_chat_type_edit->text().toStdString();
+    const auto msg = m_chat_type_edit->text().toStdString();
 
     if (msg.empty())
       return;
@@ -525,172 +449,10 @@ void NetPlayDialog::OnChat()
   });
 }
 
-void NetPlayDialog::OnCoinFlip()
-{
-  int randNum;
-  randNum = rand() % 2;
-  Settings::Instance().GetNetPlayClient()->SendCoinFlip(randNum);
-}
-
-void NetPlayDialog::OnCoinFlipResult(int coinNum)
-{
-  if (coinNum == 1)
-    DisplayMessage(tr("Heads"), "lightslategray");
-  else
-    DisplayMessage(tr("Tails"), "lightslategray");
-}
-
-void NetPlayDialog::OnRandomStadium()
-{
-  u8 randNum;
-  randNum = rand() % 6;
-  Settings::Instance().GetNetPlayClient()->SendStadium(randNum);
-}
-
-void NetPlayDialog::OnRandomStadiumResult(int stadium)
-{
-  u8 stadium_id = 0;
-  std::string stadium_msg_color = "DodgerBlue";
-
-  switch (stadium) {
-  case 0:
-    DisplayMessage(tr("Mario Stadium!"), stadium_msg_color);
-    break;
-  case 1:
-    DisplayMessage(tr("Peach's Garden!"), stadium_msg_color);
-    stadium_id = 4;
-    break;
-  case 2:
-    DisplayMessage(tr("Wario's Palace!"), stadium_msg_color);
-    stadium_id = 2;
-    break;
-  case 3:
-    DisplayMessage(tr("Yoshi's Park!"), stadium_msg_color);
-    stadium_id = 3;
-    break;
-  case 4:
-    DisplayMessage(tr("DK's Jungle!"), stadium_msg_color);
-    stadium_id = 5;
-    break;
-  case 5:
-    DisplayMessage(tr("Bowser's Castle!"), stadium_msg_color);
-    stadium_id = 1;
-    break;
-  default:
-    DisplayMessage(tr("There was an error. Please try again"), "red");
-  }
-}
-
-void NetPlayDialog::OnRandomCourse(bool rand9)
-{
-  u8 randCourse;
-  randCourse = rand() % 6;
-  std::string CourseName = "";
-
-  std::string FrontOrBackHoles = rand() % 2 == 0 ? "Front 9 Holes" : "Back 9 Holes";
-  std::string FrontOrBackTees = rand() % 2 == 0 ? "Front Tees" : "Back Tees";
-
-  switch (randCourse)
-  {
-  case 0:
-    CourseName = "Lakitu Valley";
-    break;
-  case 1:
-    CourseName = "Cheep Cheep Falls";
-    break;
-  case 2:
-    CourseName = "Shifting Sands";
-    break;
-  case 3:
-    CourseName = "Blooper Bay";
-    break;
-  case 4:
-    CourseName = "Peach’s Castle Grounds";
-    break;
-  case 5:
-    CourseName = "Bowser Badlands";
-    break;
-  default:
-    CourseName = "There was an error. Please try again";
-  }
-
-  if (rand9)
-    CourseName += " " + FrontOrBackHoles;
-
-  std::string ResultMessage = CourseName + " - " + FrontOrBackTees;
-  Settings::Instance().GetNetPlayClient()->SendCourse(ResultMessage);
-}
-
-void NetPlayDialog::OnCourseResult(std::string message)
-{
-  DisplayMessage(QString::fromStdString(message), "DodgerBlue");
-}
-
-void NetPlayDialog::OnNightResult(bool is_night)
-{
-  if (is_night)
-  {
-    DisplayMessage(tr("Night Stadium Enabled"), "steelblue");
-  }
-  else
-  {
-    DisplayMessage(tr("Night Stadium Disabled"), "coral");
-  }
-}
-
-void NetPlayDialog::OnDisableReplaysResult(bool disable)
-{
-  if (disable)
-    DisplayMessage(tr("Replays Disabled"), "coral");
-  else
-    DisplayMessage(tr("Replays Enabled"), "steelblue");
-}
-
-void NetPlayDialog::OnFastResetFromHUDResult(int load_from_hud_result_code)
-{
-  if (load_from_hud_result_code == 0)
-    DisplayMessage(tr("Fast Reset From Latest Game State Enabled"), "steelblue");
-  else if (load_from_hud_result_code == 1)
-    DisplayMessage(tr("Fast Reset From Latest Game State Disabled"), "coral");
-  else if (load_from_hud_result_code == 2)
-    DisplayMessage(tr("Cannot Enable Fast Reset: HUD File Not Found Or Couldn't Be Parsed"), "coral");
-  else if (load_from_hud_result_code == 3)
-    DisplayMessage(tr("Cannot Enable Fast Reset: Lobby Gamemode Doesn't Match HUD"), "coral");
-  else if (load_from_hud_result_code == 4)
-    DisplayMessage(tr("Cannot Enable Fast Reset: Players Don't Match HUD"), "coral");
-  else
-    DisplayMessage(tr("Cannot Enable Fast Reset: Unknown Error"), "coral");
-
-  if (load_from_hud_result_code > 1)
-    m_fast_reset_from_HUD->setChecked(false); // if error enabling, uncheck the box.
-}
-
-void NetPlayDialog::OnActiveGeckoCodes(std::string codeStr)
-{
-  DisplayMessage(QString::fromStdString(codeStr), "cornflowerblue");
-}
-
-void NetPlayDialog::OnGameMode(std::string mode, std::string description,
-                               std::vector<std::string> tags)
-{
-  std::string tags_string = "";
-  for (auto& tag : tags)
-  {
-    if (tag != mode)
-      tags_string.append(" " + tag + ",");
-  }
-  if (!tags_string.empty())
-    tags_string.pop_back();
-
-  DisplayMessage(tr("Game Mode: %1").arg(QString::fromStdString(mode)), "darkgoldenrod");
-  DisplayMessage(tr("%1").arg(QString::fromStdString(description)), "goldenrod");
-  DisplayMessage(tr("Tags:%1").arg(QString::fromStdString(tags_string)), "goldenrod");
-}
-
 void NetPlayDialog::OnIndexAdded(bool success, const std::string error)
 {
-  DisplayMessage(success ? tr("Success: Session can now be joined.") :
-                           tr("Failed to host session. Check your internet connection: %1")
+  DisplayMessage(success ? tr("Successfully added to the NetPlay index") :
+                           tr("Failed to add this session to the NetPlay index: %1")
                                .arg(QString::fromStdString(error)),
                  success ? "green" : "red");
 }
@@ -702,16 +464,7 @@ void NetPlayDialog::OnIndexRefreshFailed(const std::string error)
 
 void NetPlayDialog::OnStart()
 {
-  const auto client = Settings::Instance().GetNetPlayClient();
-  const auto players = client->GetPlayers();
-  if (client->IsGameModeActive() && std::any_of(players.begin(), players.end(), [](auto* p) {
-        return p->game_status == NetPlay::SyncIdentifierComparison::DifferentGame;
-      }))
-  {
-    ModalMessageBox::critical(this, tr("Error"), tr("Not all players have this game mode."));
-    return;
-  }
-  if (!client->DoAllPlayersHaveGame())
+  if (!Settings::Instance().GetNetPlayClient()->DoAllPlayersHaveGame())
   {
     if (ModalMessageBox::question(
             this, tr("Warning"),
@@ -736,9 +489,7 @@ void NetPlayDialog::OnStart()
   }
 
   if (Settings::Instance().GetNetPlayServer()->RequestStartGame())
-  {
     SetOptionsEnabled(false);
-  }
 }
 
 void NetPlayDialog::reject()
@@ -750,9 +501,9 @@ void NetPlayDialog::reject()
   }
 }
 
-void NetPlayDialog::show(bool use_traversal)
+void NetPlayDialog::show(std::string nickname, bool use_traversal)
 {
-  m_nickname = LocalPlayers::m_online_player.username;
+  m_nickname = std::move(nickname);
   m_use_traversal = use_traversal;
   m_buffer_size = 0;
   m_old_player_count = 0;
@@ -761,7 +512,7 @@ void NetPlayDialog::show(bool use_traversal)
   m_chat_edit->clear();
   m_chat_type_edit->clear();
 
-  bool is_hosting = Settings::Instance().GetNetPlayServer() != nullptr;
+  const bool is_hosting = Settings::Instance().GetNetPlayServer() != nullptr;
 
   if (is_hosting)
   {
@@ -790,28 +541,9 @@ void NetPlayDialog::show(bool use_traversal)
   m_room_box->setHidden(!is_hosting);
   m_hostcode_label->setHidden(!is_hosting);
   m_hostcode_action_button->setHidden(!is_hosting);
+  m_game_button->setEnabled(is_hosting);
   m_kick_button->setEnabled(false);
-  m_night_stadium->setHidden(!is_hosting);
-  m_night_stadium->setEnabled(is_hosting);
-  m_disable_replays->setHidden(!is_hosting);
-  m_disable_replays->setEnabled(is_hosting);
-  m_fast_reset_from_HUD->setHidden(!is_hosting);
-  m_fast_reset_from_HUD->setEnabled(is_hosting);
 
-  // Start each netplay session with these host options off so a previous session's checkbox state
-  // can't linger out of sync with the (reset) Gecko netplay flags. Signals are blocked because no
-  // server/client may exist yet and we don't want to fire the broadcast handlers here.
-  m_night_stadium->blockSignals(true);
-  m_disable_replays->blockSignals(true);
-  m_fast_reset_from_HUD->blockSignals(true);
-  m_night_stadium->setChecked(false);
-  m_disable_replays->setChecked(false);
-  m_fast_reset_from_HUD->setChecked(false);
-  m_night_stadium->blockSignals(false);
-  m_disable_replays->blockSignals(false);
-  m_fast_reset_from_HUD->blockSignals(false);
-
-  UpdateLobbyLayout();
   SetOptionsEnabled(true);
 
   QDialog::show();
@@ -820,17 +552,8 @@ void NetPlayDialog::show(bool use_traversal)
 
 void NetPlayDialog::ResetExternalIP()
 {
-  m_external_ip_address = Common::Lazy<std::string>([]() -> std::string {
-    Common::HttpRequest request;
-    // ENet does not support IPv6, so IPv4 has to be used
-    request.UseIPv4();
-    Common::HttpRequest::Response response =
-        request.Get("https://ip.dolphin-emu.org/", {{"X-Is-Dolphin", "1"}});
-
-    if (response.has_value())
-      return std::string(response->begin(), response->end());
-    return "";
-  });
+  m_external_ip_address =
+      Common::Lazy<std::string>([]() -> std::string { return NetPlay::GetExternalIPAddress(); });
 }
 
 void NetPlayDialog::UpdateDiscordPresence()
@@ -840,12 +563,12 @@ void NetPlayDialog::UpdateDiscordPresence()
   if (m_player_count == 0 || m_current_game_name.empty())
     return;
 
-  const auto use_default = [this]() {
+  const auto use_default = [this] {
     Discord::UpdateDiscordPresence(m_player_count, Discord::SecretType::Empty, "",
                                    m_current_game_name);
   };
 
-  if (Core::IsRunning())
+  if (Core::IsRunning(Core::System::GetInstance()))
     return use_default();
 
   if (IsHosting())
@@ -880,8 +603,8 @@ void NetPlayDialog::UpdateDiscordPresence()
 
 void NetPlayDialog::UpdateGUI()
 {
-  auto client = Settings::Instance().GetNetPlayClient();
-  auto server = Settings::Instance().GetNetPlayServer();
+  const auto client = Settings::Instance().GetNetPlayClient();
+  const auto server = Settings::Instance().GetNetPlayServer();
   if (!client)
     return;
 
@@ -893,9 +616,9 @@ void NetPlayDialog::UpdateGUI()
 
   m_player_count = static_cast<int>(players.size());
 
-  int selection_pid = m_players_list->currentItem() ?
-                          m_players_list->currentItem()->data(Qt::UserRole).toInt() :
-                          -1;
+  const int selection_pid = m_players_list->currentItem() ?
+                                m_players_list->currentItem()->data(Qt::UserRole).toInt() :
+                                -1;
 
   m_players_list->clear();
   m_players_list->setHorizontalHeaderLabels(
@@ -925,8 +648,9 @@ void NetPlayDialog::UpdateGUI()
 
     auto* name_item = new QTableWidgetItem(QString::fromStdString(p->name));
     name_item->setToolTip(name_item->text());
-    const auto& status_info = player_status.count(p->game_status) ?
-                                  player_status.at(p->game_status) :
+    const auto it = player_status.find(p->game_status);
+    const auto& status_info = it != player_status.end() ?
+                                  it->second :
                                   std::make_pair(QStringLiteral("?"), QStringLiteral("?"));
     auto* status_item = new QTableWidgetItem(status_info.first);
     status_item->setToolTip(status_info.second);
@@ -1062,20 +786,20 @@ void NetPlayDialog::Update()
 
 void NetPlayDialog::DisplayMessage(const QString& msg, const std::string& color, int duration)
 {
-  if (msg.isEmpty())
-    return;
-
   QueueOnObject(m_chat_edit, [this, color, msg] {
     m_chat_edit->append(QStringLiteral("<font color='%1'>%2</font>")
                             .arg(QString::fromStdString(color), msg.toHtmlEscaped()));
   });
 
-  QColor c(color.empty() ? QStringLiteral("white") : QString::fromStdString(color));
+  const QColor c(color.empty() ? QStringLiteral("white") : QString::fromStdString(color));
 
-  if (g_ActiveConfig.bShowNetPlayMessages && Core::IsRunning() && g_netplay_chat_ui)
+  if (Config::Get(Config::GFX_SHOW_NETPLAY_MESSAGES) &&
+      Core::IsRunning(Core::System::GetInstance()))
+  {
     g_netplay_chat_ui->AppendChat(msg.toStdString(),
                                   {static_cast<float>(c.redF()), static_cast<float>(c.greenF()),
                                    static_cast<float>(c.blueF())});
+  }
 }
 
 void NetPlayDialog::AppendChat(const std::string& msg)
@@ -1088,41 +812,13 @@ void NetPlayDialog::OnMsgChangeGame(const NetPlay::SyncIdentifier& sync_identifi
                                     const std::string& netplay_name)
 {
   QString qname = QString::fromStdString(netplay_name);
-  QueueOnObject(this, [this, qname, sync_identifier, netplay_name] {
-    m_game_label->setText(qname);
+  QueueOnObject(this, [this, qname, netplay_name, &sync_identifier] {
+    m_game_button->setText(qname);
     m_current_game_identifier = sync_identifier;
     m_current_game_name = netplay_name;
     UpdateDiscordPresence();
-    UpdateLobbyLayout();
   });
-}
-
-void NetPlayDialog::UpdateLobbyLayout()
-{
-  bool is_hosting = Settings::Instance().GetNetPlayServer() != nullptr;
-  if (m_current_game_name == "Mario Superstar Baseball (GYQE01)")
-  {
-    if (is_hosting)
-    {
-      m_night_stadium->setVisible(true);
-      m_disable_replays->setVisible(true);
-      m_fast_reset_from_HUD->setVisible(true);
-    }
-    
-    m_random_stadium->setVisible(true);
-    m_random_9->setVisible(false);
-    m_random_18->setVisible(false);
-  }
-  else
-  {
-    m_night_stadium->setVisible(false);
-    m_disable_replays->setVisible(false);
-    m_fast_reset_from_HUD->setVisible(false);
-
-    m_random_stadium->setVisible(false);
-    m_random_9->setVisible(true);
-    m_random_18->setVisible(true);
-  }
+  DisplayMessage(tr("Game changed to \"%1\"").arg(qname), "magenta");
 }
 
 void NetPlayDialog::OnMsgChangeGBARom(int pad, const NetPlay::GBAConfig& config)
@@ -1149,39 +845,21 @@ void NetPlayDialog::SetOptionsEnabled(bool enabled)
   if (Settings::Instance().GetNetPlayServer())
   {
     m_start_button->setEnabled(enabled);
+    m_game_button->setEnabled(enabled);
     m_savedata_none_action->setEnabled(enabled);
     m_savedata_load_only_action->setEnabled(enabled);
     m_savedata_load_and_write_action->setEnabled(enabled);
     m_savedata_all_wii_saves_action->setEnabled(enabled);
-    // m_sync_codes_action->setEnabled(enabled);
+    m_sync_codes_action->setEnabled(enabled);
     m_assign_ports_button->setEnabled(enabled);
     m_strict_settings_sync_action->setEnabled(enabled);
-    //m_host_input_authority_action->setEnabled(enabled);
+    m_host_input_authority_action->setEnabled(enabled);
     m_golf_mode_action->setEnabled(enabled);
     m_fixed_delay_action->setEnabled(enabled);
-    m_night_stadium->setEnabled(enabled);
-    m_disable_replays->setEnabled(enabled);
-    m_fast_reset_from_HUD->setEnabled(enabled);
-    //m_night_stadium_action->setEnabled(enabled);
-    //m_disable_music_action->setEnabled(enabled);
-    //m_highlight_ball_shadow_action->setEnabled(enabled);
-    //m_never_cull_action->setEnabled(enabled);
   }
 
   m_record_input_action->setEnabled(enabled);
 }
-
-void NetPlayDialog::StartingMsg(bool is_tagset) {
-  if (is_tagset)
-  {
-    DisplayMessage(tr("NOTE: a Game Mode is active. Training mode is disabled and gecko codes are enforced by the active Game Mode."), "mediumseagreen");
-  }
-  else
-  {
-    DisplayMessage(tr("NOTE: no Game Mode active. Custom gecko codes & Training Mode may be enabled."), "crimson");
-  }
-}
-
 
 void NetPlayDialog::OnMsgStartGame()
 {
@@ -1196,21 +874,16 @@ void NetPlayDialog::OnMsgStartGame()
   }
 
   QueueOnObject(this, [this] {
-    auto client = Settings::Instance().GetNetPlayClient();
+    const auto client = Settings::Instance().GetNetPlayClient();
 
     if (client)
     {
-      if (auto game = FindGameFile(m_current_game_identifier))
-      {
+      if (const auto game = FindGameFile(m_current_game_identifier))
         client->StartGame(game->GetFilePath());
-      }
       else
         PanicAlertFmtT("Selected game doesn't exist in game list!");
     }
     UpdateDiscordPresence();
-
-    // perform widget updates on the GUI thread:
-    m_spectator_toggle->setEnabled(false);
   });
 }
 
@@ -1218,30 +891,12 @@ void NetPlayDialog::OnMsgStopGame()
 {
   g_netplay_chat_ui.reset();
   g_netplay_golf_ui.reset();
-  QueueOnObject(this, [this] {
-    UpdateDiscordPresence();
-    const bool is_hosting = IsHosting();
-    m_night_stadium->setEnabled(is_hosting);
-    m_disable_replays->setEnabled(is_hosting);
-    m_fast_reset_from_HUD->setEnabled(is_hosting);
-    m_fast_reset_from_HUD->setChecked(false);
-    m_spectator_toggle->setEnabled(true);
-  });
-}
-
-bool NetPlayDialog::IsSpectating()
-{
-  return m_spectator_toggle->isChecked();
-}
-
-void NetPlayDialog::SetSpectating(bool spectating)
-{
-  m_spectator_toggle->setChecked(spectating);
+  QueueOnObject(this, [this] { UpdateDiscordPresence(); });
 }
 
 void NetPlayDialog::OnMsgPowerButton()
 {
-  if (!Core::IsRunning())
+  if (!Core::IsRunning(Core::System::GetInstance()))
     return;
   QueueOnObject(this, [] { UICommon::TriggerSTMPowerEvent(); });
 }
@@ -1249,36 +904,11 @@ void NetPlayDialog::OnMsgPowerButton()
 void NetPlayDialog::OnPlayerConnect(const std::string& player)
 {
   DisplayMessage(tr("%1 has joined").arg(QString::fromStdString(player)), "darkcyan");
-
-  // if a new player joins, uncheck the fast reset from HUD box to prevent desyncs.
-  if (m_fast_reset_from_HUD->isVisible() && m_fast_reset_from_HUD->isChecked()) // only reset if visible to avoid errors when not playing MSSB.
-  {
-    DisplayMessage(tr("Fast Reset turned off because a player joined. Check it again to reload the "
-                      "game state."),
-                   "coral");
-    m_fast_reset_from_HUD->setChecked(false);
-  }
 }
 
 void NetPlayDialog::OnPlayerDisconnect(const std::string& player)
 {
   DisplayMessage(tr("%1 has left").arg(QString::fromStdString(player)), "darkcyan");
-}
-
-void NetPlayDialog::OnPadMappingChanged()
-{
-  // the selected HUD's player names and second player port came from the old pad map, so make the
-  // host select it again. the box is disabled while a game runs, which leaves a running game alone.
-  QueueOnObject(this, [this] {
-    if (m_fast_reset_from_HUD->isVisible() && m_fast_reset_from_HUD->isEnabled() &&
-        m_fast_reset_from_HUD->isChecked())
-    {
-      DisplayMessage(tr("Fast Reset turned off because the ports changed. Check it again to reload "
-                        "the game state."),
-                     "coral");
-      m_fast_reset_from_HUD->setChecked(false);
-    }
-  });
 }
 
 void NetPlayDialog::OnPadBufferChanged(u32 buffer)
@@ -1297,22 +927,26 @@ void NetPlayDialog::OnPadBufferChanged(u32 buffer)
 void NetPlayDialog::OnHostInputAuthorityChanged(bool enabled)
 {
   m_host_input_authority = enabled;
-  DisplayMessage(enabled ? tr("Auto Golf Mode enabled") : tr("Fair Input Delay enabled"), "violet");
+  DisplayMessage(enabled ? tr("Host input authority enabled") : tr("Host input authority disabled"),
+                 "");
 
   QueueOnObject(this, [this, enabled] {
-    if (enabled)
+    const bool is_hosting = IsHosting();
+    const bool enable_buffer = is_hosting != enabled;
+
+    if (is_hosting)
     {
-      m_buffer_size_box->setEnabled(false);
-      m_buffer_label->setEnabled(false);
-      m_buffer_size_box->setHidden(true);
-      m_buffer_label->setHidden(true);
+      m_buffer_size_box->setEnabled(enable_buffer);
+      m_buffer_label->setEnabled(enable_buffer);
+      m_buffer_size_box->setHidden(false);
+      m_buffer_label->setHidden(false);
     }
     else
     {
       m_buffer_size_box->setEnabled(true);
       m_buffer_label->setEnabled(true);
-      m_buffer_size_box->setHidden(false);
-      m_buffer_label->setHidden(false);
+      m_buffer_size_box->setHidden(!enable_buffer);
+      m_buffer_label->setHidden(!enable_buffer);
     }
 
     m_buffer_label->setText(enabled ? tr("Max Buffer:") : tr("Buffer:"));
@@ -1326,11 +960,9 @@ void NetPlayDialog::OnHostInputAuthorityChanged(bool enabled)
 
 void NetPlayDialog::OnDesync(u32 frame, const std::string& player)
 {
-  OSD::AddTypedMessage(OSD::MessageType::NetPlayDesync,
-                       "Possible desync detected. Game restart advised (if this goes away, it's a false alarm).",
-                       OSD::Duration::SHORT, OSD::Color::RED);
-  // TODO:
-  // tell stat tracker here that a desync happened. write it to the event & gamestate
+  DisplayMessage(tr("Possible desync detected: %1 might have desynced at frame %2")
+                     .arg(QString::fromStdString(player), QString::number(frame)),
+                 "red", OSD::Duration::VERY_LONG);
 }
 
 void NetPlayDialog::OnConnectionLost()
@@ -1397,8 +1029,7 @@ void NetPlayDialog::OnGolferChanged(const bool is_golfer, const std::string& gol
     });
   }
 
-  if (!golfer_name.empty() &&
-      (Config::Get(Config::MAIN_ENABLE_DEBUGGING)))  // only show if debug mode
+  if (!golfer_name.empty())
     DisplayMessage(tr("%1 is now golfing").arg(QString::fromStdString(golfer_name)), "");
 }
 
@@ -1409,7 +1040,7 @@ void NetPlayDialog::OnTtlDetermined(u8 ttl)
 
 bool NetPlayDialog::IsRecording()
 {
-  std::optional<bool> is_recording = RunOnObject(m_record_input_action, &QAction::isChecked);
+  const std::optional<bool> is_recording = RunOnObject(m_record_input_action, &QAction::isChecked);
   if (is_recording)
     return *is_recording;
   return false;
@@ -1425,7 +1056,7 @@ NetPlayDialog::FindGameFile(const NetPlay::SyncIdentifier& sync_identifier,
 
   *found = NetPlay::SyncIdentifierComparison::DifferentGame;
 
-  std::optional<std::shared_ptr<const UICommon::GameFile>> game_file =
+  const std::optional<std::shared_ptr<const UICommon::GameFile>> game_file =
       RunOnObject(this, [this, &sync_identifier, found] {
         for (int i = 0; i < m_game_list_model.rowCount(QModelIndex()); i++)
         {
@@ -1445,7 +1076,7 @@ std::string NetPlayDialog::FindGBARomPath(const std::array<u8, 20>& hash, std::s
                                           int device_number)
 {
 #ifdef HAS_LIBMGBA
-  auto result = RunOnObject(this, [&, this] {
+  const auto result = RunOnObject(this, [&, this] {
     std::string rom_path;
     std::array<u8, 20> rom_hash;
     std::string rom_title;
@@ -1492,15 +1123,11 @@ void NetPlayDialog::LoadSettings()
   const bool savedata_load = Config::Get(Config::NETPLAY_SAVEDATA_LOAD);
   const bool savedata_write = Config::Get(Config::NETPLAY_SAVEDATA_WRITE);
   const bool sync_all_wii_saves = Config::Get(Config::NETPLAY_SAVEDATA_SYNC_ALL_WII);
-  // const bool sync_codes = Config::Get(Config::NETPLAY_SYNC_CODES);
+  const bool sync_codes = Config::Get(Config::NETPLAY_SYNC_CODES);
   const bool record_inputs = Config::Get(Config::NETPLAY_RECORD_INPUTS);
   const bool strict_settings_sync = Config::Get(Config::NETPLAY_STRICT_SETTINGS_SYNC);
   const bool golf_mode_overlay = Config::Get(Config::NETPLAY_GOLF_MODE_OVERLAY);
   const bool hide_remote_gbas = Config::Get(Config::NETPLAY_HIDE_REMOTE_GBAS);
-  //const bool night_stadium = Config::Get(Config::NETPLAY_NIGHT_STADIUM);
-  //const bool disable_music = Config::Get(Config::NETPLAY_DISABLE_MUSIC);
-  //const bool highlight_ball_shadow = Config::Get(Config::NETPLAY_HIGHLIGHT_BALL_SHADOW);
-  //const bool never_cull = Config::Get(Config::NETPLAY_NEVER_CULL);
 
   m_buffer_size_box->setValue(buffer_size);
 
@@ -1512,21 +1139,21 @@ void NetPlayDialog::LoadSettings()
     m_savedata_load_and_write_action->setChecked(true);
   m_savedata_all_wii_saves_action->setChecked(sync_all_wii_saves);
 
-  // m_sync_codes_action->setChecked(sync_codes);
+  m_sync_codes_action->setChecked(sync_codes);
   m_record_input_action->setChecked(record_inputs);
   m_strict_settings_sync_action->setChecked(strict_settings_sync);
   m_golf_mode_overlay_action->setChecked(golf_mode_overlay);
   m_hide_remote_gbas_action->setChecked(hide_remote_gbas);
-  //m_night_stadium_action->setChecked(night_stadium);
-  //m_disable_music_action->setChecked(disable_music);
-  //m_highlight_ball_shadow_action->setChecked(highlight_ball_shadow);
-  //m_never_cull_action->setChecked(never_cull);
 
   const std::string network_mode = Config::Get(Config::NETPLAY_NETWORK_MODE);
 
   if (network_mode == "fixeddelay")
   {
     m_fixed_delay_action->setChecked(true);
+  }
+  else if (network_mode == "hostinputauthority")
+  {
+    m_host_input_authority_action->setChecked(true);
   }
   else if (network_mode == "golf")
   {
@@ -1555,20 +1182,20 @@ void NetPlayDialog::SaveSettings()
 
   Config::SetBase(Config::NETPLAY_SAVEDATA_SYNC_ALL_WII,
                   m_savedata_all_wii_saves_action->isChecked());
-  // Config::SetBase(Config::NETPLAY_SYNC_CODES, m_sync_codes_action->isChecked());
+  Config::SetBase(Config::NETPLAY_SYNC_CODES, m_sync_codes_action->isChecked());
   Config::SetBase(Config::NETPLAY_RECORD_INPUTS, m_record_input_action->isChecked());
   Config::SetBase(Config::NETPLAY_STRICT_SETTINGS_SYNC, m_strict_settings_sync_action->isChecked());
   Config::SetBase(Config::NETPLAY_GOLF_MODE_OVERLAY, m_golf_mode_overlay_action->isChecked());
   Config::SetBase(Config::NETPLAY_HIDE_REMOTE_GBAS, m_hide_remote_gbas_action->isChecked());
-  //Config::SetBase(Config::NETPLAY_NIGHT_STADIUM, m_night_stadium_action->isChecked());
-  //Config::SetBase(Config::NETPLAY_DISABLE_MUSIC, m_disable_music_action->isChecked());
-  //Config::SetBase(Config::NETPLAY_HIGHLIGHT_BALL_SHADOW, m_highlight_ball_shadow_action->isChecked());
-  //Config::SetBase(Config::NETPLAY_NEVER_CULL, m_never_cull_action->isChecked());
 
   std::string network_mode;
   if (m_fixed_delay_action->isChecked())
   {
     network_mode = "fixeddelay";
+  }
+  else if (m_host_input_authority_action->isChecked())
+  {
+    network_mode = "hostinputauthority";
   }
   else if (m_golf_mode_action->isChecked())
   {
@@ -1615,7 +1242,7 @@ void NetPlayDialog::AbortGameDigest()
 }
 
 void NetPlayDialog::ShowChunkedProgressDialog(const std::string& title, const u64 data_size,
-                                              const std::vector<int>& players)
+                                              std::span<const int> players)
 {
   QueueOnObject(this, [this, title, data_size, players] {
     if (m_chunked_progress_dialog->isVisible())
@@ -1640,7 +1267,7 @@ void NetPlayDialog::SetChunkedProgress(const int pid, const u64 progress)
 
 void NetPlayDialog::SetHostWiiSyncData(std::vector<u64> titles, std::string redirect_folder)
 {
-  auto client = Settings::Instance().GetNetPlayClient();
+  const auto client = Settings::Instance().GetNetPlayClient();
   if (client)
     client->SetWiiSyncData(nullptr, std::move(titles), std::move(redirect_folder));
 }

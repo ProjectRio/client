@@ -5,14 +5,11 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cstring>
 #include <iterator>
 #include <locale>
-#include <mbedtls/config.h>
 #include <mbedtls/md.h>
 #include <mutex>
-#include <sstream>
 #include <thread>
 #include <utility>
 #include <variant>
@@ -22,7 +19,6 @@
 #include <fmt/format.h>
 
 #include "Common/Assert.h"
-#include "Common/TimeUtil.h"
 #include "Common/ChunkFile.h"
 #include "Common/CommonPaths.h"
 #include "Common/Config/Config.h"
@@ -33,12 +29,13 @@
 #include "Common/NandPaths.h"
 #include "Common/StringUtil.h"
 #include "Common/Timer.h"
+#include "Common/VariantUtil.h"
 #include "Common/Version.h"
 
+#include "Core/AchievementManager.h"
 #include "Core/Boot/Boot.h"
 #include "Core/Config/AchievementSettings.h"
 #include "Core/Config/MainSettings.h"
-#include "Core/Config/SYSCONFSettings.h"
 #include "Core/Config/WiimoteSettings.h"
 #include "Core/ConfigLoaders/MovieConfigLoader.h"
 #include "Core/ConfigManager.h"
@@ -54,14 +51,10 @@
 #include "Core/HW/SI/SI.h"
 #include "Core/HW/SI/SI_Device.h"
 #include "Core/HW/Wiimote.h"
-#include "Core/HW/WiimoteCommon/DataReport.h"
 #include "Core/HW/WiimoteCommon/WiimoteReport.h"
-
-#include "Core/HW/WiimoteEmu/Encryption.h"
 #include "Core/HW/WiimoteEmu/Extension/Classic.h"
 #include "Core/HW/WiimoteEmu/Extension/Nunchuk.h"
 #include "Core/HW/WiimoteEmu/ExtensionPort.h"
-
 #include "Core/IOS/USB/Bluetooth/BTEmu.h"
 #include "Core/IOS/USB/Bluetooth/WiimoteDevice.h"
 #include "Core/NetPlayProto.h"
@@ -69,15 +62,9 @@
 #include "Core/System.h"
 #include "Core/WiiUtils.h"
 
-#include "DiscIO/Enums.h"
-
 #include "InputCommon/GCPadStatus.h"
 
 #include "VideoCommon/VideoBackendBase.h"
-#include "VideoCommon/VideoConfig.h"
-
-// The chunk to allocate movie data in multiples of.
-#define DTM_BASE_LENGTH (1024)
 
 namespace Movie
 {
@@ -93,7 +80,7 @@ static std::array<u8, 20> ConvertGitRevisionToBytes(const std::string& revision)
 {
   std::array<u8, 20> revision_bytes{};
 
-  if (revision.size() % 2 == 0 && std::all_of(revision.begin(), revision.end(), ::isxdigit))
+  if (revision.size() % 2 == 0 && std::ranges::all_of(revision, Common::IsXDigit))
   {
     // The revision string normally contains a git commit hash,
     // which is 40 hexadecimal digits long. In DTM files, each pair of
@@ -168,7 +155,7 @@ std::string MovieManager::GetRTCDisplay() const
   using ExpansionInterface::CEXIIPL;
 
   const time_t current_time = CEXIIPL::GetEmulatedTime(m_system, CEXIIPL::UNIX_EPOCH);
-  const tm gm_time = Common::GmTime(current_time).value_or(std::tm{});
+  const tm gm_time = fmt::gmtime(current_time);
 
   // Use current locale for formatting time, as fmt is locale-agnostic by default.
   return fmt::format(std::locale{""}, "Date/Time: {:%c}", gm_time);
@@ -425,7 +412,7 @@ bool MovieManager::IsNetPlayRecording() const
 // NOTE: Host Thread
 void MovieManager::ChangePads()
 {
-  if (!Core::IsRunning())
+  if (!Core::IsRunning(m_system))
     return;
 
   ControllerTypeArray controllers{};
@@ -440,59 +427,16 @@ void MovieManager::ChangePads()
     else
       controllers[i] = ControllerType::None;
   }
-
-  if (m_controllers == controllers)
-    return;
-
-  auto& si = m_system.GetSerialInterface();
-  for (int i = 0; i < SerialInterface::MAX_SI_CHANNELS; ++i)
-  {
-    SerialInterface::SIDevices device = SerialInterface::SIDEVICE_NONE;
-    if (IsUsingGBA(i))
-    {
-      device = SerialInterface::SIDEVICE_GC_GBA_EMULATED;
-    }
-    else if (IsUsingPad(i))
-    {
-      const SerialInterface::SIDevices si_device = Config::Get(Config::GetInfoForSIDevice(i));
-      if (SerialInterface::SIDevice_IsGCController(si_device))
-      {
-        device = si_device;
-      }
-      else
-      {
-        device = IsUsingBongo(i) ? SerialInterface::SIDEVICE_GC_TARUKONGA :
-                                   SerialInterface::SIDEVICE_GC_CONTROLLER;
-      }
-    }
-
-    si.ChangeDevice(device, i);
-  }
 }
 
 // NOTE: Host / Emu Threads
-void MovieManager::ChangeWiiPads(bool instantly)
+void MovieManager::ChangeWiiPads()
 {
   WiimoteEnabledArray wiimotes{};
 
   for (int i = 0; i < MAX_WIIMOTES; ++i)
   {
     wiimotes[i] = Config::Get(Config::GetInfoForWiimoteSource(i)) != WiimoteSource::None;
-  }
-
-  // This is important for Wiimotes, because they can desync easily if they get re-activated
-  if (instantly && m_wiimotes == wiimotes)
-    return;
-
-  const auto bt = WiiUtils::GetBluetoothEmuDevice();
-  for (int i = 0; i < MAX_WIIMOTES; ++i)
-  {
-    const bool is_using_wiimote = IsUsingWiimote(i);
-
-    Config::SetCurrent(Config::GetInfoForWiimoteSource(i),
-                       is_using_wiimote ? WiimoteSource::Emulated : WiimoteSource::None);
-    if (bt != nullptr)
-      bt->AccessWiimoteByIndex(i)->Activate(is_using_wiimote);
   }
 }
 
@@ -504,80 +448,80 @@ bool MovieManager::BeginRecordingInput(const ControllerTypeArray& controllers,
       (controllers == ControllerTypeArray{} && wiimotes == WiimoteEnabledArray{}))
     return false;
 
-  const auto start_recording = [this, controllers, wiimotes] {
-    m_controllers = controllers;
-    m_wiimotes = wiimotes;
-    m_current_frame = m_total_frames = 0;
-    m_current_lag_count = m_total_lag_count = 0;
-    m_current_input_count = m_total_input_count = 0;
-    m_total_tick_count = m_tick_count_at_last_input = 0;
-    m_bongos = 0;
-    m_memcards = 0;
-    if (NetPlay::IsNetPlayRunning())
-    {
-      m_net_play = true;
-      m_recording_start_time = ExpansionInterface::CEXIIPL::NetPlay_GetEmulatedTime();
-    }
-    else if (Config::Get(Config::MAIN_CUSTOM_RTC_ENABLE))
-    {
-      m_recording_start_time = Config::Get(Config::MAIN_CUSTOM_RTC_VALUE);
-    }
-    else
-    {
-      m_recording_start_time = Common::Timer::GetLocalTimeSinceJan1970();
-    }
-
-    m_rerecords = 0;
-
-    for (int i = 0; i < SerialInterface::MAX_SI_CHANNELS; ++i)
-    {
-      const SerialInterface::SIDevices si_device = Config::Get(Config::GetInfoForSIDevice(i));
-      if (si_device == SerialInterface::SIDEVICE_GC_TARUKONGA)
-        m_bongos |= (1 << i);
-    }
-
-    if (Core::IsRunningAndStarted())
-    {
-      const std::string save_path = File::GetUserPath(D_STATESAVES_IDX) + "dtm.sav";
-      if (File::Exists(save_path))
-        File::Delete(save_path);
-
-      State::SaveAs(save_path);
-      m_recording_from_save_state = true;
-
-      std::thread md5thread(&MovieManager::GetMD5, this);
-      md5thread.detach();
-      GetSettings();
-    }
-
-    // Wiimotes cause desync issues if they're not reset before launching the game
-    if (!Core::IsRunningAndStarted())
-    {
-      // This will also reset the Wiimotes for GameCube games, but that shouldn't do anything
-      Wiimote::ResetAllWiimotes();
-    }
-
-    m_play_mode = PlayMode::Recording;
-    m_author = Config::Get(Config::MAIN_MOVIE_MOVIE_AUTHOR);
-    m_temp_input.clear();
-
-    m_current_byte = 0;
-
-    // This is a bit of a hack, SYSCONF movie code expects the movie layer active for both recording
-    // and playback. That layer is really only designed for playback, not recording. Also, we can't
-    // know if we're using a Wii at this point. So, we'll assume a Wii is used here. In practice,
-    // this shouldn't affect anything for GC (as its only unique setting is language, which will be
-    // taken from base settings as expected)
-    static DTMHeader header = {.bWii = true};
-    ConfigLoaders::SaveToDTM(&header);
-    Config::AddLayer(ConfigLoaders::GenerateMovieConfigLoader(&header));
-
-    if (Core::IsRunning())
-      Core::UpdateWantDeterminism();
-  };
-  Core::RunOnCPUThread(start_recording, true);
-
   Core::DisplayMessage("Starting movie recording", 2000);
+
+  Core::CPUThreadGuard cpu_thread_guard{m_system};
+
+  m_controllers = controllers;
+  m_wiimotes = wiimotes;
+  m_current_frame = m_total_frames = 0;
+  m_current_lag_count = m_total_lag_count = 0;
+  m_current_input_count = m_total_input_count = 0;
+  m_total_tick_count = m_tick_count_at_last_input = 0;
+  m_bongos = 0;
+  m_memcards = 0;
+  if (NetPlay::IsNetPlayRunning())
+  {
+    m_net_play = true;
+    m_recording_start_time = ExpansionInterface::CEXIIPL::NetPlay_GetEmulatedTime();
+  }
+  else if (Config::Get(Config::MAIN_CUSTOM_RTC_ENABLE))
+  {
+    m_recording_start_time = Config::Get(Config::MAIN_CUSTOM_RTC_VALUE);
+  }
+  else
+  {
+    m_recording_start_time = Common::Timer::GetLocalTimeSinceJan1970();
+  }
+
+  m_rerecords = 0;
+
+  for (int i = 0; i < SerialInterface::MAX_SI_CHANNELS; ++i)
+  {
+    const SerialInterface::SIDevices si_device = Config::Get(Config::GetInfoForSIDevice(i));
+    if (si_device == SerialInterface::SIDEVICE_GC_TARUKONGA)
+      m_bongos |= (1 << i);
+  }
+
+  if (Core::IsRunning(m_system))
+  {
+    const std::string save_path = File::GetUserPath(D_STATESAVES_IDX) + "dtm.sav";
+    if (File::Exists(save_path))
+      File::Delete(save_path);
+
+    State::SaveAs(m_system, save_path);
+    m_recording_from_save_state = true;
+
+    std::thread md5thread(&MovieManager::GetMD5, this);
+    md5thread.detach();
+    GetSettings();
+  }
+
+  // Wiimotes cause desync issues if they're not reset before launching the game
+  if (!Core::IsRunning(m_system))
+  {
+    // This will also reset the Wiimotes for GameCube games, but that shouldn't do anything
+    ::Wiimote::ResetAllWiimotes();
+  }
+
+  m_play_mode = PlayMode::Recording;
+  m_author = Config::Get(Config::MAIN_MOVIE_MOVIE_AUTHOR);
+  m_temp_input.clear();
+
+  m_current_byte = 0;
+
+  // This is a bit of a hack, SYSCONF movie code expects the movie layer active for both recording
+  // and playback. That layer is really only designed for playback, not recording. Also, we can't
+  // know if we're using a Wii at this point. So, we'll assume a Wii is used here. In practice,
+  // this shouldn't affect anything for GC (as its only unique setting is language, which will be
+  // taken from base settings as expected)
+  static DTMHeader header = {.bWii = true};
+  ConfigLoaders::SaveToDTM(&header);
+  Config::AddLayer(ConfigLoaders::GenerateMovieConfigLoader(&header));
+
+  if (Core::IsRunning(m_system))
+    Core::UpdateWantDeterminism(m_system);
+
   return true;
 }
 
@@ -673,16 +617,13 @@ static std::string GenerateInputDisplayString(ControllerState padState, int cont
 }
 
 // NOTE: CPU Thread
-static std::string GenerateWiiInputDisplayString(int remoteID, const DataReportBuilder& rpt,
-                                                 ExtensionNumber ext, const EncryptionKey& key)
+static std::string GenerateWiiInputDisplayString(int index, const DesiredWiimoteState& state)
 {
-  std::string display_str = fmt::format("R{}:", remoteID + 1);
+  std::string display_str = fmt::format("R{}:", index + 1);
 
-  if (rpt.HasCore())
+  const auto& buttons = state.buttons;
+  if (buttons.hex & WiimoteCommon::ButtonData::BUTTON_MASK)
   {
-    ButtonData buttons;
-    rpt.GetCoreData(&buttons);
-
     if (buttons.left)
       display_str += " LEFT";
     if (buttons.right)
@@ -707,94 +648,83 @@ static std::string GenerateWiiInputDisplayString(int remoteID, const DataReportB
       display_str += " HOME";
   }
 
-  if (rpt.HasAccel())
+  if (state.acceleration != state.DEFAULT_ACCELERATION)
   {
-    AccelData accel_data;
-    rpt.GetAccelData(&accel_data);
-
-    // FYI: This will only print partial data for interleaved reports.
-
+    const AccelData& accel_data = state.acceleration;
     display_str +=
         fmt::format(" ACC:{},{},{}", accel_data.value.x, accel_data.value.y, accel_data.value.z);
   }
 
-  if (rpt.HasIR())
+  if (state.camera_points != state.DEFAULT_CAMERA)
   {
-    const u8* const ir_data = rpt.GetIRDataPtr();
-
-    // TODO: This does not handle the different IR formats.
-
-    const u16 x = ir_data[0] | ((ir_data[2] >> 4 & 0x3) << 8);
-    const u16 y = ir_data[1] | ((ir_data[2] >> 6 & 0x3) << 8);
-    display_str += fmt::format(" IR:{},{}", x, y);
+    display_str += " IR:";
+    for (auto& point : state.camera_points)
+    {
+      if (point.size == 0xff)
+        display_str += "_,";
+      else
+        display_str += fmt::format("{},{},", point.position.x, point.position.y);
+    }
+    display_str.pop_back();
   }
 
-  // Nunchuk
-  if (rpt.HasExt() && ext == ExtensionNumber::NUNCHUK)
+  if (state.extension.data.index() != ExtensionNumber::NONE)
   {
-    const u8* const extData = rpt.GetExtDataPtr();
+    const auto ext_visitor = overloaded{
+        [&](const Nunchuk::DesiredState& nunchuk) {
+          const auto bt = nunchuk.GetButtons();
+          if (bt & Nunchuk::BUTTON_C)
+            display_str += " C";
+          if (bt & Nunchuk::BUTTON_Z)
+            display_str += " Z";
+          display_str += fmt::format(" N-ACC:{},{},{}", nunchuk.GetAccelX(), nunchuk.GetAccelY(),
+                                     nunchuk.GetAccelZ());
+          display_str += Analog2DToString(nunchuk.jx, nunchuk.jy, " ANA");
+        },
+        [&](const Classic::DesiredState& cc) {
+          const auto bt = cc.GetButtons();
+          constexpr std::pair<u16, const char*> named_buttons[] = {
+              {Classic::PAD_LEFT, "LEFT"},    {Classic::PAD_RIGHT, "RIGHT"},
+              {Classic::PAD_DOWN, "DOWN"},    {Classic::PAD_UP, "UP"},
+              {Classic::BUTTON_A, "A"},       {Classic::BUTTON_B, "B"},
+              {Classic::BUTTON_X, "X"},       {Classic::BUTTON_Y, "Y"},
+              {Classic::BUTTON_ZL, "ZL"},     {Classic::BUTTON_ZR, "ZR"},
+              {Classic::BUTTON_PLUS, "+"},    {Classic::BUTTON_MINUS, "-"},
+              {Classic::BUTTON_HOME, "HOME"},
+          };
+          for (auto& [value, name] : named_buttons)
+          {
+            if (bt & value)
+            {
+              display_str += ' ';
+              display_str += name;
+            }
+          }
+          constexpr auto trigger_max = (1 << Classic::TRIGGER_BITS) - 1;
+          display_str += Analog1DToString(cc.GetLeftTrigger().value, " L", trigger_max);
+          display_str += Analog1DToString(cc.GetRightTrigger().value, " R", trigger_max);
 
-    Nunchuk::DataFormat nunchuk;
-    memcpy(&nunchuk, extData, sizeof(nunchuk));
-    key.Decrypt((u8*)&nunchuk, 0, sizeof(nunchuk));
-    nunchuk.bt.hex = nunchuk.bt.hex ^ 0x3;
+          constexpr auto lstick_max = (1 << Classic::LEFT_STICK_BITS) - 1;
+          const auto left_stick = cc.GetLeftStick().value;
+          display_str += Analog2DToString(left_stick.x, left_stick.y, " ANA", lstick_max);
 
-    const std::string accel = fmt::format(" N-ACC:{},{},{}", nunchuk.GetAccelX(),
-                                          nunchuk.GetAccelY(), nunchuk.GetAccelZ());
-
-    if (nunchuk.bt.c)
-      display_str += " C";
-    if (nunchuk.bt.z)
-      display_str += " Z";
-    display_str += accel;
-    display_str += Analog2DToString(nunchuk.jx, nunchuk.jy, " ANA");
-  }
-
-  // Classic controller
-  if (rpt.HasExt() && ext == ExtensionNumber::CLASSIC)
-  {
-    const u8* const extData = rpt.GetExtDataPtr();
-
-    Classic::DataFormat cc;
-    memcpy(&cc, extData, sizeof(cc));
-    key.Decrypt((u8*)&cc, 0, sizeof(cc));
-    cc.bt.hex = cc.bt.hex ^ 0xFFFF;
-
-    if (cc.bt.dpad_left)
-      display_str += " LEFT";
-    if (cc.bt.dpad_right)
-      display_str += " RIGHT";
-    if (cc.bt.dpad_down)
-      display_str += " DOWN";
-    if (cc.bt.dpad_up)
-      display_str += " UP";
-    if (cc.bt.a)
-      display_str += " A";
-    if (cc.bt.b)
-      display_str += " B";
-    if (cc.bt.x)
-      display_str += " X";
-    if (cc.bt.y)
-      display_str += " Y";
-    if (cc.bt.zl)
-      display_str += " ZL";
-    if (cc.bt.zr)
-      display_str += " ZR";
-    if (cc.bt.plus)
-      display_str += " +";
-    if (cc.bt.minus)
-      display_str += " -";
-    if (cc.bt.home)
-      display_str += " HOME";
-
-    display_str += Analog1DToString(cc.GetLeftTrigger().value, " L", 31);
-    display_str += Analog1DToString(cc.GetRightTrigger().value, " R", 31);
-
-    const auto left_stick = cc.GetLeftStick().value;
-    display_str += Analog2DToString(left_stick.x, left_stick.y, " ANA", 63);
-
-    const auto right_stick = cc.GetRightStick().value;
-    display_str += Analog2DToString(right_stick.x, right_stick.y, " R-ANA", 31);
+          constexpr auto rstick_max = (1 << Classic::RIGHT_STICK_BITS) - 1;
+          const auto right_stick = cc.GetRightStick().value;
+          display_str += Analog2DToString(right_stick.x, right_stick.y, " R-ANA", rstick_max);
+        },
+        [&](const Guitar::DesiredState&) { display_str += " Guitar"; },
+        [&](const Drums::DesiredState&) { display_str += " Drums"; },
+        [&](const Turntable::DesiredState&) { display_str += " Turntable"; },
+        [&](const UDrawTablet::DesiredState&) { display_str += " UDraw"; },
+        [&](const DrawsomeTablet::DesiredState&) { display_str += " Drawsome"; },
+        [&](const TaTaCon::DesiredState&) { display_str += " TaTaCon"; },
+        [&](const Shinkansen::DesiredState&) { display_str += " Shinkansen"; },
+        [](const auto& arg) {
+          static_assert(std::is_same_v<std::monostate, std::decay_t<decltype(arg)>>,
+                        "unimplemented extension");
+        },
+    };
+    std::visit(ext_visitor, state.extension.data);
   }
 
   return display_str;
@@ -857,29 +787,32 @@ void MovieManager::RecordInput(const GCPadStatus* PadStatus, int controllerID)
 }
 
 // NOTE: CPU Thread
-void MovieManager::CheckWiimoteStatus(int wiimote, const DataReportBuilder& rpt,
-                                      ExtensionNumber ext, const EncryptionKey& key)
+void MovieManager::CheckWiimoteStatus(int wiimote, const DesiredWiimoteState& desired_state)
 {
+  SetPolledDevice();
+
   {
-    std::string display_str = GenerateWiiInputDisplayString(wiimote, rpt, ext, key);
+    std::string display_str = GenerateWiiInputDisplayString(wiimote, desired_state);
 
     std::lock_guard guard(m_input_display_lock);
     m_input_display[wiimote + 4] = std::move(display_str);
   }
 
   if (IsRecordingInput())
-    RecordWiimote(wiimote, rpt.GetDataPtr(), rpt.GetDataSize());
+    RecordWiimote(wiimote, SerializeDesiredState(desired_state));
 }
 
-void MovieManager::RecordWiimote(int wiimote, const u8* data, u8 size)
+void MovieManager::RecordWiimote(int wiimote, const SerializedWiimoteState& serialized_state)
 {
   if (!IsRecordingInput() || !IsUsingWiimote(wiimote))
     return;
 
   InputUpdate();
+
+  const u8 size = serialized_state.length;
   m_temp_input.resize(m_current_byte + size + 1);
   m_temp_input[m_current_byte++] = size;
-  memcpy(&m_temp_input[m_current_byte], data, size);
+  std::copy_n(serialized_state.data.data(), size, m_temp_input.data() + m_current_byte);
   m_current_byte += size;
 }
 
@@ -941,10 +874,8 @@ bool MovieManager::PlayInput(const std::string& movie_path,
 
   ReadHeader();
 
-#ifdef USE_RETRO_ACHIEVEMENTS
-  if (Config::Get(Config::RA_HARDCORE_ENABLED))
+  if (AchievementManager::GetInstance().IsHardcoreModeActive())
     return false;
-#endif  // USE_RETRO_ACHIEVEMENTS
 
   m_total_frames = m_temp_header.frameCount;
   m_total_lag_count = m_temp_header.lagCount;
@@ -957,9 +888,9 @@ bool MovieManager::PlayInput(const std::string& movie_path,
   m_play_mode = PlayMode::Playing;
 
   // Wiimotes cause desync issues if they're not reset before launching the game
-  Wiimote::ResetAllWiimotes();
+  ::Wiimote::ResetAllWiimotes();
 
-  Core::UpdateWantDeterminism();
+  Core::UpdateWantDeterminism(m_system);
 
   m_temp_input.resize(recording_file.GetSize() - 256);
   recording_file.ReadBytes(m_temp_input.data(), m_temp_input.size());
@@ -1037,7 +968,7 @@ void MovieManager::LoadInput(const std::string& movie_path)
 
   ChangePads();
   if (m_system.IsWii())
-    ChangeWiiPads(true);
+    ChangeWiiPads();
 
   u64 totalSavedBytes = t_record.GetSize() - 256;
 
@@ -1083,11 +1014,11 @@ void MovieManager::LoadInput(const std::string& movie_path)
       std::vector<u8> movInput(m_current_byte);
       t_record.ReadArray(movInput.data(), movInput.size());
 
-      const auto result = std::mismatch(movInput.begin(), movInput.end(), m_temp_input.begin());
+      const auto mismatch_result = std::ranges::mismatch(movInput, m_temp_input);
 
-      if (result.first != movInput.end())
+      if (mismatch_result.in1 != movInput.end())
       {
-        const ptrdiff_t mismatch_index = std::distance(movInput.begin(), result.first);
+        const ptrdiff_t mismatch_index = std::distance(movInput.begin(), mismatch_result.in1);
 
         // this is a "you did something wrong" alert for the user's benefit.
         // we'll try to say what's going on in excruciating detail, otherwise the user might not
@@ -1102,7 +1033,7 @@ void MovieManager::LoadInput(const std::string& movie_path)
                          "read-only mode off. Otherwise you'll probably get a desync.",
                          byte_offset, byte_offset);
 
-          std::copy(movInput.begin(), movInput.end(), m_temp_input.begin());
+          std::ranges::copy(movInput, m_temp_input.begin());
         }
         else
         {
@@ -1153,7 +1084,7 @@ void MovieManager::LoadInput(const std::string& movie_path)
       if (m_play_mode != PlayMode::Playing)
       {
         m_play_mode = PlayMode::Playing;
-        Core::UpdateWantDeterminism();
+        Core::UpdateWantDeterminism(m_system);
         Core::DisplayMessage("Switched to playback", 2000);
       }
     }
@@ -1162,7 +1093,7 @@ void MovieManager::LoadInput(const std::string& movie_path)
       if (m_play_mode != PlayMode::Recording)
       {
         m_play_mode = PlayMode::Recording;
-        Core::UpdateWantDeterminism();
+        Core::UpdateWantDeterminism(m_system);
         Core::DisplayMessage("Switched to recording", 2000);
       }
     }
@@ -1255,13 +1186,12 @@ void MovieManager::PlayController(GCPadStatus* PadStatus, int controllerID)
 
   if (m_pad_state.disc)
   {
-    Core::RunAsCPUThread([this] {
-      if (!m_system.GetDVDInterface().AutoChangeDisc())
-      {
-        m_system.GetCPU().Break();
-        PanicAlertFmtT("Change the disc to {0}", m_disc_change_filename);
-      }
-    });
+    const Core::CPUThreadGuard guard(m_system);
+    if (!m_system.GetDVDInterface().AutoChangeDisc(guard))
+    {
+      m_system.GetCPU().Break();
+      PanicAlertFmtT("Change the disc to {0}", m_disc_change_filename);
+    }
   }
 
   if (m_pad_state.reset)
@@ -1278,50 +1208,54 @@ void MovieManager::PlayController(GCPadStatus* PadStatus, int controllerID)
 }
 
 // NOTE: CPU Thread
-bool MovieManager::PlayWiimote(int wiimote, WiimoteCommon::DataReportBuilder& rpt,
-                               ExtensionNumber ext, const EncryptionKey& key)
+bool MovieManager::PlayWiimote(int wiimote, DesiredWiimoteState* desired_state)
 {
   if (!IsPlayingInput() || !IsUsingWiimote(wiimote) || m_temp_input.empty())
     return false;
 
-  if (m_current_byte > m_temp_input.size())
+  if (m_current_byte + sizeof(u8) > m_temp_input.size())
   {
-    PanicAlertFmtT("Premature movie end in PlayWiimote. {0} > {1}", m_current_byte,
+    PanicAlertFmtT("Premature movie end in PlayWiimote. {0} + 1 > {1}", m_current_byte,
                    m_temp_input.size());
     EndPlayInput(!m_read_only);
     return false;
   }
 
-  const u8 size = rpt.GetDataSize();
-  const u8 sizeInMovie = m_temp_input[m_current_byte];
+  SerializedWiimoteState serialized;
+  serialized.length = m_temp_input[m_current_byte];
 
-  if (size != sizeInMovie)
+  if (serialized.length > serialized.data.size())
   {
-    PanicAlertFmtT(
-        "Fatal desync. Aborting playback. (Error in PlayWiimote: {0} != {1}, byte {2}.){3}",
-        sizeInMovie, size, m_current_byte,
-        (m_controllers == ControllerTypeArray{}) ?
-            " Try re-creating the recording with all GameCube controllers "
-            "disabled (in Configure > GameCube > Device Settings)." :
-            "");
+    PanicAlertFmtT("Invalid serialized length:{0} in PlayWiimote. byte:{1}",
+                   static_cast<int>(serialized.length), m_current_byte);
     EndPlayInput(!m_read_only);
     return false;
   }
 
-  m_current_byte++;
-
-  if (m_current_byte + size > m_temp_input.size())
+  ++m_current_byte;
+  if (m_current_byte + serialized.length > m_temp_input.size())
   {
-    PanicAlertFmtT("Premature movie end in PlayWiimote. {0} + {1} > {2}", m_current_byte, size,
-                   m_temp_input.size());
+    PanicAlertFmtT("Premature movie end in PlayWiimote. {0} + {1} > {2}", m_current_byte,
+                   static_cast<int>(serialized.length), m_temp_input.size());
     EndPlayInput(!m_read_only);
     return false;
   }
 
-  memcpy(rpt.GetDataPtr(), &m_temp_input[m_current_byte], size);
-  m_current_byte += size;
+  std::copy_n(m_temp_input.data() + m_current_byte, serialized.length, serialized.data.data());
+  if (!WiimoteEmu::DeserializeDesiredState(desired_state, serialized))
+  {
+    PanicAlertFmtT("Aborting playback. Error in DeserializeDesiredState. byte:{0}{1}",
+                   m_current_byte,
+                   (m_controllers == ControllerTypeArray{}) ?
+                       " Try re-creating the recording with all GameCube controllers "
+                       "disabled (in Configure > GameCube > Device Settings)." :
+                       "");
+    EndPlayInput(!m_read_only);
+    return false;
+  }
 
-  m_current_input_count++;
+  m_current_byte += serialized.length;
+  ++m_current_input_count;
 
   CheckInputEnd();
   return true;
@@ -1342,7 +1276,7 @@ void MovieManager::EndPlayInput(bool cont)
   {
     // We can be called by EmuThread during boot (CPU::State::PowerDown)
     auto& cpu = m_system.GetCPU();
-    const bool was_running = Core::IsRunningAndStarted() && !cpu.IsStepping();
+    const bool was_running = Core::IsRunning(m_system) && !cpu.IsStepping();
     if (was_running && Config::Get(Config::MAIN_MOVIE_PAUSE_MOVIE))
       cpu.Break();
     m_rerecords = 0;
@@ -1357,7 +1291,7 @@ void MovieManager::EndPlayInput(bool cont)
     // delete tmpInput;
     // tmpInput = nullptr;
 
-    Core::QueueHostJob([=] { Core::UpdateWantDeterminism(); });
+    Core::QueueHostJob([](Core::System& system) { Core::UpdateWantDeterminism(system); });
   }
 }
 
@@ -1375,17 +1309,6 @@ void MovieManager::SaveRecording(const std::string& filename)
   header.filetype[3] = 0x1A;
   strncpy(header.gameID.data(), SConfig::GetInstance().GetGameID().c_str(), 6);
   header.bWii = m_system.IsWii();
-  header.controllers = 0;
-  header.GBAControllers = 0;
-  for (int i = 0; i < 4; ++i)
-  {
-    if (IsUsingGBA(i))
-      header.GBAControllers |= 1 << i;
-    if (IsUsingPad(i))
-      header.controllers |= 1 << i;
-    if (IsUsingWiimote(i) && m_system.IsWii())
-      header.controllers |= 1 << (i + 4);
-  }
 
   header.bFromSaveState = m_recording_from_save_state;
   header.frameCount = m_total_frames;
@@ -1402,7 +1325,6 @@ void MovieManager::SaveRecording(const std::string& filename)
   strncpy(header.discChange.data(), m_disc_change_filename.c_str(), header.discChange.size());
   strncpy(header.author.data(), m_author.c_str(), header.author.size());
   header.md5 = m_md5;
-  header.bongos = m_bongos;
   header.revision = m_revision;
   header.DSPiromHash = m_dsp_irom_hash;
   header.DSPcoefHash = m_dsp_coef_hash;
@@ -1428,22 +1350,12 @@ void MovieManager::SaveRecording(const std::string& filename)
     Core::DisplayMessage(fmt::format("Failed to save {}", filename), 2000);
 }
 
-// NOTE: GPU Thread
-void MovieManager::SetGraphicsConfig()
-{
-  g_Config.bEFBAccessEnable = m_temp_header.bEFBAccessEnable;
-  g_Config.bSkipEFBCopyToRam = m_temp_header.bSkipEFBCopyToRam;
-  g_Config.bEFBEmulateFormatChanges = m_temp_header.bEFBEmulateFormatChanges;
-  g_Config.bImmediateXFB = m_temp_header.bImmediateXFB;
-  g_Config.bSkipXFBCopyToRam = m_temp_header.bSkipXFBCopyToRam;
-}
-
 // NOTE: EmuThread / Host Thread
 void MovieManager::GetSettings()
 {
   using ExpansionInterface::EXIDeviceType;
-  const EXIDeviceType slot_a_type = Core::isTagSetActive() ? EXIDeviceType::None : Config::Get(Config::MAIN_SLOT_A);
-  const EXIDeviceType slot_b_type = Core::isTagSetActive() ? EXIDeviceType::None : Config::Get(Config::MAIN_SLOT_B);
+  const EXIDeviceType slot_a_type = Config::Get(Config::MAIN_SLOT_A);
+  const EXIDeviceType slot_b_type = Config::Get(Config::MAIN_SLOT_B);
   const bool slot_a_has_raw_memcard = slot_a_type == EXIDeviceType::MemoryCard;
   const bool slot_a_has_gci_folder = slot_a_type == EXIDeviceType::MemoryCardFolder;
   const bool slot_b_has_raw_memcard = slot_b_type == EXIDeviceType::MemoryCard;
@@ -1521,14 +1433,11 @@ void MovieManager::CheckMD5()
   if (m_current_file_name.empty())
     return;
 
-  for (int i = 0, n = 0; i < 16; ++i)
-  {
-    if (m_temp_header.md5[i] != 0)
-      continue;
-    n++;
-    if (n == 16)
-      return;
-  }
+  // The MD5 hash was introduced in 3.0-846-gca650d4435.
+  // Before that, these header bytes were set to zero.
+  if (m_temp_header.md5 == std::array<u8, 16>{})
+    return;
+
   Core::DisplayMessage("Verifying checksum...", 2000);
 
   std::array<u8, 16> game_md5;

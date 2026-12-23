@@ -6,6 +6,7 @@
 #include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/DVD/DVDInterface.h"
 #include "Core/HW/MMIO.h"
@@ -39,6 +40,8 @@ enum
   PPC_IRQMASK = 0x34,
   ARM_IRQFLAG = 0x38,
   ARM_IRQMASK = 0x3c,
+
+  AHBPROT = 0x64,
 
   GPIOB_OUT = 0xc0,
   GPIOB_DIR = 0xc4,
@@ -140,8 +143,8 @@ void WiiIPC::RegisterMMIO(MMIO::Mapping* mmio, u32 base)
                    if ((val >> 2 & 1 && wii_ipc.m_ctrl.IY1) || (val >> 1 & 1 && wii_ipc.m_ctrl.IY2))
                      wii_ipc.m_ppc_irq_flags |= INT_CAUSE_IPC_BROADWAY;
                    if (wii_ipc.m_ctrl.X1)
-                     HLE::GetIOS()->EnqueueIPCRequest(wii_ipc.m_ppc_msg);
-                   HLE::GetIOS()->UpdateIPC();
+                     system.GetIOS()->EnqueueIPCRequest(wii_ipc.m_ppc_msg);
+                   system.GetIOS()->UpdateIPC();
                    system.GetCoreTiming().ScheduleEvent(0, wii_ipc.m_event_type_update_interrupts,
                                                         0);
                  }));
@@ -152,7 +155,7 @@ void WiiIPC::RegisterMMIO(MMIO::Mapping* mmio, u32 base)
                  MMIO::ComplexWrite<u32>([](Core::System& system, u32, u32 val) {
                    auto& wii_ipc = system.GetWiiIPC();
                    wii_ipc.m_ppc_irq_flags &= ~val;
-                   HLE::GetIOS()->UpdateIPC();
+                   system.GetIOS()->UpdateIPC();
                    system.GetCoreTiming().ScheduleEvent(0, wii_ipc.m_event_type_update_interrupts,
                                                         0);
                  }));
@@ -163,10 +166,13 @@ void WiiIPC::RegisterMMIO(MMIO::Mapping* mmio, u32 base)
                    wii_ipc.m_ppc_irq_masks = val;
                    if (wii_ipc.m_ppc_irq_masks & INT_CAUSE_IPC_BROADWAY)  // wtf?
                      wii_ipc.Reset();
-                   HLE::GetIOS()->UpdateIPC();
+                   system.GetIOS()->UpdateIPC();
                    system.GetCoreTiming().ScheduleEvent(0, wii_ipc.m_event_type_update_interrupts,
                                                         0);
                  }));
+
+  // Dolphin currently does not emulate any hardware access restrictions.
+  mmio->Register(base | AHBPROT, MMIO::Constant<u32>(0xFFFFFFFF), MMIO::InvalidWrite<u32>());
 
   mmio->Register(base | GPIOB_OUT, MMIO::DirectRead<u32>(&m_gpio_out.m_hex),
                  MMIO::ComplexWrite<u32>([](Core::System& system, u32, u32 val) {
@@ -176,7 +182,8 @@ void WiiIPC::RegisterMMIO(MMIO::Mapping* mmio, u32 base)
                    if (wii_ipc.m_gpio_out[GPIO::DO_EJECT])
                    {
                      INFO_LOG_FMT(WII_IPC, "Ejecting disc due to GPIO write");
-                     system.GetDVDInterface().EjectDisc(DVD::EjectCause::Software);
+                     system.GetDVDInterface().EjectDisc(Core::CPUThreadGuard{system},
+                                                        DVD::EjectCause::Software);
                    }
                    // SENSOR_BAR is checked by WiimoteEmu::CameraLogic
                    // TODO: AVE, SLOT_LED
@@ -212,7 +219,8 @@ void WiiIPC::RegisterMMIO(MMIO::Mapping* mmio, u32 base)
                    if (wii_ipc.m_gpio_out[GPIO::DO_EJECT])
                    {
                      INFO_LOG_FMT(WII_IPC, "Ejecting disc due to GPIO write");
-                     system.GetDVDInterface().EjectDisc(DVD::EjectCause::Software);
+                     system.GetDVDInterface().EjectDisc(Core::CPUThreadGuard{system},
+                                                        DVD::EjectCause::Software);
                    }
                    // SENSOR_BAR is checked by WiimoteEmu::CameraLogic
                    // TODO: AVE, SLOT_LED
@@ -287,8 +295,7 @@ void WiiIPC::GenerateAck(u32 address)
                 m_ctrl.Y1, m_ctrl.Y2, m_ctrl.X1);
   // Based on a hardware test, the IPC interrupt takes approximately 100 TB ticks to fire
   // after Y2 is seen in the control register.
-  m_system.GetCoreTiming().ScheduleEvent(100 * SystemTimers::TIMER_RATIO,
-                                         m_event_type_update_interrupts);
+  m_system.GetCoreTiming().ScheduleEvent(100_tbticks, m_event_type_update_interrupts);
 }
 
 void WiiIPC::GenerateReply(u32 address)
@@ -299,8 +306,7 @@ void WiiIPC::GenerateReply(u32 address)
                 m_ctrl.Y1, m_ctrl.Y2, m_ctrl.X1);
   // Based on a hardware test, the IPC interrupt takes approximately 100 TB ticks to fire
   // after Y1 is seen in the control register.
-  m_system.GetCoreTiming().ScheduleEvent(100 * SystemTimers::TIMER_RATIO,
-                                         m_event_type_update_interrupts);
+  m_system.GetCoreTiming().ScheduleEvent(100_tbticks, m_event_type_update_interrupts);
 }
 
 bool WiiIPC::IsReady() const

@@ -7,11 +7,11 @@
 #include <string>
 #include <thread>
 
-#include <Windows.h>
-#include <CommCtrl.h>
-#include <ShObjIdl.h>
-#include <ShlObj.h>
+#include <windows.h>
+#include <commctrl.h>
 #include <shellapi.h>
+#include <shlobj.h>
+#include <shobjidl.h>
 #include <wrl/client.h>
 
 #include "Common/Event.h"
@@ -47,7 +47,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
   }
   return DefWindowProc(hwnd, uMsg, wParam, lParam);
 }
-};  // namespace
+}  // namespace
 
 constexpr int PROGRESSBAR_FLAGS = WS_VISIBLE | WS_CHILD | PBS_SMOOTH | PBS_SMOOTHREVERSE;
 constexpr int WINDOW_FLAGS = WS_CLIPCHILDREN;
@@ -55,7 +55,7 @@ constexpr int PADDING_HEIGHT = 5;
 
 namespace UI
 {
-bool InitWindow()
+static bool InitWindow()
 {
   InitCommonControls();
 
@@ -71,14 +71,14 @@ bool InitWindow()
     return false;
 
   window_handle =
-      CreateWindow(L"UPDATER", L"Project Rio Updater", WINDOW_FLAGS, CW_USEDEFAULT, CW_USEDEFAULT,
-                   500, 100, nullptr, nullptr, GetModuleHandle(nullptr), 0);
+      CreateWindow(L"UPDATER", L"Dolphin Updater", WINDOW_FLAGS, CW_USEDEFAULT, CW_USEDEFAULT, 500,
+                   100, nullptr, nullptr, GetModuleHandle(nullptr), 0);
 
   if (!window_handle)
     return false;
 
   if (SUCCEEDED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER,
-                                 IID_PPV_ARGS(taskbar_list.GetAddressOf()))))
+                                 IID_PPV_ARGS(&taskbar_list))))
   {
     if (FAILED(taskbar_list->HrInit()))
     {
@@ -183,9 +183,9 @@ void Error(const std::string& text)
 {
   auto message = L"A fatal error occurred and the updater cannot continue:\n " +
                  UTF8ToWString(text) + L"\n" +
-                 L"If the issue persists, please download the latest version manually from "
-                 L"projectrio.online and install it over your existing installation.\n" +
-                 L"Also consider filing a bug at github.com/ProjectRio/client/issues";
+                 L"If the issue persists, please manually download the latest version from "
+                 L"dolphin-emu.org/download and extract it overtop your existing installation.\n" +
+                 L"Also consider filing a bug at bugs.dolphin-emu.org/projects/emulator";
 
   MessageBox(nullptr, message.c_str(), L"Error", MB_ICONERROR);
 
@@ -206,7 +206,7 @@ void SetDescription(const std::string& text)
   SetWindowText(label_handle, UTF8ToWString(text).c_str());
 }
 
-void MessageLoop()
+static void MessageLoop()
 {
   HRESULT result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 
@@ -276,9 +276,7 @@ void LaunchApplication(std::string path)
     PROCESS_INFORMATION process_info;
     if (IsTestMode())
       SetEnvironmentVariableA("DOLPHIN_UPDATE_TEST_DONE", "1");
-    // Don't let the restarted application inherit our handles: it would keep the updater's log
-    // file (among others) open for as long as it runs.
-    if (CreateProcessW(wpath.c_str(), cmdline.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr,
+    if (CreateProcessW(wpath.c_str(), cmdline.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr,
                        &startup_info, &process_info))
     {
       CloseHandle(process_info.hThread);
@@ -307,4 +305,4 @@ void SetVisible(bool visible)
   ShowWindow(window_handle, visible ? SW_SHOW : SW_HIDE);
 }
 
-};  // namespace UI
+}  // namespace UI

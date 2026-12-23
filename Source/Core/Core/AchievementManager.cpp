@@ -9,24 +9,51 @@
 
 #include <fmt/format.h>
 
-#include <rcheevos/include/rc_api_info.h>
-#include <rcheevos/include/rc_hash.h>
-
+#include "Common/BitUtils.h"
+#include "Common/CommonPaths.h"
+#include "Common/Config/Config.h"
+#include "Common/FileUtil.h"
 #include "Common/HttpRequest.h"
-#include "Common/Image.h"
+#include "Common/IOFile.h"
+#include "Common/JsonUtil.h"
 #include "Common/Logging/Log.h"
+#include "Common/ScopeGuard.h"
+#include "Common/StringUtil.h"
+#include "Common/Version.h"
 #include "Common/WorkQueueThread.h"
+#include "Core/AchievementApprovedHash.h"
+#include "Core/ActionReplay.h"
 #include "Core/Config/AchievementSettings.h"
+#include "Core/Config/FreeLookSettings.h"
+#include "Core/Config/MainSettings.h"
+#include "Core/ConfigLoaders/GameConfigLoader.h"
+#include "Core/ConfigManager.h"
 #include "Core/Core.h"
+#include "Core/GeckoCode.h"
+#include "Core/HW/Memmap.h"
+#include "Core/HW/VideoInterface.h"
+#include "Core/PatchEngine.h"
 #include "Core/PowerPC/MMU.h"
 #include "Core/System.h"
 #include "DiscIO/Blob.h"
+#include "UICommon/DiscordPresence.h"
+#include "VideoCommon/Assets/CustomTextureData.h"
 #include "VideoCommon/OnScreenDisplay.h"
 #include "VideoCommon/VideoEvents.h"
 
-static constexpr bool hardcore_mode_enabled = false;
+#ifdef RC_CLIENT_SUPPORTS_RAINTEGRATION
+#include <libloaderapi.h>
+#include <rcheevos/include/rc_client_raintegration.h>
+#include <shlwapi.h>
+#endif  // RC_CLIENT_SUPPORTS_RAINTEGRATION
 
-static std::unique_ptr<OSD::Icon> DecodeBadgeToOSDIcon(const AchievementManager::Badge& badge);
+#ifdef ANDROID
+static const Common::HttpRequest::Headers USER_AGENT_HEADER = {
+    {"User-Agent", Common::GetUserAgentStr() + " (Android)"}};
+#else   // ANDROID
+static const Common::HttpRequest::Headers USER_AGENT_HEADER = {
+    {"User-Agent", Common::GetUserAgentStr()}};
+#endif  // ANDROID
 
 AchievementManager& AchievementManager::GetInstance()
 {
@@ -34,726 +61,350 @@ AchievementManager& AchievementManager::GetInstance()
   return s_instance;
 }
 
-void AchievementManager::Init()
+void AchievementManager::Init(void* hwnd)
 {
-  if (!m_is_runtime_initialized && Config::Get(Config::RA_ENABLED))
+  LoadDefaultBadges();
+  if (!m_client && Config::Get(Config::RA_ENABLED))
   {
+    {
+      std::lock_guard lg{m_lock};
+      m_client = rc_client_create(MemoryPeeker, Request);
+    }
     std::string host_url = Config::Get(Config::RA_HOST_URL);
     if (!host_url.empty())
-      rc_api_set_host(host_url.c_str());
-    rc_runtime_init(&m_runtime);
-    m_is_runtime_initialized = true;
-    m_queue.Reset("AchievementManagerQueue", [](const std::function<void()>& func) { func(); });
-    m_image_queue.Reset("AchievementManagerImageQueue",
-                        [](const std::function<void()>& func) { func(); });
-    if (IsLoggedIn())
-      LoginAsync("", [](ResponseType r_type) {});
+      rc_client_set_host(m_client, host_url.c_str());
+    rc_client_set_event_handler(m_client, EventHandler);
+    rc_client_enable_logging(m_client, RC_CLIENT_LOG_LEVEL_VERBOSE,
+                             [](const char* message, const rc_client_t* client) {
+                               INFO_LOG_FMT(ACHIEVEMENTS, "{}", message);
+                             });
+    m_config_changed_callback_id = Config::AddConfigChangedCallback([this] { SetHardcoreMode(); });
+    SetHardcoreMode();
+    m_queue.Reset("AchievementManagerQueue");
+    m_image_queue.Reset("AchievementManagerImageQueue");
+
+#ifdef RC_CLIENT_SUPPORTS_RAINTEGRATION
+    // Attempt to load the integration DLL from the directory containing the main client executable.
+    // In x64 build, will look for RA_Integration-x64.dll, then RA_Integration.dll.
+    // In non-x64 build, will only look for RA_Integration.dll.
+    rc_client_begin_load_raintegration(
+        m_client, UTF8ToWString(File::GetExeDirectory()).c_str(), reinterpret_cast<HWND>(hwnd),
+        "Dolphin", Common::GetScmDescStr().c_str(), LoadIntegrationCallback, NULL);
+#else   // RC_CLIENT_SUPPORTS_RAINTEGRATION
+    if (HasAPIToken())
+      Login("");
     INFO_LOG_FMT(ACHIEVEMENTS, "Achievement Manager Initialized");
+#endif  // RC_CLIENT_SUPPORTS_RAINTEGRATION
   }
 }
 
-void AchievementManager::SetUpdateCallback(UpdateCallback callback)
+picojson::value AchievementManager::LoadApprovedList()
 {
-  m_update_callback = std::move(callback);
-
-  if (!m_update_callback)
-    m_update_callback = [] {};
-
-  m_update_callback();
-}
-
-AchievementManager::ResponseType AchievementManager::Login(const std::string& password)
-{
-  if (!m_is_runtime_initialized)
+  picojson::value temp;
+  std::string error;
+  if (!JsonFromFile(fmt::format("{}{}{}", File::GetSysDirectory(), DIR_SEP,
+                                ACHIEVEMENT_APPROVED_LIST_FILENAME),
+                    &temp, &error))
   {
-    ERROR_LOG_FMT(ACHIEVEMENTS, "Attempted login (sync) to RetroAchievements server without "
-                                "Achievement Manager initialized.");
-    return ResponseType::MANAGER_NOT_INITIALIZED;
+    WARN_LOG_FMT(ACHIEVEMENTS, "Failed to load approved game settings list {}",
+                 ACHIEVEMENT_APPROVED_LIST_FILENAME);
+    WARN_LOG_FMT(ACHIEVEMENTS, "Error: {}", error);
+    return {};
   }
-
-  const ResponseType r_type = VerifyCredentials(password);
-  FetchBadges();
-
-  m_update_callback();
-  return r_type;
+  auto context = Common::SHA1::CreateContext();
+  context->Update(temp.serialize());
+  auto digest = context->Finish();
+  if (digest != ACHIEVEMENT_APPROVED_LIST_HASH)
+  {
+    WARN_LOG_FMT(ACHIEVEMENTS, "Failed to verify approved game settings list {}",
+                 ACHIEVEMENT_APPROVED_LIST_FILENAME);
+    WARN_LOG_FMT(ACHIEVEMENTS, "Expected hash {}, found hash {}",
+                 Common::SHA1::DigestToString(ACHIEVEMENT_APPROVED_LIST_HASH),
+                 Common::SHA1::DigestToString(digest));
+    return {};
+  }
+  return temp;
 }
 
-void AchievementManager::LoginAsync(const std::string& password, const ResponseCallback& callback)
+void AchievementManager::Login(const std::string& password)
 {
-  if (!m_is_runtime_initialized)
+  if (!m_client)
   {
-    ERROR_LOG_FMT(ACHIEVEMENTS, "Attempted login (async) to RetroAchievements server without "
-                                "Achievement Manager initialized.");
-    callback(ResponseType::MANAGER_NOT_INITIALIZED);
+    ERROR_LOG_FMT(
+        ACHIEVEMENTS,
+        "Attempted login to RetroAchievements server without achievement client initialized.");
     return;
   }
-  m_queue.EmplaceItem([this, password, callback] {
-    callback(VerifyCredentials(password));
-    FetchBadges();
-    m_update_callback();
-  });
+  if (password.empty())
+  {
+    rc_client_begin_login_with_token(m_client, Config::Get(Config::RA_USERNAME).c_str(),
+                                     Config::Get(Config::RA_API_TOKEN).c_str(), LoginCallback,
+                                     nullptr);
+  }
+  else
+  {
+    rc_client_begin_login_with_password(m_client, Config::Get(Config::RA_USERNAME).c_str(),
+                                        password.c_str(), LoginCallback, nullptr);
+  }
 }
 
-bool AchievementManager::IsLoggedIn() const
+bool AchievementManager::HasAPIToken() const
 {
   return !Config::Get(Config::RA_API_TOKEN).empty();
 }
 
-void AchievementManager::HashGame(const std::string& file_path, const ResponseCallback& callback)
+void AchievementManager::LoadGame(const DiscIO::Volume* volume)
 {
-  if (!Config::Get(Config::RA_ENABLED) || !IsLoggedIn())
+  if (!Config::Get(Config::RA_ENABLED) || !HasAPIToken())
   {
-    callback(ResponseType::NOT_ENABLED);
     return;
   }
-  if (!m_is_runtime_initialized)
+  if (!m_client)
   {
     ERROR_LOG_FMT(ACHIEVEMENTS,
-                  "Attempted to load game achievements without Achievement Manager initialized.");
-    callback(ResponseType::MANAGER_NOT_INITIALIZED);
-    return;
-  }
-  if (m_disabled)
-  {
-    INFO_LOG_FMT(ACHIEVEMENTS, "Achievement Manager is disabled until core is rebooted.");
-    OSD::AddMessage("Achievements are disabled until you restart emulation.",
-                    OSD::Duration::VERY_LONG, OSD::Color::RED);
-    return;
-  }
-  m_system = &Core::System::GetInstance();
-  m_queue.EmplaceItem([this, callback, file_path] {
-    Hash new_hash;
-    {
-      std::lock_guard lg{m_filereader_lock};
-      rc_hash_filereader volume_reader{
-          .open = &AchievementManager::FilereaderOpenByFilepath,
-          .seek = &AchievementManager::FilereaderSeek,
-          .tell = &AchievementManager::FilereaderTell,
-          .read = &AchievementManager::FilereaderRead,
-          .close = &AchievementManager::FilereaderClose,
-      };
-      rc_hash_init_custom_filereader(&volume_reader);
-      if (!rc_hash_generate_from_file(new_hash.data(), RC_CONSOLE_GAMECUBE, file_path.c_str()))
-      {
-        ERROR_LOG_FMT(ACHIEVEMENTS, "Unable to generate achievement hash from game file {}.",
-                      file_path);
-        callback(ResponseType::MALFORMED_OBJECT);
-      }
-    }
-    {
-      std::lock_guard lg{m_lock};
-      if (m_disabled)
-      {
-        INFO_LOG_FMT(ACHIEVEMENTS, "Achievements disabled while hash was resolving.");
-        callback(ResponseType::EXPIRED_CONTEXT);
-        return;
-      }
-      m_game_hash = std::move(new_hash);
-    }
-    LoadGameSync(callback);
-  });
-}
-
-void AchievementManager::HashGame(const DiscIO::Volume* volume, const ResponseCallback& callback)
-{
-  if (!Config::Get(Config::RA_ENABLED) || !IsLoggedIn())
-  {
-    callback(ResponseType::NOT_ENABLED);
-    return;
-  }
-  if (!m_is_runtime_initialized)
-  {
-    ERROR_LOG_FMT(ACHIEVEMENTS,
-                  "Attempted to load game achievements without Achievement Manager initialized.");
-    callback(ResponseType::MANAGER_NOT_INITIALIZED);
+                  "Attempted to load game achievements without achievement client initialized.");
     return;
   }
   if (volume == nullptr)
   {
-    INFO_LOG_FMT(ACHIEVEMENTS, "New volume is empty.");
+    WARN_LOG_FMT(ACHIEVEMENTS, "Software format unsupported by AchievementManager.");
+    if (rc_client_get_game_info(m_client))
+    {
+      OSD::AddMessage("Unsupported media change; disabling achievements.", OSD::Duration::VERY_LONG,
+                      OSD::Color::RED);
+      CloseGame();
+    }
+    else
+    {
+      rc_client_begin_load_game(m_client, "", LoadGameCallback, NULL);
+    }
     return;
   }
-  if (m_disabled)
-  {
-    INFO_LOG_FMT(ACHIEVEMENTS, "Achievement Manager is disabled until core is rebooted.");
-    OSD::AddMessage("Achievements are disabled until core is rebooted.", OSD::Duration::VERY_LONG,
-                    OSD::Color::RED);
-    return;
-  }
-  // Need to SetDisabled outside a lock because it uses m_lock internally.
-  bool disable = true;
+  rc_client_set_unofficial_enabled(m_client, Config::Get(Config::RA_UNOFFICIAL_ENABLED));
+  rc_client_set_encore_mode_enabled(m_client, Config::Get(Config::RA_ENCORE_ENABLED));
+  rc_client_set_spectator_mode_enabled(m_client, Config::Get(Config::RA_SPECTATOR_ENABLED));
   {
     std::lock_guard lg{m_lock};
+#ifdef RC_CLIENT_SUPPORTS_RAINTEGRATION
+    const auto& names = volume->GetLongNames();
+    if (const auto it = names.find(DiscIO::Language::English); it != names.end())
+      m_title_estimate = it->second;
+    else if (!names.empty())
+      m_title_estimate = names.begin()->second;
+    else
+      m_title_estimate = "";
+#endif  // RC_CLIENT_SUPPORTS_RAINTEGRATION
     if (!m_loading_volume)
     {
       m_loading_volume = DiscIO::CreateVolume(volume->GetBlobReader().CopyReader());
-      disable = false;
     }
   }
-  if (disable)
+  std::lock_guard lg{m_filereader_lock};
+  rc_hash_filereader volume_reader{
+      .open = &AchievementManager::FilereaderOpen,
+      .seek = &AchievementManager::FilereaderSeek,
+      .tell = &AchievementManager::FilereaderTell,
+      .read = &AchievementManager::FilereaderRead,
+      .close = &AchievementManager::FilereaderClose,
+  };
+  rc_hash_init_custom_filereader(&volume_reader);
+  if (rc_client_get_game_info(m_client))
   {
-    INFO_LOG_FMT(ACHIEVEMENTS, "Disabling Achievement Manager due to hash spam.");
-    SetDisabled(true);
-    callback(ResponseType::EXPIRED_CONTEXT);
-    return;
+    rc_client_begin_identify_and_change_media(m_client, "", NULL, 0, ChangeMediaCallback, NULL);
   }
-  m_system = &Core::System::GetInstance();
-  m_queue.EmplaceItem([this, callback] {
-    Hash new_hash;
-    {
-      std::lock_guard lg{m_filereader_lock};
-      rc_hash_filereader volume_reader{
-          .open = &AchievementManager::FilereaderOpenByVolume,
-          .seek = &AchievementManager::FilereaderSeek,
-          .tell = &AchievementManager::FilereaderTell,
-          .read = &AchievementManager::FilereaderRead,
-          .close = &AchievementManager::FilereaderClose,
-      };
-      rc_hash_init_custom_filereader(&volume_reader);
-      if (!rc_hash_generate_from_file(new_hash.data(), RC_CONSOLE_GAMECUBE, ""))
-      {
-        ERROR_LOG_FMT(ACHIEVEMENTS, "Unable to generate achievement hash from volume.");
-        callback(ResponseType::MALFORMED_OBJECT);
-        return;
-      }
-    }
-    {
-      std::lock_guard lg{m_lock};
-      if (m_disabled)
-      {
-        INFO_LOG_FMT(ACHIEVEMENTS, "Achievements disabled while hash was resolving.");
-        callback(ResponseType::EXPIRED_CONTEXT);
-        return;
-      }
-      m_game_hash = std::move(new_hash);
-      m_loading_volume.reset();
-    }
-    LoadGameSync(callback);
-  });
+  else
+  {
+    u32 console_id = FindConsoleID(volume->GetVolumeType());
+    rc_client_begin_identify_and_load_game(m_client, console_id, "", NULL, 0, LoadGameCallback,
+                                           NULL);
+  }
 }
 
-void AchievementManager::LoadGameSync(const ResponseCallback& callback)
+void AchievementManager::ChangeDisc(const DiscIO::Volume* volume)
 {
-  if (!Config::Get(Config::RA_ENABLED) || !IsLoggedIn())
+  if (volume == nullptr)
   {
-    callback(ResponseType::NOT_ENABLED);
-    return;
+    INFO_LOG_FMT(ACHIEVEMENTS, "Ejecting disc.");
+    LoadGame(nullptr);
   }
-  u32 new_game_id = 0;
-  Hash current_hash;
+  else if (volume->GetGameID() != SConfig::GetInstance().GetGameID())
   {
-    std::lock_guard lg{m_lock};
-    current_hash = m_game_hash;
+    INFO_LOG_FMT(ACHIEVEMENTS, "Inserting disc that doesn't belong to the running game.");
+    LoadGame(nullptr);
   }
-  const auto resolve_hash_response = ResolveHash(current_hash, &new_game_id);
-  if (resolve_hash_response != ResponseType::SUCCESS || new_game_id == 0)
+  else
   {
-    INFO_LOG_FMT(ACHIEVEMENTS, "No RetroAchievements data found for this game.");
-    OSD::AddMessage("No RetroAchievements data found for this game.", OSD::Duration::VERY_LONG,
-                    OSD::Color::RED);
-    SetDisabled(true);
-    callback(resolve_hash_response);
-    return;
+    INFO_LOG_FMT(ACHIEVEMENTS, "Inserting disc.");
+    LoadGame(volume);
   }
-  u32 old_game_id;
-  {
-    std::lock_guard lg{m_lock};
-    old_game_id = m_game_id;
-  }
-  if (new_game_id == old_game_id)
-  {
-    INFO_LOG_FMT(ACHIEVEMENTS, "Alternate hash resolved for current game {}.", old_game_id);
-    callback(ResponseType::SUCCESS);
-    return;
-  }
-  else if (old_game_id != 0)
-  {
-    INFO_LOG_FMT(ACHIEVEMENTS, "Swapping game {} for game {}; achievements disabled.", old_game_id,
-                 new_game_id);
-    OSD::AddMessage("Achievements are now disabled. Please close emulation to re-enable.",
-                    OSD::Duration::VERY_LONG, OSD::Color::RED);
-    SetDisabled(true);
-    callback(ResponseType::EXPIRED_CONTEXT);
-    return;
-  }
-  {
-    std::lock_guard lg{m_lock};
-    m_game_id = new_game_id;
-  }
-
-  const auto start_session_response = StartRASession();
-  if (start_session_response != ResponseType::SUCCESS)
-  {
-    WARN_LOG_FMT(ACHIEVEMENTS, "Failed to connect to RetroAchievements server.");
-    OSD::AddMessage("Failed to connect to RetroAchievements server.", OSD::Duration::VERY_LONG,
-                    OSD::Color::RED);
-    callback(start_session_response);
-    return;
-  }
-
-  const auto fetch_game_data_response = FetchGameData();
-  if (fetch_game_data_response != ResponseType::SUCCESS)
-  {
-    ERROR_LOG_FMT(ACHIEVEMENTS, "Unable to retrieve data from RetroAchievements server.");
-    OSD::AddMessage("Unable to retrieve data from RetroAchievements server.",
-                    OSD::Duration::VERY_LONG, OSD::Color::RED);
-    return;
-  }
-  INFO_LOG_FMT(ACHIEVEMENTS, "Loading achievements for {}.", m_game_data.title);
-
-  // Claim the lock, then queue the fetch unlock data calls, then initialize the unlock map in
-  // ActivateDeactiveAchievements. This allows the calls to process while initializing the
-  // unlock map but then forces them to wait until it's initialized before making modifications to
-  // it.
-  {
-    std::lock_guard lg{m_lock};
-    m_is_game_loaded = true;
-    m_framecount = 0;
-    LoadUnlockData([](ResponseType r_type) {});
-    ActivateDeactivateAchievements();
-    ActivateDeactivateLeaderboards();
-    ActivateDeactivateRichPresence();
-  }
-  FetchBadges();
-  // Reset this to zero so that RP immediately triggers on the first frame
-  m_last_ping_time = 0;
-  INFO_LOG_FMT(ACHIEVEMENTS, "RetroAchievements successfully loaded for {}.", m_game_data.title);
-
-  m_update_callback();
-  callback(fetch_game_data_response);
 }
 
 bool AchievementManager::IsGameLoaded() const
 {
-  return m_is_game_loaded;
+  auto* game_info = rc_client_get_game_info(m_client);
+  return game_info && game_info->id != 0;
 }
 
-void AchievementManager::LoadUnlockData(const ResponseCallback& callback)
+void AchievementManager::SetBackgroundExecutionAllowed(bool allowed)
 {
-  if (!Config::Get(Config::RA_ENABLED) || !IsLoggedIn())
-  {
-    callback(ResponseType::NOT_ENABLED);
-    return;
-  }
-  m_queue.EmplaceItem([this, callback] {
-    const auto hardcore_unlock_response = FetchUnlockData(true);
-    if (hardcore_unlock_response != ResponseType::SUCCESS)
-    {
-      ERROR_LOG_FMT(ACHIEVEMENTS,
-                    "Failed to fetch hardcore unlock data; skipping softcore unlock.");
-      callback(hardcore_unlock_response);
-      return;
-    }
+  m_background_execution_allowed = allowed;
 
-    callback(FetchUnlockData(false));
-    m_update_callback();
-  });
+  Core::System* system = m_system.load(std::memory_order_acquire);
+  if (!system)
+    return;
+
+  if (allowed && Core::GetState(*system) == Core::State::Paused)
+    DoIdle();
 }
 
-void AchievementManager::ActivateDeactivateAchievements()
+std::string AchievementManager::CalculateHash(const std::string& file_path)
 {
-  if (!Config::Get(Config::RA_ENABLED) || !IsLoggedIn())
-    return;
-  bool enabled = Config::Get(Config::RA_ACHIEVEMENTS_ENABLED);
-  bool unofficial = Config::Get(Config::RA_UNOFFICIAL_ENABLED);
-  bool encore = Config::Get(Config::RA_ENCORE_ENABLED);
-  for (u32 ix = 0; ix < m_game_data.num_achievements; ix++)
-  {
-    u32 points = (m_game_data.achievements[ix].category == RC_ACHIEVEMENT_CATEGORY_UNOFFICIAL) ?
-                     0 :
-                     m_game_data.achievements[ix].points;
-    auto iter = m_unlock_map.insert(
-        {m_game_data.achievements[ix].id, UnlockStatus{.game_data_index = ix, .points = points}});
-    ActivateDeactivateAchievement(iter.first->first, enabled, unofficial, encore);
-  }
-  INFO_LOG_FMT(ACHIEVEMENTS, "Achievements (de)activated.");
+  char hash_result[33] = "0";
+  GetInstance().m_loading_volume = DiscIO::CreateVolume(file_path);
+  rc_hash_filereader volume_reader{
+      .open = &AchievementManager::FilereaderOpen,
+      .seek = &AchievementManager::FilereaderSeek,
+      .tell = &AchievementManager::FilereaderTell,
+      .read = &AchievementManager::FilereaderRead,
+      .close = &AchievementManager::FilereaderClose,
+  };
+  rc_hash_init_custom_filereader(&volume_reader);
+  u32 console_id = FindConsoleID(GetInstance().m_loading_volume->GetVolumeType());
+  rc_hash_generate_from_file(hash_result, console_id, file_path.c_str());
+
+  return std::string(hash_result);
 }
 
-void AchievementManager::ActivateDeactivateLeaderboards()
+void AchievementManager::FetchPlayerBadge()
 {
-  if (!Config::Get(Config::RA_ENABLED) || !IsLoggedIn())
-    return;
-  bool leaderboards_enabled = Config::Get(Config::RA_LEADERBOARDS_ENABLED);
-  for (u32 ix = 0; ix < m_game_data.num_leaderboards; ix++)
-  {
-    auto leaderboard = m_game_data.leaderboards[ix];
-    u32 leaderboard_id = leaderboard.id;
-    if (m_is_game_loaded && leaderboards_enabled && hardcore_mode_enabled)
-    {
-      rc_runtime_activate_lboard(&m_runtime, leaderboard_id, leaderboard.definition, nullptr, 0);
-      m_queue.EmplaceItem([this, leaderboard_id] {
-        FetchBoardInfo(leaderboard_id);
-        m_update_callback();
-      });
-    }
-    else
-    {
-      rc_runtime_deactivate_lboard(&m_runtime, m_game_data.leaderboards[ix].id);
-    }
-  }
-  INFO_LOG_FMT(ACHIEVEMENTS, "Leaderboards (de)activated.");
+  FetchBadge(&m_player_badge, RC_IMAGE_TYPE_USER,
+             [](const AchievementManager& manager) {
+               auto* user_info = rc_client_get_user_info(manager.m_client);
+               if (!user_info)
+                 return std::string("");
+               return std::string(user_info->display_name);
+             },
+             {.player_icon = true});
 }
 
-void AchievementManager::ActivateDeactivateRichPresence()
+void AchievementManager::FetchGameBadges()
 {
-  if (!Config::Get(Config::RA_ENABLED) || !IsLoggedIn())
+  FetchBadge(&m_game_badge, RC_IMAGE_TYPE_GAME,
+             [](const AchievementManager& manager) {
+               auto* game_info = rc_client_get_game_info(manager.m_client);
+               if (!game_info)
+                 return std::string("");
+               return std::string(game_info->badge_name);
+             },
+             {.game_icon = true});
+
+  if (!rc_client_has_achievements(m_client))
     return;
-  rc_runtime_activate_richpresence(
-      &m_runtime,
-      (m_is_game_loaded && Config::Get(Config::RA_RICH_PRESENCE_ENABLED)) ?
-          m_game_data.rich_presence_script :
-          "",
-      nullptr, 0);
-  INFO_LOG_FMT(ACHIEVEMENTS, "Rich presence (de)activated.");
-}
 
-void AchievementManager::FetchBadges()
-{
-  if (!m_is_runtime_initialized || !IsLoggedIn() || !Config::Get(Config::RA_BADGES_ENABLED))
-  {
-    m_update_callback();
-    return;
-  }
-  m_image_queue.Cancel();
-
-  if (m_player_badge.name != m_display_name)
-  {
-    m_image_queue.EmplaceItem([this] {
-      std::string name_to_fetch;
-      {
-        std::lock_guard lg{m_lock};
-        if (m_display_name == m_player_badge.name)
-          return;
-        name_to_fetch = m_display_name;
-      }
-      rc_api_fetch_image_request_t icon_request = {.image_name = name_to_fetch.c_str(),
-                                                   .image_type = RC_IMAGE_TYPE_USER};
-      Badge fetched_badge;
-      if (RequestImage(icon_request, &fetched_badge) == ResponseType::SUCCESS)
-      {
-        INFO_LOG_FMT(ACHIEVEMENTS, "Successfully downloaded player badge id {}.", name_to_fetch);
-        std::lock_guard lg{m_lock};
-        if (name_to_fetch != m_display_name)
-        {
-          INFO_LOG_FMT(ACHIEVEMENTS, "Requested outdated badge id {} for player id {}.",
-                       name_to_fetch, m_display_name);
-          return;
-        }
-        m_player_badge.badge = std::move(fetched_badge);
-        m_player_badge.name = std::move(name_to_fetch);
-      }
-      else
-      {
-        WARN_LOG_FMT(ACHIEVEMENTS, "Failed to download player badge id {}.", name_to_fetch);
-      }
-
-      m_update_callback();
-    });
-  }
-
-  if (!IsGameLoaded())
-  {
-    m_update_callback();
-    return;
-  }
-
-  bool badgematch = false;
+  rc_client_achievement_list_t* achievement_list;
   {
     std::lock_guard lg{m_lock};
-    badgematch = m_game_badge.name == m_game_data.image_name;
+    achievement_list = rc_client_create_achievement_list(
+        m_client, RC_CLIENT_ACHIEVEMENT_CATEGORY_CORE_AND_UNOFFICIAL,
+        RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_PROGRESS);
   }
-  if (!badgematch)
+  for (u32 bx = 0; bx < achievement_list->num_buckets; bx++)
   {
-    m_image_queue.EmplaceItem([this] {
-      std::string name_to_fetch;
-      {
-        std::lock_guard lg{m_lock};
-        if (m_game_badge.name == m_game_data.image_name)
-          return;
-        name_to_fetch = m_game_data.image_name;
-      }
-      rc_api_fetch_image_request_t icon_request = {.image_name = name_to_fetch.c_str(),
-                                                   .image_type = RC_IMAGE_TYPE_GAME};
-      Badge fetched_badge;
-      if (RequestImage(icon_request, &fetched_badge) == ResponseType::SUCCESS)
-      {
-        INFO_LOG_FMT(ACHIEVEMENTS, "Successfully downloaded game badge id {}.", name_to_fetch);
-        std::lock_guard lg{m_lock};
-        if (name_to_fetch != m_game_data.image_name)
-        {
-          INFO_LOG_FMT(ACHIEVEMENTS, "Requested outdated badge id {} for game id {}.",
-                       name_to_fetch, m_game_data.image_name);
-          return;
-        }
-        m_game_badge.badge = std::move(fetched_badge);
-        m_game_badge.name = std::move(name_to_fetch);
-      }
-      else
-      {
-        WARN_LOG_FMT(ACHIEVEMENTS, "Failed to download game badge id {}.", name_to_fetch);
-      }
-
-      m_update_callback();
-    });
-  }
-
-  unsigned num_achievements = m_game_data.num_achievements;
-  for (size_t index = 0; index < num_achievements; index++)
-  {
-    std::lock_guard lg{m_lock};
-
-    // In case the number of achievements changes since the loop started; I just don't want
-    // to lock for the ENTIRE loop so instead I reclaim the lock each cycle
-    if (num_achievements != m_game_data.num_achievements)
-      break;
-
-    const auto& initial_achievement = m_game_data.achievements[index];
-    const std::string badge_name_to_fetch(initial_achievement.badge_name);
-    const UnlockStatus& unlock_status = m_unlock_map[initial_achievement.id];
-
-    if (unlock_status.unlocked_badge.name != badge_name_to_fetch)
+    auto& bucket = achievement_list->buckets[bx];
+    for (u32 achievement = 0; achievement < bucket.num_achievements; achievement++)
     {
-      m_image_queue.EmplaceItem([this, index] {
-        std::string current_name, name_to_fetch;
-        {
-          std::lock_guard lock{m_lock};
-          if (m_game_data.num_achievements <= index)
-          {
-            INFO_LOG_FMT(
-                ACHIEVEMENTS,
-                "Attempted to fetch unlocked badge for index {} after achievement list cleared.",
-                index);
-            return;
-          }
-          const auto& achievement = m_game_data.achievements[index];
-          const auto unlock_itr = m_unlock_map.find(achievement.id);
-          if (unlock_itr == m_unlock_map.end())
-          {
-            ERROR_LOG_FMT(
-                ACHIEVEMENTS,
-                "Attempted to fetch unlocked badge for achievement id {} not in unlock map.",
-                index);
-            return;
-          }
-          name_to_fetch = achievement.badge_name;
-          current_name = unlock_itr->second.unlocked_badge.name;
-        }
-        if (current_name == name_to_fetch)
-          return;
-        rc_api_fetch_image_request_t icon_request = {.image_name = name_to_fetch.c_str(),
-                                                     .image_type = RC_IMAGE_TYPE_ACHIEVEMENT};
-        Badge fetched_badge;
-        if (RequestImage(icon_request, &fetched_badge) == ResponseType::SUCCESS)
-        {
-          INFO_LOG_FMT(ACHIEVEMENTS, "Successfully downloaded unlocked achievement badge id {}.",
-                       name_to_fetch);
-          std::lock_guard lock{m_lock};
-          if (m_game_data.num_achievements <= index)
-          {
-            INFO_LOG_FMT(ACHIEVEMENTS,
-                         "Fetched unlocked badge for index {} after achievement list cleared.",
-                         index);
-            return;
-          }
-          const auto& achievement = m_game_data.achievements[index];
-          const auto unlock_itr = m_unlock_map.find(achievement.id);
-          if (unlock_itr == m_unlock_map.end())
-          {
-            ERROR_LOG_FMT(ACHIEVEMENTS,
-                          "Fetched unlocked badge for achievement id {} not in unlock map.", index);
-            return;
-          }
-          if (name_to_fetch != achievement.badge_name)
-          {
-            INFO_LOG_FMT(
-                ACHIEVEMENTS,
-                "Requested outdated unlocked achievement badge id {} for achievement id {}.",
-                name_to_fetch, current_name);
-            return;
-          }
-          unlock_itr->second.unlocked_badge.badge = std::move(fetched_badge);
-          unlock_itr->second.unlocked_badge.name = std::move(name_to_fetch);
-        }
-        else
-        {
-          WARN_LOG_FMT(ACHIEVEMENTS, "Failed to download unlocked achievement badge id {}.",
-                       name_to_fetch);
-        }
+      u32 achievement_id = bucket.achievements[achievement]->id;
 
-        m_update_callback();
-      });
-    }
-    if (unlock_status.locked_badge.name != badge_name_to_fetch)
-    {
-      m_image_queue.EmplaceItem([this, index] {
-        std::string current_name, name_to_fetch;
-        {
-          std::lock_guard lock{m_lock};
-          if (m_game_data.num_achievements <= index)
-          {
-            INFO_LOG_FMT(
-                ACHIEVEMENTS,
-                "Attempted to fetch locked badge for index {} after achievement list cleared.",
-                index);
-            return;
-          }
-          const auto& achievement = m_game_data.achievements[index];
-          const auto unlock_itr = m_unlock_map.find(achievement.id);
-          if (unlock_itr == m_unlock_map.end())
-          {
-            ERROR_LOG_FMT(
-                ACHIEVEMENTS,
-                "Attempted to fetch locked badge for achievement id {} not in unlock map.", index);
-            return;
-          }
-          name_to_fetch = achievement.badge_name;
-          current_name = unlock_itr->second.locked_badge.name;
-        }
-        if (current_name == name_to_fetch)
-          return;
-        rc_api_fetch_image_request_t icon_request = {
-            .image_name = name_to_fetch.c_str(), .image_type = RC_IMAGE_TYPE_ACHIEVEMENT_LOCKED};
-        Badge fetched_badge;
-        if (RequestImage(icon_request, &fetched_badge) == ResponseType::SUCCESS)
-        {
-          INFO_LOG_FMT(ACHIEVEMENTS, "Successfully downloaded locked achievement badge id {}.",
-                       name_to_fetch);
-          std::lock_guard lock{m_lock};
-          if (m_game_data.num_achievements <= index)
-          {
-            INFO_LOG_FMT(ACHIEVEMENTS,
-                         "Fetched locked badge for index {} after achievement list cleared.",
-                         index);
-            return;
-          }
-          const auto& achievement = m_game_data.achievements[index];
-          const auto unlock_itr = m_unlock_map.find(achievement.id);
-          if (unlock_itr == m_unlock_map.end())
-          {
-            ERROR_LOG_FMT(ACHIEVEMENTS,
-                          "Fetched locked badge for achievement id {} not in unlock map.", index);
-            return;
-          }
-          if (name_to_fetch != achievement.badge_name)
-          {
-            INFO_LOG_FMT(ACHIEVEMENTS,
-                         "Requested outdated locked achievement badge id {} for achievement id {}.",
-                         name_to_fetch, current_name);
-            return;
-          }
-          unlock_itr->second.locked_badge.badge = std::move(fetched_badge);
-          unlock_itr->second.locked_badge.name = std::move(name_to_fetch);
-        }
-        else
-        {
-          WARN_LOG_FMT(ACHIEVEMENTS, "Failed to download locked achievement badge id {}.",
-                       name_to_fetch);
-        }
-
-        m_update_callback();
-      });
+      FetchBadge(
+          &m_unlocked_badges[achievement_id], RC_IMAGE_TYPE_ACHIEVEMENT,
+          [achievement_id](const AchievementManager& manager) {
+            if (!rc_client_get_achievement_info(manager.m_client, achievement_id))
+              return std::string("");
+            return std::string(
+                rc_client_get_achievement_info(manager.m_client, achievement_id)->badge_name);
+          },
+          {.achievements = {achievement_id}});
+      FetchBadge(
+          &m_locked_badges[achievement_id], RC_IMAGE_TYPE_ACHIEVEMENT_LOCKED,
+          [achievement_id](const AchievementManager& manager) {
+            if (!rc_client_get_achievement_info(manager.m_client, achievement_id))
+              return std::string("");
+            return std::string(
+                rc_client_get_achievement_info(manager.m_client, achievement_id)->badge_name);
+          },
+          {.achievements = {achievement_id}});
     }
   }
-
-  m_update_callback();
+  rc_client_destroy_achievement_list(achievement_list);
 }
 
 void AchievementManager::DoFrame()
 {
-  if (!m_is_game_loaded)
+  if (!(IsGameLoaded() || m_dll_found) || !Core::IsCPUThread())
     return;
-  if (m_framecount == 0x200)
-  {
-    DisplayWelcomeMessage();
-  }
-  if (m_framecount <= 0x200)
-  {
-    m_framecount++;
-  }
-  Core::RunAsCPUThread([&] {
-    rc_runtime_do_frame(
-        &m_runtime,
-        [](const rc_runtime_event_t* runtime_event) {
-          GetInstance().AchievementEventHandler(runtime_event);
-        },
-        [](unsigned address, unsigned num_bytes, void* ud) {
-          return static_cast<AchievementManager*>(ud)->MemoryPeeker(address, num_bytes, ud);
-        },
-        this, nullptr);
-  });
-  if (!m_system)
-    return;
-  time_t current_time = std::time(nullptr);
-  if (difftime(current_time, m_last_ping_time) > 120)
-  {
-    GenerateRichPresence();
-    m_queue.EmplaceItem([this] { PingRichPresence(m_rich_presence); });
-    m_last_ping_time = current_time;
-    m_update_callback();
-  }
-}
-
-u32 AchievementManager::MemoryPeeker(u32 address, u32 num_bytes, void* ud)
-{
-  if (!m_system)
-    return 0u;
-  Core::CPUThreadGuard threadguard(*m_system);
-  switch (num_bytes)
-  {
-  case 1:
-    return m_system->GetMMU()
-        .HostTryReadU8(threadguard, address, PowerPC::RequestedAddressSpace::Physical)
-        .value_or(PowerPC::ReadResult<u8>(false, 0u))
-        .value;
-  case 2:
-    return Common::swap16(
-        m_system->GetMMU()
-            .HostTryReadU16(threadguard, address, PowerPC::RequestedAddressSpace::Physical)
-            .value_or(PowerPC::ReadResult<u16>(false, 0u))
-            .value);
-  case 4:
-    return Common::swap32(
-        m_system->GetMMU()
-            .HostTryReadU32(threadguard, address, PowerPC::RequestedAddressSpace::Physical)
-            .value_or(PowerPC::ReadResult<u32>(false, 0u))
-            .value);
-  default:
-    ASSERT(false);
-    return 0u;
-  }
-}
-
-void AchievementManager::AchievementEventHandler(const rc_runtime_event_t* runtime_event)
-{
   {
     std::lock_guard lg{m_lock};
-    switch (runtime_event->type)
-    {
-    case RC_RUNTIME_EVENT_ACHIEVEMENT_TRIGGERED:
-      HandleAchievementTriggeredEvent(runtime_event);
-      break;
-    case RC_RUNTIME_EVENT_ACHIEVEMENT_PROGRESS_UPDATED:
-      HandleAchievementProgressUpdatedEvent(runtime_event);
-      break;
-    case RC_RUNTIME_EVENT_ACHIEVEMENT_PRIMED:
-      HandleAchievementPrimedEvent(runtime_event);
-      break;
-    case RC_RUNTIME_EVENT_ACHIEVEMENT_UNPRIMED:
-      HandleAchievementUnprimedEvent(runtime_event);
-      break;
-    case RC_RUNTIME_EVENT_LBOARD_STARTED:
-      HandleLeaderboardStartedEvent(runtime_event);
-      break;
-    case RC_RUNTIME_EVENT_LBOARD_CANCELED:
-      HandleLeaderboardCanceledEvent(runtime_event);
-      break;
-    case RC_RUNTIME_EVENT_LBOARD_TRIGGERED:
-      HandleLeaderboardTriggeredEvent(runtime_event);
-      break;
-    }
+    rc_client_do_frame(m_client);
   }
+  auto current_time = std::chrono::steady_clock::now();
+  if (current_time - m_last_rp_time > std::chrono::seconds{10})
+  {
+    m_last_rp_time = current_time;
+    rc_client_get_rich_presence_message(m_client, m_rich_presence.data(), RP_SIZE);
+    update_event.Trigger(UpdatedItems{.rich_presence = true});
+    if (Config::Get(Config::RA_DISCORD_PRESENCE_ENABLED))
+      Discord::UpdateDiscordPresence();
+  }
+}
 
-  m_update_callback();
+bool AchievementManager::CanPause()
+{
+  if (!IsGameLoaded())
+    return true;
+  u32 frames_to_next_pause = 0;
+  bool can_pause = rc_client_can_pause(m_client, &frames_to_next_pause);
+  if (!can_pause)
+  {
+    OSD::AddMessage(
+        fmt::format("RetroAchievements Hardcore Mode:\n"
+                    "Cannot pause until another {:.2f} seconds have passed.",
+                    static_cast<float>(frames_to_next_pause) /
+                        Core::System::GetInstance().GetVideoInterface().GetTargetRefreshRate()),
+        OSD::Duration::VERY_LONG, OSD::Color::RED);
+  }
+  return can_pause;
+}
+
+void AchievementManager::DoIdle()
+{
+  std::thread([this] {
+    while (true)
+    {
+      Common::SleepCurrentThread(1000);
+      {
+        std::lock_guard lg{m_lock};
+        Core::System* system = m_system.load(std::memory_order_acquire);
+        if (!system || Core::GetState(*system) != Core::State::Paused)
+          return;
+        if (!m_background_execution_allowed)
+          return;
+        if (!m_client || !IsGameLoaded())
+          return;
+      }
+      // rc_client_idle peeks at memory to recalculate rich presence and therefore
+      // needs to be on host or CPU thread to access memory.
+      Core::QueueHostJob([this](Core::System& system) {
+        std::lock_guard lg{m_lock};
+        if (Core::GetState(system) != Core::State::Paused)
+          return;
+        if (!m_background_execution_allowed)
+          return;
+        if (!m_client || !IsGameLoaded())
+          return;
+        rc_client_idle(m_client);
+      });
+    }
+  }).detach();
 }
 
 std::recursive_mutex& AchievementManager::GetLock()
@@ -761,199 +412,404 @@ std::recursive_mutex& AchievementManager::GetLock()
   return m_lock;
 }
 
+void AchievementManager::SetHardcoreMode()
+{
+  rc_client_set_hardcore_enabled(m_client, Config::Get(Config::RA_HARDCORE_ENABLED));
+  if (Config::Get(Config::RA_HARDCORE_ENABLED))
+  {
+    if (Config::Get(Config::MAIN_EMULATION_SPEED) < 1.0f)
+      Config::SetBaseOrCurrent(Config::MAIN_EMULATION_SPEED, 1.0f);
+    Config::SetBaseOrCurrent(Config::FREE_LOOK_ENABLED, false);
+  }
+}
+
 bool AchievementManager::IsHardcoreModeActive() const
 {
   std::lock_guard lg{m_lock};
-  if (!Config::Get(Config::RA_HARDCORE_ENABLED))
+  if (!rc_client_get_hardcore_enabled(m_client))
     return false;
-  if (!Core::IsRunning())
+  if (!rc_client_get_game_info(m_client))
     return true;
-  if (!IsGameLoaded())
-    return false;
-  return (m_runtime.trigger_count + m_runtime.lboard_count > 0);
+  return rc_client_is_processing_required(m_client);
 }
 
-std::string AchievementManager::GetPlayerDisplayName() const
+template <typename T>
+void AchievementManager::FilterApprovedIni(std::vector<T>& codes, std::string_view game_id,
+                                           u16 revision) const
 {
-  return IsLoggedIn() ? m_display_name : "";
+  if (codes.empty())
+  {
+    // There's nothing to verify, so let's save ourselves some work
+    return;
+  }
+
+  std::lock_guard lg{m_lock};
+
+  if (!IsHardcoreModeActive())
+    return;
+
+  // Approved codes list failed to hash
+  if (!m_ini_root->is<picojson::value::object>())
+  {
+    codes.clear();
+    return;
+  }
+
+  for (auto& code : codes)
+  {
+    if (code.enabled && !IsApprovedCode(code, game_id, revision))
+      code.enabled = false;
+  }
+}
+
+template <typename T>
+bool AchievementManager::ShouldCodeBeActivated(const T& code, std::string_view game_id,
+                                               u16 revision) const
+{
+  if (!code.enabled)
+    return false;
+
+  if (!IsHardcoreModeActive())
+    return true;
+
+  // Approved codes list failed to hash
+  if (!m_ini_root->is<picojson::value::object>())
+    return false;
+
+  INFO_LOG_FMT(ACHIEVEMENTS, "Verifying code {}", code.name);
+
+  if (IsApprovedCode(code, game_id, revision))
+    return true;
+
+  OSD::AddMessage(fmt::format("Failed to verify code {} for game ID {}.", code.name, game_id),
+                  OSD::Duration::VERY_LONG, OSD::Color::RED);
+  OSD::AddMessage("Disable hardcore mode to enable this code.", OSD::Duration::VERY_LONG,
+                  OSD::Color::RED);
+
+  return false;
+}
+
+template <typename T>
+bool AchievementManager::IsApprovedCode(const T& code, std::string_view game_id, u16 revision) const
+{
+  // Approved codes list failed to hash
+  if (!m_ini_root->is<picojson::value::object>())
+    return false;
+
+  const auto hash = Common::SHA1::DigestToString(GetCodeHash(code));
+
+  for (const std::string& filename : ConfigLoaders::GetGameIniFilenames(game_id, revision))
+  {
+    const auto config = filename.substr(0, filename.length() - 4);
+    if (m_ini_root->contains(config))
+    {
+      const auto ini_config = m_ini_root->get(config);
+      if (ini_config.is<picojson::object>() && ini_config.contains(code.name))
+      {
+        const auto ini_code = ini_config.get(code.name);
+        if (ini_code.template is<std::string>() && ini_code.template get<std::string>() == hash)
+          return true;
+      }
+    }
+  }
+  return false;
+}
+
+Common::SHA1::Digest AchievementManager::GetCodeHash(const PatchEngine::Patch& patch) const
+{
+  auto context = Common::SHA1::CreateContext();
+  context->Update(Common::BitCastToArray<u8>(static_cast<u64>(patch.entries.size())));
+  for (const auto& entry : patch.entries)
+  {
+    context->Update(Common::BitCastToArray<u8>(entry.type));
+    context->Update(Common::BitCastToArray<u8>(entry.address));
+    context->Update(Common::BitCastToArray<u8>(entry.value));
+    context->Update(Common::BitCastToArray<u8>(entry.comparand));
+    context->Update(Common::BitCastToArray<u8>(entry.conditional));
+  }
+  return context->Finish();
+}
+
+Common::SHA1::Digest AchievementManager::GetCodeHash(const Gecko::GeckoCode& code) const
+{
+  auto context = Common::SHA1::CreateContext();
+  context->Update(Common::BitCastToArray<u8>(static_cast<u64>(code.codes.size())));
+  for (const auto& entry : code.codes)
+  {
+    context->Update(Common::BitCastToArray<u8>(entry.address));
+    context->Update(Common::BitCastToArray<u8>(entry.data));
+  }
+  return context->Finish();
+}
+
+Common::SHA1::Digest AchievementManager::GetCodeHash(const ActionReplay::ARCode& code) const
+{
+  auto context = Common::SHA1::CreateContext();
+  context->Update(Common::BitCastToArray<u8>(static_cast<u64>(code.ops.size())));
+  for (const auto& entry : code.ops)
+  {
+    context->Update(Common::BitCastToArray<u8>(entry.cmd_addr));
+    context->Update(Common::BitCastToArray<u8>(entry.value));
+  }
+  return context->Finish();
+}
+
+void AchievementManager::FilterApprovedPatches(std::vector<PatchEngine::Patch>& patches,
+                                               std::string_view game_id, u16 revision) const
+{
+  FilterApprovedIni(patches, game_id, revision);
+}
+
+void AchievementManager::FilterApprovedGeckoCodes(std::vector<Gecko::GeckoCode>& codes,
+                                                  std::string_view game_id, u16 revision) const
+{
+  FilterApprovedIni(codes, game_id, revision);
+}
+
+void AchievementManager::FilterApprovedARCodes(std::vector<ActionReplay::ARCode>& codes,
+                                               std::string_view game_id, u16 revision) const
+{
+  FilterApprovedIni(codes, game_id, revision);
+}
+
+bool AchievementManager::ShouldGeckoCodeBeActivated(const Gecko::GeckoCode& code,
+                                                    std::string_view game_id, u16 revision) const
+{
+  return ShouldCodeBeActivated(code, game_id, revision);
+}
+
+bool AchievementManager::ShouldARCodeBeActivated(const ActionReplay::ARCode& code,
+                                                 std::string_view game_id, u16 revision) const
+{
+  return ShouldCodeBeActivated(code, game_id, revision);
+}
+
+bool AchievementManager::IsApprovedGeckoCode(const Gecko::GeckoCode& code, std::string_view game_id,
+                                             u16 revision) const
+{
+  return IsApprovedCode(code, game_id, revision);
+}
+bool AchievementManager::IsApprovedARCode(const ActionReplay::ARCode& code,
+                                          std::string_view game_id, u16 revision) const
+{
+  return IsApprovedCode(code, game_id, revision);
+}
+
+void AchievementManager::SetSpectatorMode()
+{
+  rc_client_set_spectator_mode_enabled(m_client, Config::Get(Config::RA_SPECTATOR_ENABLED));
+}
+
+std::string_view AchievementManager::GetPlayerDisplayName() const
+{
+  if (!HasAPIToken())
+    return "";
+  auto* user = rc_client_get_user_info(m_client);
+  if (!user)
+    return "";
+  return std::string_view(user->display_name);
 }
 
 u32 AchievementManager::GetPlayerScore() const
 {
-  return IsLoggedIn() ? m_player_score : 0;
+  if (!HasAPIToken())
+    return 0;
+  auto* user = rc_client_get_user_info(m_client);
+  if (!user)
+    return 0;
+  return user->score;
 }
 
-const AchievementManager::BadgeStatus& AchievementManager::GetPlayerBadge() const
+const AchievementManager::Badge& AchievementManager::GetPlayerBadge() const
 {
-  return m_player_badge;
+  return m_player_badge.data.empty() ? m_default_player_badge : m_player_badge;
 }
 
-std::string AchievementManager::GetGameDisplayName() const
+std::string_view AchievementManager::GetGameDisplayName() const
 {
-  return IsGameLoaded() ? m_game_data.title : "";
+  return IsGameLoaded() ? std::string_view(rc_client_get_game_info(m_client)->title) : "";
 }
 
-AchievementManager::PointSpread AchievementManager::TallyScore() const
+rc_client_t* AchievementManager::GetClient()
 {
-  PointSpread spread{};
-  if (!IsGameLoaded())
-    return spread;
-  for (const auto& entry : m_unlock_map)
+  return m_client;
+}
+
+const AchievementManager::Badge& AchievementManager::GetGameBadge() const
+{
+  return m_game_badge.data.empty() ? m_default_game_badge : m_game_badge;
+}
+
+const AchievementManager::Badge& AchievementManager::GetAchievementBadge(AchievementId id,
+                                                                         bool locked) const
+{
+  auto& badge_list = locked ? m_locked_badges : m_unlocked_badges;
+  auto itr = badge_list.find(id);
+  return (itr != badge_list.end() && itr->second.data.size() > 0) ?
+             itr->second :
+             (locked ? m_default_locked_badge : m_default_unlocked_badge);
+}
+
+const AchievementManager::LeaderboardStatus*
+AchievementManager::GetLeaderboardInfo(AchievementManager::AchievementId leaderboard_id)
+{
+  if (const auto leaderboard_iter = m_leaderboard_map.find(leaderboard_id);
+      leaderboard_iter != m_leaderboard_map.end())
   {
-    u32 points = entry.second.points;
-    spread.total_count++;
-    spread.total_points += points;
-    if (entry.second.remote_unlock_status == UnlockStatus::UnlockType::HARDCORE ||
-        (hardcore_mode_enabled && entry.second.session_unlock_count > 0))
-    {
-      spread.hard_unlocks++;
-      spread.hard_points += points;
-    }
-    else if (entry.second.remote_unlock_status == UnlockStatus::UnlockType::SOFTCORE ||
-             entry.second.session_unlock_count > 0)
-    {
-      spread.soft_unlocks++;
-      spread.soft_points += points;
-    }
+    return &leaderboard_iter->second;
   }
-  return spread;
-}
 
-rc_api_fetch_game_data_response_t* AchievementManager::GetGameData()
-{
-  return &m_game_data;
-}
-
-const AchievementManager::BadgeStatus& AchievementManager::GetGameBadge() const
-{
-  return m_game_badge;
-}
-
-const AchievementManager::UnlockStatus&
-AchievementManager::GetUnlockStatus(AchievementId achievement_id) const
-{
-  return m_unlock_map.at(achievement_id);
-}
-
-AchievementManager::ResponseType
-AchievementManager::GetAchievementProgress(AchievementId achievement_id, u32* value, u32* target)
-{
-  if (!IsGameLoaded())
-  {
-    ERROR_LOG_FMT(
-        ACHIEVEMENTS,
-        "Attempted to request measured data for achievement ID {} when no game is running.",
-        achievement_id);
-    return ResponseType::INVALID_REQUEST;
-  }
-  int result = rc_runtime_get_achievement_measured(&m_runtime, achievement_id, value, target);
-  if (result == 0)
-  {
-    WARN_LOG_FMT(ACHIEVEMENTS, "Failed to get measured data for achievement ID {}.",
-                 achievement_id);
-    return ResponseType::MALFORMED_OBJECT;
-  }
-  return ResponseType::SUCCESS;
-}
-
-const std::unordered_map<AchievementManager::AchievementId, AchievementManager::LeaderboardStatus>&
-AchievementManager::GetLeaderboardsInfo() const
-{
-  return m_leaderboard_map;
+  return nullptr;
 }
 
 AchievementManager::RichPresence AchievementManager::GetRichPresence() const
 {
-  std::lock_guard lg{m_lock};
   return m_rich_presence;
 }
 
-void AchievementManager::SetDisabled(bool disable)
+bool AchievementManager::AreChallengesUpdated() const
 {
-  bool previously_disabled;
-  {
-    std::lock_guard lg{m_lock};
-    previously_disabled = m_disabled;
-    m_disabled = disable;
-    if (disable && m_is_game_loaded)
-      CloseGame();
-  }
+  return m_challenges_updated;
+}
 
-  if (!previously_disabled && disable && Config::Get(Config::RA_ENABLED))
-  {
-    INFO_LOG_FMT(ACHIEVEMENTS, "Achievement Manager has been disabled.");
-    OSD::AddMessage("Please close all games to re-enable achievements.", OSD::Duration::VERY_LONG,
-                    OSD::Color::RED);
-  }
+void AchievementManager::ResetChallengesUpdated()
+{
+  m_challenges_updated = false;
+}
 
-  if (previously_disabled && !disable)
-    INFO_LOG_FMT(ACHIEVEMENTS, "Achievement Manager has been re-enabled.");
-};
-
-const AchievementManager::NamedIconMap& AchievementManager::GetChallengeIcons() const
+const std::unordered_set<AchievementManager::AchievementId>&
+AchievementManager::GetActiveChallenges() const
 {
   return m_active_challenges;
 }
 
-void AchievementManager::CloseGame()
+std::vector<std::string> AchievementManager::GetActiveLeaderboards() const
 {
+  if (!Config::Get(Config::RA_LEADERBOARD_TRACKER_ENABLED))
+    return {};
+
+  std::vector<std::string> display_values;
+  for (u32 ix = 0; ix < MAX_DISPLAYED_LBOARDS && ix < m_active_leaderboards.size(); ix++)
   {
-    std::lock_guard lg{m_lock};
-    if (m_is_game_loaded)
+    display_values.push_back(std::string(m_active_leaderboards[ix].display));
+  }
+  return display_values;
+}
+
+#ifdef RC_CLIENT_SUPPORTS_RAINTEGRATION
+const rc_client_raintegration_menu_t* AchievementManager::GetDevelopmentMenu()
+{
+  if (!m_dll_found)
+    return nullptr;
+  return rc_client_raintegration_get_menu(m_client);
+}
+
+u32 AchievementManager::ActivateDevMenuItem(u32 menu_item_id)
+{
+  if (!m_dll_found)
+    return 0;
+  return rc_client_raintegration_activate_menu_item(m_client, menu_item_id);
+}
+#endif  // RC_CLIENT_SUPPORTS_RAINTEGRATION
+
+void AchievementManager::DoState(PointerWrap& p)
+{
+  if (!m_client || !Config::Get(Config::RA_ENABLED))
+    return;
+  size_t size = 0;
+  if (!p.IsReadMode())
+    size = rc_client_progress_size(m_client);
+  p.Do(size);
+  auto buffer = std::make_unique<u8[]>(size);
+  if (!p.IsReadMode())
+  {
+    int result = rc_client_serialize_progress_sized(m_client, buffer.get(), size);
+    if (result != RC_OK)
     {
-      m_is_game_loaded = false;
-      ActivateDeactivateAchievements();
-      ActivateDeactivateLeaderboards();
-      ActivateDeactivateRichPresence();
-      m_game_id = 0;
-      m_game_badge.name.clear();
-      m_unlock_map.clear();
-      m_leaderboard_map.clear();
-      rc_api_destroy_fetch_game_data_response(&m_game_data);
-      m_game_data = {};
-      m_queue.Cancel();
-      m_image_queue.Cancel();
-      m_system = nullptr;
+      ERROR_LOG_FMT(ACHIEVEMENTS, "Failed serializing achievement client with error code {}",
+                    result);
+      return;
     }
   }
+  p.DoArray(buffer.get(), (u32)size);
+  if (p.IsReadMode())
+  {
+    int result = rc_client_deserialize_progress_sized(m_client, buffer.get(), size);
+    if (result != RC_OK)
+    {
+      ERROR_LOG_FMT(ACHIEVEMENTS, "Failed deserializing achievement client with error code {}",
+                    result);
+      return;
+    }
+    size_t new_size = rc_client_progress_size(m_client);
+    if (size != new_size)
+    {
+      ERROR_LOG_FMT(ACHIEVEMENTS, "Loaded client size {} does not match size in state {}", new_size,
+                    size);
+      return;
+    }
+  }
+  p.DoMarker("AchievementManager");
+}
 
-  m_update_callback();
-  INFO_LOG_FMT(ACHIEVEMENTS, "Game closed.");
+void AchievementManager::CloseGame()
+{
+  m_queue.Cancel();
+  m_image_queue.Cancel();
+  {
+    std::lock_guard lg{m_lock};
+    m_active_challenges.clear();
+    m_active_leaderboards.clear();
+    m_game_badge.width = 0;
+    m_game_badge.height = 0;
+    m_game_badge.data.clear();
+    m_unlocked_badges.clear();
+    m_locked_badges.clear();
+    m_leaderboard_map.clear();
+    m_rich_presence.fill('\0');
+    m_system.store(nullptr, std::memory_order_release);
+    if (Config::Get(Config::RA_DISCORD_PRESENCE_ENABLED))
+      Discord::UpdateDiscordPresence();
+    if (rc_client_get_game_info(m_client))
+      rc_client_unload_game(m_client);
+    INFO_LOG_FMT(ACHIEVEMENTS, "Game closed.");
+  }
+
+  update_event.Trigger(UpdatedItems{.all = true});
 }
 
 void AchievementManager::Logout()
 {
   {
-    std::lock_guard lg{m_lock};
     CloseGame();
-    m_player_badge.name.clear();
+    std::lock_guard lg{m_lock};
+    m_player_badge.width = 0;
+    m_player_badge.height = 0;
+    m_player_badge.data.clear();
     Config::SetBaseOrCurrent(Config::RA_API_TOKEN, "");
   }
 
-  m_update_callback();
+  update_event.Trigger(UpdatedItems{.all = true});
   INFO_LOG_FMT(ACHIEVEMENTS, "Logged out from server.");
 }
 
 void AchievementManager::Shutdown()
 {
-  CloseGame();
-  m_is_runtime_initialized = false;
-  m_queue.Shutdown();
-  // DON'T log out - keep those credentials for next run.
-  rc_runtime_destroy(&m_runtime);
-  INFO_LOG_FMT(ACHIEVEMENTS, "Achievement Manager shut down.");
+  if (m_client)
+  {
+    CloseGame();
+    m_queue.Shutdown();
+    Config::RemoveConfigChangedCallback(m_config_changed_callback_id);
+    std::lock_guard lg{m_lock};
+    // DON'T log out - keep those credentials for next run.
+    rc_client_destroy(m_client);
+    m_client = nullptr;
+    m_dll_found = false;
+    INFO_LOG_FMT(ACHIEVEMENTS, "Achievement Manager shut down.");
+  }
 }
 
-void* AchievementManager::FilereaderOpenByFilepath(const char* path_utf8)
-{
-  auto state = std::make_unique<FilereaderState>();
-  state->volume = DiscIO::CreateVolume(path_utf8);
-  if (!state->volume)
-    return nullptr;
-  return state.release();
-}
-
-void* AchievementManager::FilereaderOpenByVolume(const char* path_utf8)
+void* AchievementManager::FilereaderOpen(const char* path_utf8)
 {
   auto state = std::make_unique<FilereaderState>();
   {
@@ -1008,688 +864,728 @@ void AchievementManager::FilereaderClose(void* file_handle)
   delete static_cast<FilereaderState*>(file_handle);
 }
 
-AchievementManager::ResponseType AchievementManager::VerifyCredentials(const std::string& password)
+u32 AchievementManager::FindConsoleID(const DiscIO::Platform& platform)
 {
-  rc_api_login_response_t login_data{};
-  std::string username, api_token;
+  switch (platform)
   {
-    std::lock_guard lg{m_lock};
-    username = Config::Get(Config::RA_USERNAME);
-    api_token = Config::Get(Config::RA_API_TOKEN);
+  case DiscIO::Platform::GameCubeDisc:
+    return RC_CONSOLE_GAMECUBE;
+  case DiscIO::Platform::WiiDisc:
+  case DiscIO::Platform::WiiWAD:
+    return RC_CONSOLE_WII;
+  default:
+    return RC_CONSOLE_UNKNOWN;
   }
-  rc_api_login_request_t login_request = {
-      .username = username.c_str(), .api_token = api_token.c_str(), .password = password.c_str()};
-  ResponseType r_type = Request<rc_api_login_request_t, rc_api_login_response_t>(
-      login_request, &login_data, rc_api_init_login_request, rc_api_process_login_response);
-  if (r_type == ResponseType::SUCCESS)
-  {
-    INFO_LOG_FMT(ACHIEVEMENTS, "Successfully logged in {} to RetroAchievements server.", username);
-    std::lock_guard lg{m_lock};
-    if (username != Config::Get(Config::RA_USERNAME))
-    {
-      INFO_LOG_FMT(ACHIEVEMENTS, "Attempted to login prior user {}; current user is {}.", username,
-                   Config::Get(Config::RA_USERNAME));
-      Config::SetBaseOrCurrent(Config::RA_API_TOKEN, "");
-      return ResponseType::EXPIRED_CONTEXT;
-    }
-    Config::SetBaseOrCurrent(Config::RA_API_TOKEN, login_data.api_token);
-    m_display_name = login_data.display_name;
-    m_player_score = login_data.score;
-  }
-  else
-  {
-    WARN_LOG_FMT(ACHIEVEMENTS, "Failed to login {} to RetroAchievements server.", username);
-  }
-  rc_api_destroy_login_response(&login_data);
-  return r_type;
 }
 
-AchievementManager::ResponseType AchievementManager::ResolveHash(const Hash& game_hash,
-                                                                 u32* game_id)
+void AchievementManager::LoadDefaultBadges()
 {
-  rc_api_resolve_hash_response_t hash_data{};
-  std::string username, api_token;
-  {
-    std::lock_guard lg{m_lock};
-    username = Config::Get(Config::RA_USERNAME);
-    api_token = Config::Get(Config::RA_API_TOKEN);
-  }
-  rc_api_resolve_hash_request_t resolve_hash_request = {
-      .username = username.c_str(), .api_token = api_token.c_str(), .game_hash = game_hash.data()};
-  ResponseType r_type = Request<rc_api_resolve_hash_request_t, rc_api_resolve_hash_response_t>(
-      resolve_hash_request, &hash_data, rc_api_init_resolve_hash_request,
-      rc_api_process_resolve_hash_response);
-  if (r_type == ResponseType::SUCCESS)
-  {
-    *game_id = hash_data.game_id;
-    INFO_LOG_FMT(ACHIEVEMENTS, "Hashed game ID {} for RetroAchievements.", *game_id);
-  }
-  else
-  {
-    INFO_LOG_FMT(ACHIEVEMENTS, "Hash {} not recognized by RetroAchievements.", game_hash.data());
-  }
-  rc_api_destroy_resolve_hash_response(&hash_data);
-  return r_type;
-}
-
-AchievementManager::ResponseType AchievementManager::StartRASession()
-{
-  rc_api_start_session_request_t start_session_request;
-  rc_api_start_session_response_t session_data{};
-  std::string username, api_token;
-  {
-    std::lock_guard lg{m_lock};
-    username = Config::Get(Config::RA_USERNAME);
-    api_token = Config::Get(Config::RA_API_TOKEN);
-    start_session_request = {
-        .username = username.c_str(), .api_token = api_token.c_str(), .game_id = m_game_id};
-  }
-  ResponseType r_type = Request<rc_api_start_session_request_t, rc_api_start_session_response_t>(
-      start_session_request, &session_data, rc_api_init_start_session_request,
-      rc_api_process_start_session_response);
-  rc_api_destroy_start_session_response(&session_data);
-  return r_type;
-}
-
-AchievementManager::ResponseType AchievementManager::FetchGameData()
-{
-  rc_api_fetch_game_data_request_t fetch_data_request;
-  rc_api_request_t api_request;
-  Common::HttpRequest http_request;
-  std::string username, api_token;
-  u32 game_id;
-  {
-    std::lock_guard lg{m_lock};
-    username = Config::Get(Config::RA_USERNAME);
-    api_token = Config::Get(Config::RA_API_TOKEN);
-    game_id = m_game_id;
-  }
-  fetch_data_request = {
-      .username = username.c_str(), .api_token = api_token.c_str(), .game_id = game_id};
-  if (rc_api_init_fetch_game_data_request(&api_request, &fetch_data_request) != RC_OK ||
-      !api_request.post_data)
-  {
-    ERROR_LOG_FMT(ACHIEVEMENTS, "Invalid API request for game data.");
-    return ResponseType::INVALID_REQUEST;
-  }
-  auto http_response = http_request.Post(api_request.url, api_request.post_data);
-  rc_api_destroy_request(&api_request);
-  if (!http_response.has_value() || http_response->size() == 0)
-  {
-    WARN_LOG_FMT(ACHIEVEMENTS,
-                 "RetroAchievements connection failed while fetching game data for ID {}. \nURL: "
-                 "{} \npost_data: {}",
-                 game_id, api_request.url,
-                 api_request.post_data == nullptr ? "NULL" : api_request.post_data);
-    return ResponseType::CONNECTION_FAILED;
-  }
   std::lock_guard lg{m_lock};
-  const std::string response_str(http_response->begin(), http_response->end());
-  if (rc_api_process_fetch_game_data_response(&m_game_data, response_str.c_str()) != RC_OK)
+
+  std::string directory = File::GetSysDirectory() + DIR_SEP + RESOURCES_DIR + DIR_SEP;
+
+  if (m_default_player_badge.data.empty())
   {
-    ERROR_LOG_FMT(ACHIEVEMENTS,
-                  "Failed to process HTTP response fetching game data for ID {}. \nURL: {} "
-                  "\npost_data: {} \nresponse: {}",
-                  game_id, api_request.url,
-                  api_request.post_data == nullptr ? "NULL" : api_request.post_data, response_str);
-    rc_api_destroy_fetch_game_data_response(&m_game_data);
-    m_game_data = {};
-    return ResponseType::MALFORMED_OBJECT;
+    if (!LoadPNGTexture(&m_default_player_badge,
+                        fmt::format("{}{}", directory, DEFAULT_PLAYER_BADGE_FILENAME)))
+    {
+      ERROR_LOG_FMT(ACHIEVEMENTS, "Default player badge '{}' failed to load",
+                    DEFAULT_PLAYER_BADGE_FILENAME);
+    }
   }
-  if (!m_game_data.response.succeeded)
+
+  if (m_default_game_badge.data.empty())
   {
-    WARN_LOG_FMT(
-        ACHIEVEMENTS,
-        "Invalid RetroAchievements credentials fetching game data for ID {}; logging out user {}",
-        game_id, username);
-    // Logout technically does this via a CloseGame call, but doing this now prevents the activate
-    // methods from thinking they have something to do.
-    rc_api_destroy_fetch_game_data_response(&m_game_data);
-    m_game_data = {};
-    Logout();
-    return ResponseType::INVALID_CREDENTIALS;
+    if (!LoadPNGTexture(&m_default_game_badge,
+                        fmt::format("{}{}", directory, DEFAULT_GAME_BADGE_FILENAME)))
+    {
+      ERROR_LOG_FMT(ACHIEVEMENTS, "Default game badge '{}' failed to load",
+                    DEFAULT_GAME_BADGE_FILENAME);
+    }
   }
-  if (game_id != m_game_id)
+
+  if (m_default_unlocked_badge.data.empty())
   {
-    INFO_LOG_FMT(ACHIEVEMENTS,
-                 "Attempted to retrieve game data for ID {}; running game is now ID {}", game_id,
-                 m_game_id);
-    rc_api_destroy_fetch_game_data_response(&m_game_data);
-    m_game_data = {};
-    return ResponseType::EXPIRED_CONTEXT;
+    if (!LoadPNGTexture(&m_default_unlocked_badge,
+                        fmt::format("{}{}", directory, DEFAULT_UNLOCKED_BADGE_FILENAME)))
+    {
+      ERROR_LOG_FMT(ACHIEVEMENTS, "Default unlocked achievement badge '{}' failed to load",
+                    DEFAULT_UNLOCKED_BADGE_FILENAME);
+    }
   }
-  INFO_LOG_FMT(ACHIEVEMENTS, "Retrieved game data for ID {}.", game_id);
-  return ResponseType::SUCCESS;
+
+  if (m_default_locked_badge.data.empty())
+  {
+    if (!LoadPNGTexture(&m_default_locked_badge,
+                        fmt::format("{}{}", directory, DEFAULT_LOCKED_BADGE_FILENAME)))
+    {
+      ERROR_LOG_FMT(ACHIEVEMENTS, "Default locked achievement badge '{}' failed to load",
+                    DEFAULT_LOCKED_BADGE_FILENAME);
+    }
+  }
 }
 
-AchievementManager::ResponseType AchievementManager::FetchUnlockData(bool hardcore)
+void AchievementManager::LoginCallback(int result, const char* error_message, rc_client_t* client,
+                                       void* userdata)
 {
-  rc_api_fetch_user_unlocks_response_t unlock_data{};
-  std::string username = Config::Get(Config::RA_USERNAME);
-  std::string api_token = Config::Get(Config::RA_API_TOKEN);
-  rc_api_fetch_user_unlocks_request_t fetch_unlocks_request = {.username = username.c_str(),
-                                                               .api_token = api_token.c_str(),
-                                                               .game_id = m_game_id,
-                                                               .hardcore = hardcore};
-  ResponseType r_type =
-      Request<rc_api_fetch_user_unlocks_request_t, rc_api_fetch_user_unlocks_response_t>(
-          fetch_unlocks_request, &unlock_data, rc_api_init_fetch_user_unlocks_request,
-          rc_api_process_fetch_user_unlocks_response);
-  if (r_type == ResponseType::SUCCESS)
+  auto& instance = AchievementManager::GetInstance();
+  if (result != RC_OK)
   {
-    std::lock_guard lg{m_lock};
-    bool enabled = Config::Get(Config::RA_ACHIEVEMENTS_ENABLED);
-    bool unofficial = Config::Get(Config::RA_UNOFFICIAL_ENABLED);
-    bool encore = Config::Get(Config::RA_ENCORE_ENABLED);
-    for (AchievementId ix = 0; ix < unlock_data.num_achievement_ids; ix++)
-    {
-      auto it = m_unlock_map.find(unlock_data.achievement_ids[ix]);
-      if (it == m_unlock_map.end())
-        continue;
-      it->second.remote_unlock_status =
-          hardcore ? UnlockStatus::UnlockType::HARDCORE : UnlockStatus::UnlockType::SOFTCORE;
-      ActivateDeactivateAchievement(unlock_data.achievement_ids[ix], enabled, unofficial, encore);
-    }
-  }
-  rc_api_destroy_fetch_user_unlocks_response(&unlock_data);
-  return r_type;
-}
-
-AchievementManager::ResponseType AchievementManager::FetchBoardInfo(AchievementId leaderboard_id)
-{
-  std::string username = Config::Get(Config::RA_USERNAME);
-  LeaderboardStatus lboard{};
-
-  {
-    rc_api_fetch_leaderboard_info_response_t board_info{};
-    const rc_api_fetch_leaderboard_info_request_t fetch_board_request = {
-        .leaderboard_id = leaderboard_id, .count = 4, .first_entry = 1, .username = nullptr};
-    const ResponseType r_type =
-        Request<rc_api_fetch_leaderboard_info_request_t, rc_api_fetch_leaderboard_info_response_t>(
-            fetch_board_request, &board_info, rc_api_init_fetch_leaderboard_info_request,
-            rc_api_process_fetch_leaderboard_info_response);
-    if (r_type != ResponseType::SUCCESS)
-    {
-      ERROR_LOG_FMT(ACHIEVEMENTS, "Failed to fetch info for leaderboard ID {}.", leaderboard_id);
-      rc_api_destroy_fetch_leaderboard_info_response(&board_info);
-      return r_type;
-    }
-    lboard.name = board_info.title;
-    lboard.description = board_info.description;
-    lboard.entries.clear();
-    for (u32 i = 0; i < board_info.num_entries; ++i)
-    {
-      const auto& org_entry = board_info.entries[i];
-      auto dest_entry = LeaderboardEntry{
-          .username = org_entry.username,
-          .rank = org_entry.rank,
-      };
-      if (rc_runtime_format_lboard_value(dest_entry.score.data(), FORMAT_SIZE, org_entry.score,
-                                         board_info.format) == 0)
-      {
-        ERROR_LOG_FMT(ACHIEVEMENTS, "Failed to format leaderboard score {}.", org_entry.score);
-        strncpy(dest_entry.score.data(), fmt::format("{}", org_entry.score).c_str(), FORMAT_SIZE);
-      }
-      lboard.entries.insert_or_assign(org_entry.index, std::move(dest_entry));
-    }
-    rc_api_destroy_fetch_leaderboard_info_response(&board_info);
-  }
-
-  {
-    // Retrieve, if exists, the player's entry, the two entries above the player, and the two
-    // entries below the player, for a total of five entries. Technically I only need one entry
-    // below, but the API is ambiguous what happens if an even number and a username are provided.
-    rc_api_fetch_leaderboard_info_response_t board_info{};
-    const rc_api_fetch_leaderboard_info_request_t fetch_board_request = {
-        .leaderboard_id = leaderboard_id,
-        .count = 5,
-        .first_entry = 0,
-        .username = username.c_str()};
-    const ResponseType r_type =
-        Request<rc_api_fetch_leaderboard_info_request_t, rc_api_fetch_leaderboard_info_response_t>(
-            fetch_board_request, &board_info, rc_api_init_fetch_leaderboard_info_request,
-            rc_api_process_fetch_leaderboard_info_response);
-    if (r_type != ResponseType::SUCCESS)
-    {
-      ERROR_LOG_FMT(ACHIEVEMENTS, "Failed to fetch info for leaderboard ID {}.", leaderboard_id);
-      rc_api_destroy_fetch_leaderboard_info_response(&board_info);
-      return r_type;
-    }
-    for (u32 i = 0; i < board_info.num_entries; ++i)
-    {
-      const auto& org_entry = board_info.entries[i];
-      auto dest_entry = LeaderboardEntry{
-          .username = org_entry.username,
-          .rank = org_entry.rank,
-      };
-      if (rc_runtime_format_lboard_value(dest_entry.score.data(), FORMAT_SIZE, org_entry.score,
-                                         board_info.format) == 0)
-      {
-        ERROR_LOG_FMT(ACHIEVEMENTS, "Failed to format leaderboard score {}.", org_entry.score);
-        strncpy(dest_entry.score.data(), fmt::format("{}", org_entry.score).c_str(), FORMAT_SIZE);
-      }
-      lboard.entries.insert_or_assign(org_entry.index, std::move(dest_entry));
-      if (org_entry.username == username)
-        lboard.player_index = org_entry.index;
-    }
-    rc_api_destroy_fetch_leaderboard_info_response(&board_info);
-  }
-
-  {
-    std::lock_guard lg{m_lock};
-    m_leaderboard_map.insert_or_assign(leaderboard_id, std::move(lboard));
-  }
-
-  return ResponseType::SUCCESS;
-}
-
-void AchievementManager::ActivateDeactivateAchievement(AchievementId id, bool enabled,
-                                                       bool unofficial, bool encore)
-{
-  auto it = m_unlock_map.find(id);
-  if (it == m_unlock_map.end())
-  {
-    ERROR_LOG_FMT(ACHIEVEMENTS, "Attempted to unlock unknown achievement id {}.", id);
+    WARN_LOG_FMT(ACHIEVEMENTS, "Failed to login {} to RetroAchievements server.",
+                 Config::Get(Config::RA_USERNAME));
+    Config::SetBaseOrCurrent(Config::RA_API_TOKEN, "");
+    instance.update_event.Trigger({.failed_login_code = result});
+    instance.login_event.Trigger(result);
     return;
   }
-  const UnlockStatus& status = it->second;
-  u32 index = status.game_data_index;
-  bool active = (rc_runtime_get_achievement(&m_runtime, id) != nullptr);
 
-  // Deactivate achievements if game is not loaded
-  bool activate = m_is_game_loaded;
-  // Activate achievements only if achievements are enabled
-  if (activate && !enabled)
-    activate = false;
-  // Deactivate if achievement is unofficial, unless unofficial achievements are enabled
-  if (activate && !unofficial &&
-      m_game_data.achievements[index].category == RC_ACHIEVEMENT_CATEGORY_UNOFFICIAL)
+  const rc_client_user_t* user;
   {
-    activate = false;
+    std::lock_guard lg{instance.GetLock()};
+    user = rc_client_get_user_info(client);
   }
-  // If encore mode is on, activate/deactivate regardless of current unlock status
-  if (activate && !encore)
+  if (!user)
   {
-    // Encore is off, achievement has been unlocked in this session, deactivate
-    activate = (status.session_unlock_count == 0);
-    // Encore is off, achievement has been hardcore unlocked on site, deactivate
-    if (activate && status.remote_unlock_status == UnlockStatus::UnlockType::HARDCORE)
-      activate = false;
-    // Encore is off, hardcore is off, achievement has been softcore unlocked on site, deactivate
-    if (activate && !hardcore_mode_enabled &&
-        status.remote_unlock_status == UnlockStatus::UnlockType::SOFTCORE)
+    WARN_LOG_FMT(ACHIEVEMENTS, "Failed to retrieve user information from client.");
+    instance.update_event.Trigger({.failed_login_code = RC_INVALID_STATE});
+    instance.login_event.Trigger(RC_INVALID_STATE);
+    return;
+  }
+
+  std::string config_username = Config::Get(Config::RA_USERNAME);
+  if (config_username != user->username)
+  {
+    INFO_LOG_FMT(ACHIEVEMENTS, "Username alias {} -> {}.", config_username, user->username);
+    Config::SetBaseOrCurrent(Config::RA_USERNAME, user->username);
+  }
+  instance.login_event.Trigger(RC_OK);
+
+  INFO_LOG_FMT(ACHIEVEMENTS, "Successfully logged in {} to RetroAchievements server.",
+               user->username);
+  std::lock_guard lg{instance.GetLock()};
+  Config::SetBaseOrCurrent(Config::RA_API_TOKEN, user->token);
+  instance.FetchPlayerBadge();
+}
+
+void AchievementManager::FetchBoardInfo(AchievementId leaderboard_id)
+{
+  u32* callback_data_1 = new u32(leaderboard_id);
+  u32* callback_data_2 = new u32(leaderboard_id);
+  rc_client_begin_fetch_leaderboard_entries(m_client, leaderboard_id, 1, 4,
+                                            LeaderboardEntriesCallback, callback_data_1);
+  rc_client_begin_fetch_leaderboard_entries_around_user(
+      m_client, leaderboard_id, 4, LeaderboardEntriesCallback, callback_data_2);
+}
+
+void AchievementManager::LeaderboardEntriesCallback(int result, const char* error_message,
+                                                    rc_client_leaderboard_entry_list_t* list,
+                                                    rc_client_t* client, void* userdata)
+{
+  auto& instance = AchievementManager::GetInstance();
+  u32* leaderboard_id = static_cast<u32*>(userdata);
+  Common::ScopeGuard on_end_scope([&] { delete leaderboard_id; });
+
+  if (result != RC_OK)
+  {
+    WARN_LOG_FMT(ACHIEVEMENTS, "Failed to fetch leaderboard entries.");
+    return;
+  }
+
+  auto& leaderboard = instance.m_leaderboard_map[*leaderboard_id];
+  for (size_t ix = 0; ix < list->num_entries; ix++)
+  {
+    std::lock_guard lg{instance.GetLock()};
+    const auto& response_entry = list->entries[ix];
+    auto& map_entry = leaderboard.entries[response_entry.index];
+    map_entry.username.assign(response_entry.user);
+    memcpy(map_entry.score.data(), response_entry.display, FORMAT_SIZE);
+    map_entry.rank = response_entry.rank;
+    if (static_cast<int32_t>(ix) == list->user_index)
+      leaderboard.player_index = response_entry.rank;
+  }
+  instance.update_event.Trigger({.leaderboards = {*leaderboard_id}});
+}
+
+void AchievementManager::LoadGameCallback(int result, const char* error_message,
+                                          rc_client_t* client, void* userdata)
+{
+  auto& instance = AchievementManager::GetInstance();
+  instance.m_loading_volume.reset(nullptr);
+  if (result == RC_API_FAILURE)
+  {
+    WARN_LOG_FMT(ACHIEVEMENTS, "Load data request rejected for old Dolphin version.");
+    OSD::AddMessage("RetroAchievements no longer supports this version of Dolphin.",
+                    OSD::Duration::VERY_LONG, OSD::Color::RED);
+    OSD::AddMessage("Please update Dolphin to a newer version.", OSD::Duration::VERY_LONG,
+                    OSD::Color::RED);
+    return;
+  }
+  if (result == RC_LOGIN_REQUIRED || result == RC_INVALID_CREDENTIALS || result == RC_EXPIRED_TOKEN)
+  {
+    WARN_LOG_FMT(ACHIEVEMENTS, "Invalid/expired RetroAchievements API token.");
+    OSD::AddMessage(
+        "You have been logged out from RetroAchievements due to invalid/expired credentials.",
+        OSD::Duration::VERY_LONG, OSD::Color::RED);
+    OSD::AddMessage("Please close the game to log back in before continuing.",
+                    OSD::Duration::VERY_LONG, OSD::Color::RED);
+    Config::SetBaseOrCurrent(Config::RA_API_TOKEN, "");
+    instance.update_event.Trigger(UpdatedItems{.failed_login_code = result});
+    return;
+  }
+
+  auto* game = rc_client_get_game_info(client);
+  if (result == RC_OK)
+  {
+    if (!game)
     {
-      activate = false;
+      ERROR_LOG_FMT(ACHIEVEMENTS, "Failed to retrieve game information from client.");
+      OSD::AddMessage("Failed to load achievements for this title.", OSD::Duration::VERY_LONG,
+                      OSD::Color::RED);
+    }
+    else
+    {
+      INFO_LOG_FMT(ACHIEVEMENTS, "Loaded data for game ID {}.", game->id);
+      instance.m_display_welcome_message = true;
     }
   }
-
-  if (!active && activate)
+  else
   {
-    rc_runtime_activate_achievement(&m_runtime, id, m_game_data.achievements[index].definition,
-                                    nullptr, 0);
+    WARN_LOG_FMT(ACHIEVEMENTS, "Failed to load data for current game.");
+    OSD::AddMessage("Achievements are not supported for this title.", OSD::Duration::VERY_LONG,
+                    OSD::Color::RED);
   }
-  if (active && !activate)
-    rc_runtime_deactivate_achievement(&m_runtime, id);
-}
 
-void AchievementManager::GenerateRichPresence()
-{
-  Core::RunAsCPUThread([&] {
-    std::lock_guard lg{m_lock};
-    rc_runtime_get_richpresence(
-        &m_runtime, m_rich_presence.data(), RP_SIZE,
-        [](unsigned address, unsigned num_bytes, void* ud) {
-          return static_cast<AchievementManager*>(ud)->MemoryPeeker(address, num_bytes, ud);
-        },
-        this, nullptr);
-  });
-}
+  if (game == nullptr)
+    return;
 
-AchievementManager::ResponseType AchievementManager::AwardAchievement(AchievementId achievement_id)
-{
-  std::string username = Config::Get(Config::RA_USERNAME);
-  std::string api_token = Config::Get(Config::RA_API_TOKEN);
-  rc_api_award_achievement_request_t award_request = {.username = username.c_str(),
-                                                      .api_token = api_token.c_str(),
-                                                      .achievement_id = achievement_id,
-                                                      .hardcore = hardcore_mode_enabled,
-                                                      .game_hash = m_game_hash.data()};
-  rc_api_award_achievement_response_t award_response = {};
-  ResponseType r_type =
-      Request<rc_api_award_achievement_request_t, rc_api_award_achievement_response_t>(
-          award_request, &award_response, rc_api_init_award_achievement_request,
-          rc_api_process_award_achievement_response);
-  rc_api_destroy_award_achievement_response(&award_response);
-  if (r_type == ResponseType::SUCCESS)
+  instance.FetchGameBadges();
+  instance.m_system.store(&Core::System::GetInstance(), std::memory_order_release);
+  instance.update_event.Trigger({.all = true});
+  // Set this to a value that will immediately trigger RP
+  instance.m_last_rp_time = std::chrono::steady_clock::now() - std::chrono::minutes{2};
+
+  std::lock_guard lg{instance.GetLock()};
+  auto* leaderboard_list =
+      rc_client_create_leaderboard_list(client, RC_CLIENT_LEADERBOARD_LIST_GROUPING_NONE);
+  for (u32 bucket = 0; bucket < leaderboard_list->num_buckets; bucket++)
   {
-    INFO_LOG_FMT(ACHIEVEMENTS, "Awarded achievement ID {}.", achievement_id);
+    const auto& leaderboard_bucket = leaderboard_list->buckets[bucket];
+    for (u32 board = 0; board < leaderboard_bucket.num_leaderboards; board++)
+    {
+      const auto& leaderboard = leaderboard_bucket.leaderboards[board];
+      instance.m_leaderboard_map.insert(
+          std::pair(leaderboard->id, LeaderboardStatus{.name = leaderboard->title,
+                                                       .description = leaderboard->description}));
+    }
+  }
+  rc_client_destroy_leaderboard_list(leaderboard_list);
+}
+
+void AchievementManager::ChangeMediaCallback(int result, const char* error_message,
+                                             rc_client_t* client, void* userdata)
+{
+  AchievementManager::GetInstance().m_loading_volume.reset(nullptr);
+  if (result == RC_OK)
+  {
+    return;
+  }
+
+  if (result == RC_HARDCORE_DISABLED)
+  {
+    WARN_LOG_FMT(ACHIEVEMENTS, "Hardcore disabled. Unrecognized media inserted.");
   }
   else
   {
-    WARN_LOG_FMT(ACHIEVEMENTS, "Failed to award achievement ID {}.", achievement_id);
-  }
-  return r_type;
-}
+    if (!error_message)
+      error_message = rc_error_str(result);
 
-AchievementManager::ResponseType AchievementManager::SubmitLeaderboard(AchievementId leaderboard_id,
-                                                                       int value)
-{
-  std::string username = Config::Get(Config::RA_USERNAME);
-  std::string api_token = Config::Get(Config::RA_API_TOKEN);
-  rc_api_submit_lboard_entry_request_t submit_request = {.username = username.c_str(),
-                                                         .api_token = api_token.c_str(),
-                                                         .leaderboard_id = leaderboard_id,
-                                                         .score = value,
-                                                         .game_hash = m_game_hash.data()};
-  rc_api_submit_lboard_entry_response_t submit_response = {};
-  ResponseType r_type =
-      Request<rc_api_submit_lboard_entry_request_t, rc_api_submit_lboard_entry_response_t>(
-          submit_request, &submit_response, rc_api_init_submit_lboard_entry_request,
-          rc_api_process_submit_lboard_entry_response);
-  rc_api_destroy_submit_lboard_entry_response(&submit_response);
-  if (r_type == ResponseType::SUCCESS)
-  {
-    INFO_LOG_FMT(ACHIEVEMENTS, "Submitted leaderboard ID {}.", leaderboard_id);
+    ERROR_LOG_FMT(ACHIEVEMENTS, "RetroAchievements media change failed: {}", error_message);
   }
-  else
-  {
-    WARN_LOG_FMT(ACHIEVEMENTS, "Failed to submit leaderboard ID {}.", leaderboard_id);
-  }
-  return r_type;
-}
-
-AchievementManager::ResponseType
-AchievementManager::PingRichPresence(const RichPresence& rich_presence)
-{
-  std::string username = Config::Get(Config::RA_USERNAME);
-  std::string api_token = Config::Get(Config::RA_API_TOKEN);
-  rc_api_ping_request_t ping_request = {.username = username.c_str(),
-                                        .api_token = api_token.c_str(),
-                                        .game_id = m_game_id,
-                                        .rich_presence = rich_presence.data()};
-  rc_api_ping_response_t ping_response = {};
-  ResponseType r_type = Request<rc_api_ping_request_t, rc_api_ping_response_t>(
-      ping_request, &ping_response, rc_api_init_ping_request, rc_api_process_ping_response);
-  rc_api_destroy_ping_response(&ping_response);
-  return r_type;
 }
 
 void AchievementManager::DisplayWelcomeMessage()
 {
   std::lock_guard lg{m_lock};
-  PointSpread spread = TallyScore();
-  if (hardcore_mode_enabled)
-  {
-    OSD::AddMessage(
-        fmt::format("You have {}/{} achievements worth {}/{} points", spread.hard_unlocks,
-                    spread.total_count, spread.hard_points, spread.total_points),
-        OSD::Duration::VERY_LONG, OSD::Color::YELLOW,
-        (Config::Get(Config::RA_BADGES_ENABLED)) ? DecodeBadgeToOSDIcon(m_game_badge.badge) :
-                                                   nullptr);
-    OSD::AddMessage("Hardcore mode is ON", OSD::Duration::VERY_LONG, OSD::Color::YELLOW);
-  }
-  else
-  {
-    OSD::AddMessage(fmt::format("You have {}/{} achievements worth {}/{} points",
-                                spread.hard_unlocks + spread.soft_unlocks, spread.total_count,
-                                spread.hard_points + spread.soft_points, spread.total_points),
-                    OSD::Duration::VERY_LONG, OSD::Color::CYAN,
-                    (Config::Get(Config::RA_BADGES_ENABLED)) ?
-                        DecodeBadgeToOSDIcon(m_game_badge.badge) :
-                        nullptr);
-    OSD::AddMessage("Hardcore mode is OFF", OSD::Duration::VERY_LONG, OSD::Color::CYAN);
-  }
-}
+  m_display_welcome_message = false;
+  const u32 color =
+      rc_client_get_hardcore_enabled(m_client) ? OSD::Color::YELLOW : OSD::Color::CYAN;
 
-void AchievementManager::HandleAchievementTriggeredEvent(const rc_runtime_event_t* runtime_event)
-{
-  const auto event_id = runtime_event->id;
-  auto it = m_unlock_map.find(event_id);
-  if (it == m_unlock_map.end())
+  OSD::AddMessage("", OSD::Duration::VERY_LONG, OSD::Color::GREEN, &GetGameBadge());
+  auto info = rc_client_get_game_info(m_client);
+  if (!info)
   {
-    ERROR_LOG_FMT(ACHIEVEMENTS, "Invalid achievement triggered event with id {}.", event_id);
+    ERROR_LOG_FMT(ACHIEVEMENTS, "Attempting to welcome player to game not running.");
     return;
   }
-  it->second.session_unlock_count++;
-  m_queue.EmplaceItem([this, event_id] { AwardAchievement(event_id); });
-  AchievementId game_data_index = it->second.game_data_index;
-  OSD::AddMessage(fmt::format("Unlocked: {} ({})", m_game_data.achievements[game_data_index].title,
-                              m_game_data.achievements[game_data_index].points),
-                  OSD::Duration::VERY_LONG,
-                  (hardcore_mode_enabled) ? OSD::Color::YELLOW : OSD::Color::CYAN,
-                  (Config::Get(Config::RA_BADGES_ENABLED)) ?
-                      DecodeBadgeToOSDIcon(it->second.unlocked_badge.badge) :
-                      nullptr);
-  PointSpread spread = TallyScore();
-  if (spread.hard_points == spread.total_points)
+  OSD::AddMessage(info->title, OSD::Duration::VERY_LONG, OSD::Color::GREEN);
+  rc_client_user_game_summary_t summary;
+  rc_client_get_user_game_summary(m_client, &summary);
+  OSD::AddMessage(fmt::format("You have {}/{} achievements worth {}/{} points",
+                              summary.num_unlocked_achievements, summary.num_core_achievements,
+                              summary.points_unlocked, summary.points_core),
+                  OSD::Duration::VERY_LONG, color);
+  if (summary.num_unsupported_achievements > 0)
   {
     OSD::AddMessage(
-        fmt::format("Congratulations! {} has mastered {}", m_display_name, m_game_data.title),
-        OSD::Duration::VERY_LONG, OSD::Color::YELLOW,
-        (Config::Get(Config::RA_BADGES_ENABLED)) ? DecodeBadgeToOSDIcon(m_game_badge.badge) :
-                                                   nullptr);
-  }
-  else if (spread.hard_points + spread.soft_points == spread.total_points)
-  {
-    OSD::AddMessage(
-        fmt::format("Congratulations! {} has completed {}", m_display_name, m_game_data.title),
-        OSD::Duration::VERY_LONG, OSD::Color::CYAN,
-        (Config::Get(Config::RA_BADGES_ENABLED)) ? DecodeBadgeToOSDIcon(m_game_badge.badge) :
-                                                   nullptr);
-  }
-  ActivateDeactivateAchievement(event_id, Config::Get(Config::RA_ACHIEVEMENTS_ENABLED),
-                                Config::Get(Config::RA_UNOFFICIAL_ENABLED),
-                                Config::Get(Config::RA_ENCORE_ENABLED));
-}
-
-void AchievementManager::HandleAchievementProgressUpdatedEvent(
-    const rc_runtime_event_t* runtime_event)
-{
-  if (!Config::Get(Config::RA_PROGRESS_ENABLED))
-    return;
-  auto it = m_unlock_map.find(runtime_event->id);
-  if (it == m_unlock_map.end())
-  {
-    ERROR_LOG_FMT(ACHIEVEMENTS, "Invalid achievement progress updated event with id {}.",
-                  runtime_event->id);
-    return;
-  }
-  AchievementId game_data_index = it->second.game_data_index;
-  FormattedValue value{};
-  if (rc_runtime_format_achievement_measured(&m_runtime, runtime_event->id, value.data(),
-                                             FORMAT_SIZE) == 0)
-  {
-    ERROR_LOG_FMT(ACHIEVEMENTS, "Failed to format measured data {}.", value.data());
-    return;
+        fmt::format("{} achievements unsupported", summary.num_unsupported_achievements),
+        OSD::Duration::VERY_LONG, OSD::Color::RED);
   }
   OSD::AddMessage(
-      fmt::format("{} {}", m_game_data.achievements[game_data_index].title, value.data()),
-      OSD::Duration::VERY_LONG, OSD::Color::GREEN,
-      (Config::Get(Config::RA_BADGES_ENABLED)) ?
-          DecodeBadgeToOSDIcon(it->second.unlocked_badge.badge) :
-          nullptr);
+      fmt::format("Hardcore mode is {}", rc_client_get_hardcore_enabled(m_client) ? "ON" : "OFF"),
+      OSD::Duration::VERY_LONG, color);
+  OSD::AddMessage(fmt::format("Leaderboard submissions are {}",
+                              rc_client_get_hardcore_enabled(m_client) ? "ON" : "OFF"),
+                  OSD::Duration::VERY_LONG, color);
 }
 
-void AchievementManager::HandleAchievementPrimedEvent(const rc_runtime_event_t* runtime_event)
+void AchievementManager::HandleAchievementTriggeredEvent(const rc_client_event_t* client_event)
 {
-  if (!Config::Get(Config::RA_BADGES_ENABLED))
-    return;
-  auto it = m_unlock_map.find(runtime_event->id);
-  if (it == m_unlock_map.end())
+  auto& instance = AchievementManager::GetInstance();
+
+  OSD::AddMessage(fmt::format("Unlocked: {} ({})", client_event->achievement->title,
+                              client_event->achievement->points),
+                  OSD::Duration::VERY_LONG,
+                  (rc_client_get_hardcore_enabled(instance.m_client)) ? OSD::Color::YELLOW :
+                                                                        OSD::Color::CYAN,
+                  &instance.GetAchievementBadge(client_event->achievement->id, false));
+  instance.update_event.Trigger(UpdatedItems{.achievements = {client_event->achievement->id}});
+#ifdef RC_CLIENT_SUPPORTS_RAINTEGRATION
+  switch (rc_client_raintegration_get_achievement_state(instance.m_client,
+                                                        client_event->achievement->id))
   {
-    ERROR_LOG_FMT(ACHIEVEMENTS, "Invalid achievement primed event with id {}.", runtime_event->id);
-    return;
+  case RC_CLIENT_RAINTEGRATION_ACHIEVEMENT_STATE_LOCAL:
+    // Achievement only exists locally and has not been uploaded.
+    OSD::AddMessage("Local achievement; not submitted to site.", OSD::Duration::VERY_LONG,
+                    OSD::Color::GREEN);
+    break;
+  case RC_CLIENT_RAINTEGRATION_ACHIEVEMENT_STATE_MODIFIED:
+    // Achievement has been modified locally and differs from the one on the site.
+    OSD::AddMessage("Modified achievement; not submitted to site.", OSD::Duration::VERY_LONG,
+                    OSD::Color::GREEN);
+    break;
+  case RC_CLIENT_RAINTEGRATION_ACHIEVEMENT_STATE_INSECURE:
+    // The player has done something that we consider cheating like modifying the RAM while playing.
+    // Just indicate that the achievement was only unlocked locally, but don't clarify why.
+    OSD::AddMessage("Achievement not submitted to site.", OSD::Duration::VERY_LONG,
+                    OSD::Color::GREEN);
+    break;
+  default:
+    break;
   }
-  m_active_challenges[it->second.unlocked_badge.name] =
-      DecodeBadgeToOSDIcon(it->second.unlocked_badge.badge);
+#endif  // RC_CLIENT_SUPPORTS_RAINTEGRATION
 }
 
-void AchievementManager::HandleAchievementUnprimedEvent(const rc_runtime_event_t* runtime_event)
+void AchievementManager::HandleLeaderboardStartedEvent(const rc_client_event_t* client_event)
 {
-  if (!Config::Get(Config::RA_BADGES_ENABLED))
-    return;
-  auto it = m_unlock_map.find(runtime_event->id);
-  if (it == m_unlock_map.end())
+  if (Config::Get(Config::RA_LEADERBOARD_TRACKER_ENABLED))
   {
-    ERROR_LOG_FMT(ACHIEVEMENTS, "Invalid achievement unprimed event with id {}.",
-                  runtime_event->id);
-    return;
+    OSD::AddMessage(fmt::format("Attempting leaderboard: {} - {}", client_event->leaderboard->title,
+                                client_event->leaderboard->description),
+                    OSD::Duration::VERY_LONG, OSD::Color::GREEN);
   }
-  m_active_challenges.erase(it->second.unlocked_badge.name);
+  AchievementManager::GetInstance().FetchBoardInfo(client_event->leaderboard->id);
 }
 
-void AchievementManager::HandleLeaderboardStartedEvent(const rc_runtime_event_t* runtime_event)
+void AchievementManager::HandleLeaderboardFailedEvent(const rc_client_event_t* client_event)
 {
-  for (u32 ix = 0; ix < m_game_data.num_leaderboards; ix++)
+  if (Config::Get(Config::RA_LEADERBOARD_TRACKER_ENABLED))
   {
-    if (m_game_data.leaderboards[ix].id == runtime_event->id)
+    OSD::AddMessage(fmt::format("Failed leaderboard: {}", client_event->leaderboard->title),
+                    OSD::Duration::VERY_LONG, OSD::Color::RED);
+  }
+  AchievementManager::GetInstance().FetchBoardInfo(client_event->leaderboard->id);
+}
+
+void AchievementManager::HandleLeaderboardSubmittedEvent(const rc_client_event_t* client_event)
+{
+  auto& instance = AchievementManager::GetInstance();
+  if (Config::Get(Config::RA_LEADERBOARD_TRACKER_ENABLED))
+  {
+    OSD::AddMessage(fmt::format("Scored {} on leaderboard: {}",
+                                client_event->leaderboard->tracker_value,
+                                client_event->leaderboard->title),
+                    OSD::Duration::VERY_LONG, OSD::Color::YELLOW);
+  }
+  instance.FetchBoardInfo(client_event->leaderboard->id);
+  instance.update_event.Trigger(UpdatedItems{.leaderboards = {client_event->leaderboard->id}});
+}
+
+void AchievementManager::HandleLeaderboardTrackerUpdateEvent(const rc_client_event_t* client_event)
+{
+  auto& active_leaderboards = AchievementManager::GetInstance().m_active_leaderboards;
+  for (auto& leaderboard : active_leaderboards)
+  {
+    if (leaderboard.id == client_event->leaderboard_tracker->id)
     {
-      OSD::AddMessage(fmt::format("Attempting leaderboard: {}", m_game_data.leaderboards[ix].title),
-                      OSD::Duration::VERY_LONG, OSD::Color::GREEN);
-      return;
+      strncpy(leaderboard.display, client_event->leaderboard_tracker->display,
+              RC_CLIENT_LEADERBOARD_DISPLAY_SIZE);
     }
   }
-  ERROR_LOG_FMT(ACHIEVEMENTS, "Invalid leaderboard started event with id {}.", runtime_event->id);
 }
 
-void AchievementManager::HandleLeaderboardCanceledEvent(const rc_runtime_event_t* runtime_event)
+void AchievementManager::HandleLeaderboardTrackerShowEvent(const rc_client_event_t* client_event)
 {
-  for (u32 ix = 0; ix < m_game_data.num_leaderboards; ix++)
+  AchievementManager::GetInstance().m_active_leaderboards.push_back(
+      *client_event->leaderboard_tracker);
+}
+
+void AchievementManager::HandleLeaderboardTrackerHideEvent(const rc_client_event_t* client_event)
+{
+  auto& active_leaderboards = AchievementManager::GetInstance().m_active_leaderboards;
+  std::erase_if(active_leaderboards, [client_event](const auto& leaderboard) {
+    return leaderboard.id == client_event->leaderboard_tracker->id;
+  });
+}
+
+void AchievementManager::HandleAchievementChallengeIndicatorShowEvent(
+    const rc_client_event_t* client_event)
+{
+  auto& instance = AchievementManager::GetInstance();
+  const auto [iter, inserted] = instance.m_active_challenges.insert(client_event->achievement->id);
+  if (inserted)
+    instance.m_challenges_updated = true;
+  instance.update_event.Trigger(UpdatedItems{.rich_presence = true});
+}
+
+void AchievementManager::HandleAchievementChallengeIndicatorHideEvent(
+    const rc_client_event_t* client_event)
+{
+  auto& instance = AchievementManager::GetInstance();
+  const auto removed = instance.m_active_challenges.erase(client_event->achievement->id);
+  if (removed > 0)
+    instance.m_challenges_updated = true;
+  instance.update_event.Trigger(UpdatedItems{.rich_presence = true});
+}
+
+void AchievementManager::HandleAchievementProgressIndicatorShowEvent(
+    const rc_client_event_t* client_event)
+{
+  auto& instance = AchievementManager::GetInstance();
+  instance.update_event.Trigger(UpdatedItems{.achievements = {client_event->achievement->id}});
+  if (!Config::Get(Config::RA_PROGRESS_ENABLED))
+    return;
+  auto current_time = std::chrono::steady_clock::now();
+  const auto message_wait_time = std::chrono::milliseconds{OSD::Duration::SHORT};
+  if (current_time - instance.m_last_progress_message < message_wait_time)
+    return;
+  OSD::AddMessage(fmt::format("{} {}", client_event->achievement->title,
+                              client_event->achievement->measured_progress),
+                  OSD::Duration::SHORT, OSD::Color::GREEN,
+                  &instance.GetAchievementBadge(client_event->achievement->id, false));
+  instance.m_last_progress_message = current_time;
+}
+
+void AchievementManager::HandleGameCompletedEvent(const rc_client_event_t* client_event,
+                                                  rc_client_t* client)
+{
+  auto* user_info = rc_client_get_user_info(client);
+  auto* game_info = rc_client_get_game_info(client);
+  if (!user_info || !game_info)
   {
-    if (m_game_data.leaderboards[ix].id == runtime_event->id)
-    {
-      OSD::AddMessage(fmt::format("Failed leaderboard: {}", m_game_data.leaderboards[ix].title),
-                      OSD::Duration::VERY_LONG, OSD::Color::RED);
-      return;
-    }
+    WARN_LOG_FMT(ACHIEVEMENTS, "Received Game Completed event when game not running.");
+    return;
   }
-  ERROR_LOG_FMT(ACHIEVEMENTS, "Invalid leaderboard canceled event with id {}.", runtime_event->id);
+  bool hardcore = rc_client_get_hardcore_enabled(client);
+  OSD::AddMessage(fmt::format("Congratulations, {}! You have {} {}", user_info->display_name,
+                              hardcore ? "mastered" : "completed", game_info->title),
+                  OSD::Duration::VERY_LONG, hardcore ? OSD::Color::YELLOW : OSD::Color::CYAN,
+                  &AchievementManager::GetInstance().GetGameBadge());
 }
 
-void AchievementManager::HandleLeaderboardTriggeredEvent(const rc_runtime_event_t* runtime_event)
+void AchievementManager::HandleResetEvent(const rc_client_event_t* client_event)
 {
-  const auto event_id = runtime_event->id;
-  const auto event_value = runtime_event->value;
-  m_queue.EmplaceItem([this, event_id, event_value] { SubmitLeaderboard(event_id, event_value); });
-  for (u32 ix = 0; ix < m_game_data.num_leaderboards; ix++)
-  {
-    if (m_game_data.leaderboards[ix].id == event_id)
-    {
-      FormattedValue value{};
-      rc_runtime_format_lboard_value(value.data(), static_cast<int>(value.size()), event_value,
-                                     m_game_data.leaderboards[ix].format);
-      if (std::find(value.begin(), value.end(), '\0') == value.end())
-      {
-        OSD::AddMessage(fmt::format("Scored {} on leaderboard: {}",
-                                    std::string_view{value.data(), value.size()},
-                                    m_game_data.leaderboards[ix].title),
-                        OSD::Duration::VERY_LONG, OSD::Color::YELLOW);
-      }
-      else
-      {
-        OSD::AddMessage(fmt::format("Scored {} on leaderboard: {}", value.data(),
-                                    m_game_data.leaderboards[ix].title),
-                        OSD::Duration::VERY_LONG, OSD::Color::YELLOW);
-      }
-      m_queue.EmplaceItem([this, event_id] {
-        FetchBoardInfo(event_id);
-        m_update_callback();
+  INFO_LOG_FMT(ACHIEVEMENTS, "Reset requested by Achievement Manager");
+  Core::Stop(Core::System::GetInstance());
+}
+
+void AchievementManager::HandleServerErrorEvent(const rc_client_event_t* client_event)
+{
+  ERROR_LOG_FMT(ACHIEVEMENTS, "RetroAchievements server error: {} {}",
+                client_event->server_error->api, client_event->server_error->error_message);
+}
+
+void AchievementManager::Request(const rc_api_request_t* request,
+                                 rc_client_server_callback_t callback, void* callback_data,
+                                 rc_client_t* client)
+{
+  std::string url = request->url;
+  std::string post_data = request->post_data;
+  AchievementManager::GetInstance().m_queue.Push(
+      [url = std::move(url), post_data = std::move(post_data), callback, callback_data] {
+        Common::HttpRequest http_request;
+        Common::HttpRequest::Response http_response;
+        if (!post_data.empty())
+        {
+          http_response = http_request.Post(url, post_data, USER_AGENT_HEADER,
+                                            Common::HttpRequest::AllowedReturnCodes::All);
+        }
+        else
+        {
+          http_response = http_request.Get(url, USER_AGENT_HEADER,
+                                           Common::HttpRequest::AllowedReturnCodes::All);
+        }
+
+        rc_api_server_response_t server_response;
+        if (http_response.has_value() && http_response->size() > 0)
+        {
+          server_response.body = reinterpret_cast<const char*>(http_response->data());
+          server_response.body_length = http_response->size();
+          server_response.http_status_code = http_request.GetLastResponseCode();
+        }
+        else
+        {
+          static constexpr char error_message[] = "Failed HTTP request.";
+          server_response.body = error_message;
+          server_response.body_length = sizeof(error_message);
+          server_response.http_status_code = RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR;
+        }
+
+        callback(&server_response, callback_data);
       });
-      break;
-    }
-  }
-  ERROR_LOG_FMT(ACHIEVEMENTS, "Invalid leaderboard triggered event with id {}.", event_id);
 }
 
-// Every RetroAchievements API call, with only a partial exception for fetch_image, follows
-// the same design pattern (here, X is the name of the call):
-//   Create a specific rc_api_X_request_t struct and populate with the necessary values
-//   Call rc_api_init_X_request to convert this into a generic rc_api_request_t struct
-//   Perform the HTTP request using the url and post_data in the rc_api_request_t struct
-//   Call rc_api_process_X_response to convert the raw string HTTP response into a
-//     rc_api_X_response_t struct
-//   Use the data in the rc_api_X_response_t struct as needed
-//   Call rc_api_destroy_X_response when finished with the response struct to free memory
-template <typename RcRequest, typename RcResponse>
-AchievementManager::ResponseType AchievementManager::Request(
-    RcRequest rc_request, RcResponse* rc_response,
-    const std::function<int(rc_api_request_t*, const RcRequest*)>& init_request,
-    const std::function<int(RcResponse*, const char*)>& process_response)
+u32 AchievementManager::MemoryPeeker(u32 address, u8* buffer, u32 num_bytes, rc_client_t* client)
 {
-  rc_api_request_t api_request;
-  Common::HttpRequest http_request;
-  if (init_request(&api_request, &rc_request) != RC_OK || !api_request.post_data)
+  if (buffer == nullptr)
+    return 0u;
+  auto& system = Core::System::GetInstance();
+  Core::CPUThreadGuard thread_guard(system);
+  for (u32 num_read = 0; num_read < num_bytes; num_read++)
   {
-    ERROR_LOG_FMT(ACHIEVEMENTS, "Invalid API request.");
-    return ResponseType::INVALID_REQUEST;
+    auto value = system.GetMMU().HostTryRead<u8>(thread_guard, address + num_read,
+                                                 PowerPC::RequestedAddressSpace::Physical);
+    if (!value.has_value())
+      return num_read;
+    buffer[num_read] = value.value().value;
   }
-  auto http_response = http_request.Post(api_request.url, api_request.post_data);
-  rc_api_destroy_request(&api_request);
-  if (http_response.has_value() && http_response->size() > 0)
-  {
-    const std::string response_str(http_response->begin(), http_response->end());
-    if (process_response(rc_response, response_str.c_str()) != RC_OK)
-    {
-      ERROR_LOG_FMT(ACHIEVEMENTS, "Failed to process HTTP response. \nURL: {} \nresponse: {}",
-                    api_request.url, response_str);
-      return ResponseType::MALFORMED_OBJECT;
-    }
-    if (rc_response->response.succeeded)
-    {
-      return ResponseType::SUCCESS;
-    }
-    else
-    {
-      Logout();
-      WARN_LOG_FMT(ACHIEVEMENTS, "Invalid RetroAchievements credentials; failed login.");
-      return ResponseType::INVALID_CREDENTIALS;
-    }
-  }
-  else
-  {
-    WARN_LOG_FMT(ACHIEVEMENTS, "RetroAchievements connection failed. \nURL: {}", api_request.url);
-    return ResponseType::CONNECTION_FAILED;
-  }
+  return num_bytes;
 }
 
-AchievementManager::ResponseType
-AchievementManager::RequestImage(rc_api_fetch_image_request_t rc_request, Badge* rc_response)
+void AchievementManager::FetchBadge(AchievementManager::Badge* badge, u32 badge_type,
+                                    AchievementManager::BadgeNameFunction function,
+                                    UpdatedItems callback_data)
 {
-  rc_api_request_t api_request;
-  Common::HttpRequest http_request;
-  if (rc_api_init_fetch_image_request(&api_request, &rc_request) != RC_OK)
+  if (!m_client || !HasAPIToken())
   {
-    ERROR_LOG_FMT(ACHIEVEMENTS, "Invalid request for image.");
-    return ResponseType::INVALID_REQUEST;
+    update_event.Trigger(callback_data);
+    if (m_display_welcome_message && badge_type == RC_IMAGE_TYPE_GAME)
+      DisplayWelcomeMessage();
+    return;
   }
-  auto http_response = http_request.Get(api_request.url);
-  if (http_response.has_value() && http_response->size() > 0)
-  {
-    rc_api_destroy_request(&api_request);
-    *rc_response = std::move(*http_response);
-    return ResponseType::SUCCESS;
-  }
-  else
-  {
-    WARN_LOG_FMT(ACHIEVEMENTS, "RetroAchievements connection failed on image request.\n URL: {}",
-                 api_request.url);
-    rc_api_destroy_request(&api_request);
-    return ResponseType::CONNECTION_FAILED;
-  }
+
+  m_image_queue.Push([this, badge, badge_type, function = std::move(function),
+                      callback_data = std::move(callback_data)] {
+    Common::ScopeGuard on_end_scope([&] {
+      if (m_display_welcome_message && badge_type == RC_IMAGE_TYPE_GAME)
+        DisplayWelcomeMessage();
+    });
+
+    std::string name_to_fetch;
+    {
+      std::lock_guard lg{m_lock};
+      name_to_fetch = function(*this);
+      if (name_to_fetch.empty())
+        return;
+    }
+
+    const std::string cache_path = fmt::format(
+        "{}/badge-{}-{}.png", File::GetUserPath(D_RETROACHIEVEMENTSCACHE_IDX), badge_type,
+        Common::SHA1::DigestToString(Common::SHA1::CalculateDigest(name_to_fetch)));
+
+    AchievementManager::Badge tmp_badge;
+    if (!LoadPNGTexture(&tmp_badge, cache_path))
+    {
+      rc_api_fetch_image_request_t icon_request = {.image_name = name_to_fetch.c_str(),
+                                                   .image_type = badge_type};
+      Badge fetched_badge;
+      rc_api_request_t api_request;
+      Common::HttpRequest http_request;
+      if (rc_api_init_fetch_image_request(&api_request, &icon_request) != RC_OK)
+      {
+        ERROR_LOG_FMT(ACHIEVEMENTS, "Invalid request for image {}.", name_to_fetch);
+        return;
+      }
+      auto http_response = http_request.Get(api_request.url, USER_AGENT_HEADER,
+                                            Common::HttpRequest::AllowedReturnCodes::All);
+      if (!http_response.has_value() || http_response->empty())
+      {
+        WARN_LOG_FMT(ACHIEVEMENTS,
+                     "RetroAchievements connection failed on image request.\n URL: {}",
+                     api_request.url);
+        rc_api_destroy_request(&api_request);
+        update_event.Trigger(callback_data);
+        return;
+      }
+
+      rc_api_destroy_request(&api_request);
+
+      INFO_LOG_FMT(ACHIEVEMENTS, "Successfully downloaded badge id {}.", name_to_fetch);
+
+      if (!LoadPNGTexture(&tmp_badge, *http_response))
+      {
+        ERROR_LOG_FMT(ACHIEVEMENTS, "Badge '{}' failed to load", name_to_fetch);
+        return;
+      }
+
+      std::string temp_path = fmt::format("{}.tmp", cache_path);
+      File::IOFile temp_file(temp_path, "wb");
+      if (!temp_file.IsOpen() ||
+          !temp_file.WriteBytes(http_response->data(), http_response->size()) ||
+          !temp_file.Close() || !File::Rename(temp_path, cache_path))
+      {
+        File::Delete(temp_path);
+        WARN_LOG_FMT(ACHIEVEMENTS, "Failed to store badge '{}' to cache", name_to_fetch);
+      }
+    }
+
+    std::lock_guard lg{m_lock};
+    if (function(*this).empty() || name_to_fetch != function(*this))
+    {
+      INFO_LOG_FMT(ACHIEVEMENTS, "Requested outdated badge id {}.", name_to_fetch);
+      return;
+    }
+
+    *badge = std::move(tmp_badge);
+    update_event.Trigger(callback_data);
+    if (badge_type == RC_IMAGE_TYPE_ACHIEVEMENT &&
+        m_active_challenges.contains(*callback_data.achievements.begin()))
+    {
+      m_challenges_updated = true;
+    }
+  });
 }
 
-static std::unique_ptr<OSD::Icon> DecodeBadgeToOSDIcon(const AchievementManager::Badge& badge)
+void AchievementManager::EventHandler(const rc_client_event_t* event, rc_client_t* client)
 {
-  if (badge.empty())
-    return nullptr;
-
-  auto icon = std::make_unique<OSD::Icon>();
-  if (!Common::LoadPNG(badge, &icon->rgba_data, &icon->width, &icon->height))
+  switch (event->type)
   {
-    ERROR_LOG_FMT(ACHIEVEMENTS, "Error decoding badge.");
-    return nullptr;
+  case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED:
+    HandleAchievementTriggeredEvent(event);
+    break;
+  case RC_CLIENT_EVENT_LEADERBOARD_STARTED:
+    HandleLeaderboardStartedEvent(event);
+    break;
+  case RC_CLIENT_EVENT_LEADERBOARD_FAILED:
+    HandleLeaderboardFailedEvent(event);
+    break;
+  case RC_CLIENT_EVENT_LEADERBOARD_SUBMITTED:
+    HandleLeaderboardSubmittedEvent(event);
+    break;
+  case RC_CLIENT_EVENT_LEADERBOARD_TRACKER_UPDATE:
+    HandleLeaderboardTrackerUpdateEvent(event);
+    break;
+  case RC_CLIENT_EVENT_LEADERBOARD_TRACKER_SHOW:
+    HandleLeaderboardTrackerShowEvent(event);
+    break;
+  case RC_CLIENT_EVENT_LEADERBOARD_TRACKER_HIDE:
+    HandleLeaderboardTrackerHideEvent(event);
+    break;
+  case RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_SHOW:
+    HandleAchievementChallengeIndicatorShowEvent(event);
+    break;
+  case RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_HIDE:
+    HandleAchievementChallengeIndicatorHideEvent(event);
+    break;
+  case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_SHOW:
+  case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_UPDATE:
+    HandleAchievementProgressIndicatorShowEvent(event);
+    break;
+  case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_HIDE:
+    // OnScreenDisplay messages disappear over time, so this is unnecessary
+    // unless the display algorithm changes in the future.
+    break;
+  case RC_CLIENT_EVENT_GAME_COMPLETED:
+    HandleGameCompletedEvent(event, client);
+    break;
+  case RC_CLIENT_EVENT_RESET:
+    HandleResetEvent(event);
+    break;
+  case RC_CLIENT_EVENT_SERVER_ERROR:
+    HandleServerErrorEvent(event);
+    break;
+  default:
+    INFO_LOG_FMT(ACHIEVEMENTS, "Event triggered of unhandled type {}", event->type);
+    break;
   }
-  return icon;
 }
+
+#ifdef RC_CLIENT_SUPPORTS_RAINTEGRATION
+void AchievementManager::LoadIntegrationCallback(int result, const char* error_message,
+                                                 rc_client_t* client, void* userdata)
+{
+  auto& instance = AchievementManager::GetInstance();
+  switch (result)
+  {
+  case RC_OK:
+    INFO_LOG_FMT(ACHIEVEMENTS, "RAIntegration.dll found.");
+    instance.m_dll_found = true;
+    rc_client_set_allow_background_memory_reads(instance.m_client, 0);
+    rc_client_raintegration_set_event_handler(instance.m_client, RAIntegrationEventHandler);
+    rc_client_raintegration_set_write_memory_function(instance.m_client, MemoryPoker);
+    rc_client_raintegration_set_get_game_name_function(instance.m_client, GameTitleEstimateHandler);
+    instance.dev_menu_update_event.Trigger();
+    // TODO: hook up menu and dll event handlers
+    break;
+
+  case RC_MISSING_VALUE:
+    INFO_LOG_FMT(ACHIEVEMENTS, "RAIntegration.dll not found.");
+    // DLL is not present; do nothing.
+    break;
+
+  default:
+    WARN_LOG_FMT(ACHIEVEMENTS, "Failed to load RAIntegration.dll. {}", error_message);
+    break;
+  }
+
+  if (instance.HasAPIToken())
+    instance.Login("");
+  INFO_LOG_FMT(ACHIEVEMENTS, "Achievement Manager Initialized");
+}
+
+void AchievementManager::RAIntegrationEventHandler(const rc_client_raintegration_event_t* event,
+                                                   rc_client_t* client)
+{
+  auto& instance = AchievementManager::GetInstance();
+  switch (event->type)
+  {
+  case RC_CLIENT_RAINTEGRATION_EVENT_MENU_CHANGED:
+  case RC_CLIENT_RAINTEGRATION_EVENT_MENUITEM_CHECKED_CHANGED:
+    instance.dev_menu_update_event.Trigger();
+    break;
+  case RC_CLIENT_RAINTEGRATION_EVENT_PAUSE:
+  {
+    Core::QueueHostJob([](Core::System& system) { Core::SetState(system, Core::State::Paused); });
+    break;
+  }
+  case RC_CLIENT_RAINTEGRATION_EVENT_HARDCORE_CHANGED:
+    Config::SetBaseOrCurrent(Config::RA_HARDCORE_ENABLED,
+                             !Config::Get(Config::RA_HARDCORE_ENABLED));
+    break;
+  default:
+    WARN_LOG_FMT(ACHIEVEMENTS, "Unsupported raintegration event. {}", event->type);
+    break;
+  }
+}
+
+void AchievementManager::MemoryPoker(u32 address, u8* buffer, u32 num_bytes, rc_client_t* client)
+{
+  if (buffer == nullptr)
+    return;
+  auto& instance = AchievementManager::GetInstance();
+  Core::System* system = instance.m_system.load(std::memory_order_acquire);
+  if (!system)
+    return;
+  Core::CPUThreadGuard thread_guard(*system);
+  system->GetMemory().CopyToEmu(address, buffer, num_bytes);
+}
+
+void AchievementManager::GameTitleEstimateHandler(char* buffer, u32 buffer_size,
+                                                  rc_client_t* client)
+{
+  auto& instance = AchievementManager::GetInstance();
+  std::lock_guard lg{instance.m_lock};
+  strncpy(buffer, instance.m_title_estimate.c_str(), static_cast<size_t>(buffer_size));
+}
+#endif  // RC_CLIENT_SUPPORTS_RAINTEGRATION
 
 #endif  // USE_RETRO_ACHIEVEMENTS

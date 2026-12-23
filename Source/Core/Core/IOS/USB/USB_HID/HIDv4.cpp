@@ -27,17 +27,14 @@ USB_HIDv4::USB_HIDv4(EmulationKernel& ios, const std::string& device_name)
 {
 }
 
-USB_HIDv4::~USB_HIDv4()
-{
-  m_scan_thread.Stop();
-}
+USB_HIDv4::~USB_HIDv4() = default;
 
 std::optional<IPCReply> USB_HIDv4::IOCtl(const IOCtlRequest& request)
 {
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
 
-  request.Log(GetDeviceName(), Common::Log::LogType::IOS_USB);
+  request.Log(GetDeviceName(), Common::Log::LogType::IOS_USB, Common::Log::LogLevel::LDEBUG);
   switch (request.request)
   {
   case USB::IOCTL_USBV4_GETVERSION:
@@ -64,7 +61,7 @@ std::optional<IPCReply> USB_HIDv4::IOCtl(const IOCtlRequest& request)
     if (!device->Attach())
       return IPCReply(IPC_EINVAL);
     return HandleTransfer(device, request.request,
-                          [&, this]() { return SubmitTransfer(*device, request); });
+                          [&, this] { return SubmitTransfer(*device, request); });
   }
   default:
     request.DumpUnknown(GetSystem(), GetDeviceName(), Common::Log::LogType::IOS_USB);
@@ -94,11 +91,13 @@ std::optional<IPCReply> USB_HIDv4::GetDeviceChange(const IOCtlRequest& request)
     return IPCReply(IPC_EINVAL);
 
   m_devicechange_hook_request = std::make_unique<IOCtlRequest>(GetSystem(), request.address);
-  // On the first call, the reply is sent immediately (instead of on device insertion/removal)
-  if (m_devicechange_first_call)
+  // If there are pending changes, the reply is sent immediately (instead of on device
+  // insertion/removal).
+  if (m_has_pending_changes || m_is_shut_down)
   {
     TriggerDeviceChangeReply();
-    m_devicechange_first_call = false;
+    m_has_pending_changes = false;
+    m_is_shut_down = false;
   }
   return std::nullopt;
 }
@@ -113,6 +112,7 @@ IPCReply USB_HIDv4::Shutdown(const IOCtlRequest& request)
     memory.Write_U32(0xffffffff, m_devicechange_hook_request->buffer_out);
     GetEmulationKernel().EnqueueIPCReply(*m_devicechange_hook_request, -1);
     m_devicechange_hook_request.reset();
+    m_is_shut_down = true;
   }
   return IPCReply(IPC_SUCCESS);
 }
@@ -138,7 +138,7 @@ s32 USB_HIDv4::SubmitTransfer(USB::Device& device, const IOCtlRequest& request)
 
 void USB_HIDv4::DoState(PointerWrap& p)
 {
-  p.Do(m_devicechange_first_call);
+  p.Do(m_has_pending_changes);
   u32 hook_address = m_devicechange_hook_request ? m_devicechange_hook_request->address : 0;
   p.Do(hook_address);
   if (hook_address != 0)
@@ -171,17 +171,20 @@ void USB_HIDv4::OnDeviceChange(ChangeEvent event, std::shared_ptr<USB::Device> d
     std::lock_guard id_map_lock{m_id_map_mutex};
     if (event == ChangeEvent::Inserted)
     {
+      const auto id = device->GetId();
       s32 new_id = 0;
-      while (m_ios_ids.find(new_id) != m_ios_ids.cend())
+      while (!m_ios_ids.emplace(new_id, id).second)
         ++new_id;
-      m_ios_ids[new_id] = device->GetId();
-      m_device_ids[device->GetId()] = new_id;
+
+      m_device_ids[id] = new_id;
     }
-    else if (event == ChangeEvent::Removed &&
-             m_device_ids.find(device->GetId()) != m_device_ids.cend())
+    else if (event == ChangeEvent::Removed)
     {
-      m_ios_ids.erase(m_device_ids.at(device->GetId()));
-      m_device_ids.erase(device->GetId());
+      if (const auto it = m_device_ids.find(device->GetId()); it != m_device_ids.end())
+      {
+        m_ios_ids.erase(it->second);
+        m_device_ids.erase(it);
+      }
     }
   }
 
@@ -199,7 +202,10 @@ bool USB_HIDv4::ShouldAddDevice(const USB::Device& device) const
 void USB_HIDv4::TriggerDeviceChangeReply()
 {
   if (!m_devicechange_hook_request)
+  {
+    m_has_pending_changes = true;
     return;
+  }
 
   auto& system = GetSystem();
   auto& memory = system.GetMemory();

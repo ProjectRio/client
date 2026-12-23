@@ -13,6 +13,7 @@
 #include "Common/Lazy.h"
 #include "Core/NetPlayClient.h"
 #include "DolphinQt/GameList/GameListModel.h"
+#include "DolphinQt/NetPlay/ClickBlurLabel.h"
 #include "VideoCommon/OnScreenDisplay.h"
 
 class BootSessionData;
@@ -40,9 +41,9 @@ public:
 
   explicit NetPlayDialog(const GameListModel& game_list_model,
                          StartGameCallback start_game_callback, QWidget* parent = nullptr);
-  ~NetPlayDialog();
+  ~NetPlayDialog() override;
 
-  void show(bool use_traversal);
+  void show(std::string nickname, bool use_traversal);
   void reject() override;
 
   // NetPlayUI methods
@@ -53,7 +54,6 @@ public:
 
   void Update() override;
   void AppendChat(const std::string& msg) override;
-  void UpdateLobbyLayout();
 
   void OnMsgChangeGame(const NetPlay::SyncIdentifier& sync_identifier,
                        const std::string& netplay_name) override;
@@ -63,7 +63,6 @@ public:
   void OnMsgPowerButton() override;
   void OnPlayerConnect(const std::string& player) override;
   void OnPlayerDisconnect(const std::string& player) override;
-  void OnPadMappingChanged() override;
   void OnPadBufferChanged(u32 buffer) override;
   void OnHostInputAuthorityChanged(bool enabled) override;
   void OnDesync(u32 frame, const std::string& player) override;
@@ -74,18 +73,6 @@ public:
   void OnGameStartAborted() override;
   void OnGolferChanged(bool is_golfer, const std::string& golfer_name) override;
   void OnTtlDetermined(u8 ttl) override;
-
-  void StartingMsg(bool is_tagset) override;
-  void OnGameMode(std::string mode, std::string description, std::vector<std::string> tags) override;
-  void OnCoinFlipResult(int coinNum);
-  void OnRandomStadiumResult(int stadium);
-  void OnNightResult(bool is_night);
-  void OnDisableReplaysResult(bool disable);
-  void OnFastResetFromHUDResult(int load_from_hud_result_code) override;
-  void OnCourseResult(std::string message);
-  void OnActiveGeckoCodes(std::string codeStr);
-  bool IsSpectating() override;
-  void SetSpectating(bool spectating) override;
 
   void OnIndexAdded(bool success, const std::string error) override;
   void OnIndexRefreshFailed(const std::string error) override;
@@ -106,7 +93,7 @@ public:
   void AbortGameDigest() override;
 
   void ShowChunkedProgressDialog(const std::string& title, u64 data_size,
-                                 const std::vector<int>& players) override;
+                                 std::span<const int> players) override;
   void HideChunkedProgressDialog() override;
   void SetChunkedProgress(int pid, u64 progress) override;
 
@@ -121,11 +108,6 @@ private:
   void CreateMainLayout();
   void ConnectWidgets();
   void OnChat();
-  void OnSpectatorToggle();
-  void OnCoinFlip();
-  void OnRandomStadium();
-  void OnRandomCourse(bool rand9);
-
   void OnStart();
   void DisplayMessage(const QString& msg, const std::string& color,
                       int duration = OSD::Duration::NORMAL);
@@ -146,7 +128,7 @@ private:
   // Players
   QGroupBox* m_players_box;
   QComboBox* m_room_box;
-  QLabel* m_hostcode_label;
+  ClickBlurLabel* m_hostcode_label;
   QPushButton* m_hostcode_action_button;
   QTableWidget* m_players_list;
   QPushButton* m_kick_button;
@@ -158,8 +140,7 @@ private:
   QMenu* m_network_menu;
   QMenu* m_game_digest_menu;
   QMenu* m_other_menu;
-  //QMenu* m_gecko_menu;
-  QLabel* m_game_label;
+  QPushButton* m_game_button;
   QPushButton* m_start_button;
   QLabel* m_buffer_label;
   QSpinBox* m_buffer_size_box;
@@ -170,29 +151,17 @@ private:
   QAction* m_savedata_load_and_write_action;
   QAction* m_savedata_all_wii_saves_action;
 
-  // QAction* m_sync_codes_action;
+  QAction* m_sync_codes_action;
   QAction* m_record_input_action;
   QAction* m_strict_settings_sync_action;
-  // QAction* m_host_input_authority_action;
+  QAction* m_host_input_authority_action;
   QAction* m_golf_mode_action;
   QAction* m_golf_mode_overlay_action;
   QAction* m_fixed_delay_action;
   QAction* m_hide_remote_gbas_action;
-  QAction* m_night_stadium_action;
-  QAction* m_disable_music_action;
-  QAction* m_highlight_ball_shadow_action;
-  //QAction* m_never_cull_action;
   QPushButton* m_quit_button;
   QSplitter* m_splitter;
   QActionGroup* m_network_mode_group;
-  QPushButton* m_coin_flipper;
-  QPushButton* m_random_stadium;
-  QPushButton* m_random_9;
-  QPushButton* m_random_18;
-  QCheckBox* m_night_stadium;
-  QCheckBox* m_disable_replays;
-  QCheckBox* m_fast_reset_from_HUD;
-  QCheckBox* m_spectator_toggle;
 
   QGridLayout* m_main_layout;
   GameDigestDialog* m_game_digest_dialog;

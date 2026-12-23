@@ -9,22 +9,14 @@
 #include <vector>
 
 #include <OptionParser.h>
-#include <fmt/format.h>
 #include <fmt/ostream.h>
-#include <fmt/ranges.h>
 #include <picojson.h>
 
 #include "DiscIO/Blob.h"
 #include "DiscIO/Volume.h"
-#include "DiscIO/VolumeDisc.h"
 
 namespace DolphinTool
 {
-static std::string NetplayHash(const DiscIO::Volume& volume)
-{
-  return fmt::format("{:02x}", fmt::join(volume.GetSyncHash(), ""));
-}
-
 int HeaderCommand(const std::vector<std::string>& args)
 {
   optparse::OptionParser parser;
@@ -98,7 +90,7 @@ int HeaderCommand(const std::vector<std::string>& args)
     {
       json["internal_name"] = picojson::value(volume->GetInternalName());
 
-      if (const std::optional<u64> revision = volume->GetRevision())
+      if (const std::optional<u16> revision = volume->GetRevision())
         json["revision"] = picojson::value((double)revision.value());
 
       json["game_id"] = picojson::value(volume->GetGameID());
@@ -109,8 +101,6 @@ int HeaderCommand(const std::vector<std::string>& args)
       json["region"] = picojson::value(DiscIO::GetName(volume->GetRegion(), false));
 
       json["country"] = picojson::value(DiscIO::GetName(volume->GetCountry(), false));
-
-      json["netplay_hash"] = picojson::value(NetplayHash(*volume));
     }
 
     // Print
@@ -161,20 +151,17 @@ int HeaderCommand(const std::vector<std::string>& args)
     {
       fmt::print(std::cout, "Internal Name: {}\n", volume->GetInternalName());
 
-      if (const std::optional<u64> revision = volume->GetRevision())
+      if (const std::optional<u16> revision = volume->GetRevision())
         fmt::print(std::cout, "Revision: {}\n", revision.value());
 
       fmt::print(std::cout, "Game ID: {}\n", volume->GetGameID());
 
       if (const std::optional<u64> title_id = volume->GetTitleID())
-        fmt::print(std::cout, "Title ID: {}\n", title_id.value());
+        fmt::print(std::cout, "Title ID: {:016x}\n", title_id.value());
 
       fmt::print(std::cout, "Region: {}\n", DiscIO::GetName(volume->GetRegion(), false));
 
       fmt::print(std::cout, "Country: {}\n", DiscIO::GetName(volume->GetCountry(), false));
-
-      // Netplay treats two copies as the same game when this matches
-      fmt::print(std::cout, "Netplay Hash: {}\n", NetplayHash(*volume));
     }
   }
 

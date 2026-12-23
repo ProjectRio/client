@@ -5,19 +5,13 @@
 
 #include <SFML/Network/Packet.hpp>
 
-#include <atomic>
 #include <map>
-#include <memory>
 #include <mutex>
 #include <optional>
-#include <queue>
-#include <set>
-#include <sstream>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
-#include <optional>
 
 #include "Common/Event.h"
 #include "Common/QoSSession.h"
@@ -26,7 +20,6 @@
 #include "Common/TraversalClient.h"
 #include "Core/NetPlayProto.h"
 #include "Core/SyncIdentifier.h"
-#include "InputCommon/GCPadStatus.h"
 #include "UICommon/NetPlayIndex.h"
 
 namespace NetPlay
@@ -47,7 +40,7 @@ public:
 
   NetPlayServer(u16 port, bool forward_port, NetPlayUI* dialog,
                 const NetTraversalConfig& traversal_config);
-  ~NetPlayServer();
+  ~NetPlayServer() override;
 
   bool ChangeGame(const SyncIdentifier& sync_identifier, const std::string& netplay_name);
   bool ComputeGameDigest(const SyncIdentifier& sync_identifier);
@@ -71,11 +64,6 @@ public:
 
   void AdjustPadBufferSize(unsigned int size);
   void SetHostInputAuthority(bool enable);
-  void SetTagSet(bool exists, int tagset_id);
-
-  void AdjustNightStadium(bool is_night);
-  void AdjustReplays(bool disable);
-  void AdjustFastResetFromHUD(bool load_from_hud);
 
   void KickPlayer(PlayerId player);
 
@@ -86,15 +74,12 @@ public:
 
   bool is_connected = false;
 
-  bool IsDesyncDetected() const { return m_desync_detected; }
-
 private:
   class Client
   {
   public:
     PlayerId pid{};
     std::string name;
-    std::string riokey;
     std::string revision;
     SyncIdentifierComparison game_status = SyncIdentifierComparison::Unknown;
     bool has_ipl_dump = false;
@@ -159,9 +144,6 @@ private:
   void UpdatePadMapping();
   void UpdateGBAConfig();
   void UpdateWiimoteMapping();
-  void BeginFastResetHUDSync();
-  void CancelFastResetHUDSync();
-  void FinishFastResetHUDSyncIfReady();
   std::vector<std::pair<std::string, std::string>> GetInterfaceListInternal() const;
   void ChunkedDataThreadFunc();
   void ChunkedDataSend(sf::Packet&& packet, PlayerId pid, const TargetMode target_mode);
@@ -197,29 +179,10 @@ private:
   PlayerId m_current_golfer = 1;
   PlayerId m_pending_golfer = 0;
 
-  bool m_current_night_value = false;
-  bool m_current_disable_replays_value = false;
-  bool m_current_fast_reset_from_HUD_value = false;
-
-  // Fast reset HUD sync: when fast reset is enabled every client reports its own HUD file, and
-  // the earliest one is sent back to everybody so all clients boot the same game state.
-  struct FastResetHUDReport
-  {
-    bool valid = false;
-    std::string game_id;
-    u32 event_order = 0;
-    std::string event_num;
-    std::string hud_json;
-  };
-  bool m_fast_reset_hud_sync_active = false;
-  std::set<PlayerId> m_fast_reset_hud_pending;
-  std::map<PlayerId, FastResetHUDReport> m_fast_reset_hud_reports;
-  std::optional<int> m_tagset_id = std::nullopt;
-
   std::map<PlayerId, Client> m_players;
 
   std::unordered_map<u32, std::vector<std::pair<PlayerId, u64>>> m_timebase_by_frame;
-  std::atomic<bool> m_desync_detected = false;
+  bool m_desync_detected = false;
 
   struct
   {
@@ -230,8 +193,8 @@ private:
     std::recursive_mutex chunked_data_queue_write;
   } m_crit;
 
-  Common::SPSCQueue<AsyncQueueEntry, false> m_async_queue;
-  Common::SPSCQueue<ChunkedDataQueueEntry, false> m_chunked_data_queue;
+  Common::SPSCQueue<AsyncQueueEntry> m_async_queue;
+  Common::SPSCQueue<ChunkedDataQueueEntry> m_chunked_data_queue;
 
   SyncIdentifier m_selected_game_identifier;
   std::string m_selected_game_name;
@@ -248,6 +211,4 @@ private:
   NetPlayUI* m_dialog = nullptr;
   NetPlayIndex m_index;
 };
-
-bool NetPlay_IsDesyncDetected();
 }  // namespace NetPlay

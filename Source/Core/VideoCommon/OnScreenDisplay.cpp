@@ -20,7 +20,7 @@
 
 #include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/AbstractTexture.h"
-#include "VideoCommon/Present.h"
+#include "VideoCommon/Assets/CustomTextureData.h"
 #include "VideoCommon/TextureConfig.h"
 
 namespace OSD
@@ -37,8 +37,9 @@ static std::atomic<int> s_obscured_pixels_top = 0;
 struct Message
 {
   Message() = default;
-  Message(std::string text_, u32 duration_, u32 color_, std::unique_ptr<Icon> icon_ = nullptr)
-      : text(std::move(text_)), duration(duration_), color(color_), icon(std::move(icon_))
+  Message(std::string text_, u32 duration_, u32 color_,
+          const VideoCommon::CustomTextureData::ArraySlice::Level* icon_ = nullptr)
+      : text(std::move(text_)), duration(duration_), color(color_), icon(icon_)
   {
     timer.Start();
   }
@@ -49,7 +50,7 @@ struct Message
   bool ever_drawn = false;
   bool should_discard = false;
   u32 color = 0;
-  std::unique_ptr<Icon> icon;
+  const VideoCommon::CustomTextureData::ArraySlice::Level* icon;
   std::unique_ptr<AbstractTexture> texture;
 };
 static std::multimap<MessageType, Message> s_messages;
@@ -63,52 +64,11 @@ static ImVec4 ARGBToImVec4(const u32 argb)
                 static_cast<float>((argb >> 24) & 0xFF) / 255.0f);
 }
 
-// Truncate `text` so its rendered width is <= max_width, appending an ellipsis if any
-// characters were dropped. Operates on byte indices — fine for our ASCII-only OSD labels
-// (e.g. "B: PlayerName"); player names should not contain multi-byte UTF-8.
-static std::string TruncateToWidth(const std::string& text, float max_width)
-{
-  if (max_width <= 0.0f)
-    return text;  // no pillar info — render unmodified
-  if (ImGui::CalcTextSize(text.c_str()).x <= max_width)
-    return text;
-
-  static constexpr const char* ELLIPSIS = "...";
-  const float ellipsis_w = ImGui::CalcTextSize(ELLIPSIS).x;
-  if (ellipsis_w > max_width)
-    return {};  // not even the ellipsis fits — drop the message text
-
-  // Linear shrink from the end. OSD player-name strings are short, so O(n) is fine.
-  size_t n = text.size();
-  while (n > 0)
-  {
-    const std::string candidate = text.substr(0, n) + ELLIPSIS;
-    if (ImGui::CalcTextSize(candidate.c_str()).x <= max_width)
-      return candidate;
-    --n;
-  }
-  return ELLIPSIS;
-}
-
-static float DrawMessage(int index, MessageType type, Message& msg, const ImVec2& position,
-                         int time_left)
+static float DrawMessage(int index, Message& msg, const ImVec2& position, int time_left)
 {
   // We have to provide a window name, and these shouldn't be duplicated.
   // So instead, we generate a name based on the number of messages drawn.
   const std::string window_name = fmt::format("osd_{}", index);
-
-  // Optional: clip player-name labels to the left pillar's width with an ellipsis overflow.
-  // Only applies to CurrentBatter/CurrentFielder so other typed messages aren't affected.
-  std::string display_text = msg.text;
-  if ((type == MessageType::CurrentBatter || type == MessageType::CurrentFielder) &&
-      Config::Get(Config::MAIN_OSD_CLIP_PLAYER_NAMES) && g_presenter)
-  {
-    const auto& target = g_presenter->GetTargetRectangle();
-    // Max width inside the pillar, accounting for ImGui's default window padding on both sides.
-    const float max_text_w = static_cast<float>(target.left) - position.x -
-                             ImGui::GetStyle().WindowPadding.x * 2.0f;
-    display_text = TruncateToWidth(msg.text, max_text_w);
-  }
 
   // The size must be reset, otherwise the length of old messages could influence new ones.
   ImGui::SetNextWindowPos(position);
@@ -137,25 +97,27 @@ static float DrawMessage(int index, MessageType type, Message& msg, const ImVec2
         msg.texture = g_gfx->CreateTexture(tex_config);
         if (msg.texture)
         {
-          msg.texture->Load(0, width, height, width, msg.icon->rgba_data.data(),
+          msg.texture->Load(0, width, height, width, msg.icon->data.data(),
                             sizeof(u32) * width * height);
         }
         else
         {
           // don't try again next time
-          msg.icon.reset();
+          msg.icon = nullptr;
         }
       }
 
       if (msg.texture)
       {
-        ImGui::Image(msg.texture.get(), ImVec2(static_cast<float>(msg.icon->width),
-                                               static_cast<float>(msg.icon->height)));
+        ImGui::Image(*msg.texture.get(), ImVec2(static_cast<float>(msg.icon->width),
+                                                static_cast<float>(msg.icon->height)));
+        ImGui::SameLine();
       }
     }
 
     // Use %s in case message contains %.
-    ImGui::TextColored(ARGBToImVec4(msg.color), "%s", display_text.c_str());
+    if (msg.text.size() > 0)
+      ImGui::TextColored(ARGBToImVec4(msg.color), "%s", msg.text.c_str());
     window_height =
         ImGui::GetWindowSize().y + (WINDOW_PADDING * ImGui::GetIO().DisplayFramebufferScale.y);
   }
@@ -169,7 +131,7 @@ static float DrawMessage(int index, MessageType type, Message& msg, const ImVec2
 }
 
 void AddTypedMessage(MessageType type, std::string message, u32 ms, u32 argb,
-                     std::unique_ptr<Icon> icon)
+                     const VideoCommon::CustomTextureData::ArraySlice::Level* icon)
 {
   std::lock_guard lock{s_messages_mutex};
 
@@ -180,13 +142,14 @@ void AddTypedMessage(MessageType type, std::string message, u32 ms, u32 argb,
   for (auto it = range.first; it != range.second; ++it)
     it->second.should_discard = true;
 
-  s_messages.emplace(type, Message(std::move(message), ms, argb, std::move(icon)));
+  s_messages.emplace(type, Message(std::move(message), ms, argb, icon));
 }
 
-void AddMessage(std::string message, u32 ms, u32 argb, std::unique_ptr<Icon> icon)
+void AddMessage(std::string message, u32 ms, u32 argb,
+                const VideoCommon::CustomTextureData::ArraySlice::Level* icon)
 {
   std::lock_guard lock{s_messages_mutex};
-  s_messages.emplace(MessageType::Typeless, Message(std::move(message), ms, argb, std::move(icon)));
+  s_messages.emplace(MessageType::Typeless, Message(std::move(message), ms, argb, icon));
 }
 
 void DrawMessages()
@@ -217,13 +180,13 @@ void DrawMessages()
       it = s_messages.erase(it);
       continue;
     }
-
-    // Capture the type before advancing the iterator; DrawMessage() needs it.
-    const MessageType type = it->first;
-    ++it;
+    else
+    {
+      ++it;
+    }
 
     if (draw_messages)
-      current_y += DrawMessage(index++, type, msg, ImVec2(current_x, current_y), time_left);
+      current_y += DrawMessage(index++, msg, ImVec2(current_x, current_y), time_left);
   }
 }
 

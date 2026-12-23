@@ -3,8 +3,8 @@
 
 #include "VideoCommon/GraphicsModSystem/Config/GraphicsModGroup.h"
 
+#include <fstream>
 #include <map>
-#include <sstream>
 #include <string>
 
 #include <picojson.h>
@@ -12,9 +12,9 @@
 #include "Common/CommonPaths.h"
 #include "Common/FileSearch.h"
 #include "Common/FileUtil.h"
+#include "Common/JsonUtil.h"
 #include "Common/Logging/Log.h"
 #include "Common/StringUtil.h"
-#include "Core/ConfigManager.h"
 
 #include "VideoCommon/GraphicsModSystem/Config/GraphicsMod.h"
 #include "VideoCommon/GraphicsModSystem/Constants.h"
@@ -42,17 +42,9 @@ void GraphicsModGroupConfig::Load()
   std::set<std::string> known_paths;
   if (File::Exists(file_path))
   {
-    std::string json_data;
-    if (!File::ReadFileToString(file_path, json_data))
-    {
-      ERROR_LOG_FMT(VIDEO, "Failed to load graphics mod group json file '{}'", file_path);
-      return;
-    }
-
     picojson::value root;
-    const auto error = picojson::parse(root, json_data);
-
-    if (!error.empty())
+    std::string error;
+    if (!JsonFromFile(file_path, &root, &error))
     {
       ERROR_LOG_FMT(VIDEO,
                     "Failed to load graphics mod group json file '{}' due to parse error: {}",
@@ -93,13 +85,22 @@ void GraphicsModGroupConfig::Load()
 
   const auto try_add_mod = [&known_paths, this](const std::string& dir,
                                                 GraphicsModConfig::Source source) {
-    auto file = dir + DIR_SEP + "metadata.json";
-    UnifyPathSeparators(file);
-    if (known_paths.contains(file))
-      return;
+    const auto files = Common::DoFileSearch(dir, ".json", true);
+    for (const auto& file : files)
+    {
+      std::string basename;
+      SplitPath(file, nullptr, &basename, nullptr);
+      if (basename == "metadata")
+      {
+        auto file_copy = file;
+        UnifyPathSeparators(file_copy);
+        if (known_paths.contains(file_copy))
+          return;
 
-    if (auto mod = GraphicsModConfig::Create(file, source))
-      m_graphics_mods.push_back(std::move(*mod));
+        if (auto mod = GraphicsModConfig::Create(file_copy, source))
+          m_graphics_mods.push_back(std::move(*mod));
+      }
+    }
   };
 
   const std::set<std::string> graphics_mod_user_directories =
@@ -118,7 +119,7 @@ void GraphicsModGroupConfig::Load()
     try_add_mod(graphics_mod_directory, GraphicsModConfig::Source::System);
   }
 
-  std::sort(m_graphics_mods.begin(), m_graphics_mods.end());
+  std::ranges::sort(m_graphics_mods, {}, &GraphicsModConfig::m_weight);
   for (auto& mod : m_graphics_mods)
   {
     m_path_to_graphics_mod[mod.GetAbsolutePath()] = &mod;

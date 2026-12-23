@@ -10,47 +10,34 @@
 #include <QVBoxLayout>
 
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
-#include "DolphinQt/QtUtils/QueueOnObject.h"
 
 #include "InputCommon/GCAdapter.h"
 
 GCPadWiiUConfigDialog::GCPadWiiUConfigDialog(int port, QWidget* parent)
     : QDialog(parent), m_port{port}
 {
-  setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
-
   CreateLayout();
 
   LoadSettings();
   ConnectWidgets();
 }
 
-GCPadWiiUConfigDialog::~GCPadWiiUConfigDialog()
-{
-  GCAdapter::SetAdapterCallback(nullptr);
-}
-
 void GCPadWiiUConfigDialog::CreateLayout()
 {
-  setWindowTitle(tr("GameCube Adapter for Wii U at Port %1").arg(m_port + 1));
+  setWindowTitle(tr("GameCube Controller Adapter at Port %1").arg(m_port + 1));
 
   m_layout = new QVBoxLayout();
   m_status_label = new QLabel();
-  m_poll_rate_label = new QLabel(tr("Poll Rate: N/A"));
-  m_poll_rate_timer = new QTimer(this);
+  m_poll_rate_label = new QLabel;
   m_rumble = new QCheckBox(tr("Enable Rumble"));
   m_simulate_bongos = new QCheckBox(tr("Simulate DK Bongos"));
   m_button_box = new QDialogButtonBox(QDialogButtonBox::Ok);
 
   UpdateAdapterStatus();
 
-  m_last_read_count = GCAdapter::ReadCount();
-  m_poll_rate_elapsed.start();
-  m_poll_rate_timer->start(1000);
-
-  auto callback = [this] { QueueOnObject(this, &GCPadWiiUConfigDialog::UpdateAdapterStatus); };
-  GCAdapter::SetAdapterCallback(callback);
+  auto* const timer = new QTimer{this};
+  connect(timer, &QTimer::timeout, this, &GCPadWiiUConfigDialog::UpdateAdapterStatus);
+  timer->start(std::chrono::milliseconds{500});
 
   m_layout->addWidget(m_status_label);
   m_layout->addWidget(m_poll_rate_label);
@@ -66,7 +53,6 @@ void GCPadWiiUConfigDialog::ConnectWidgets()
   connect(m_rumble, &QCheckBox::toggled, this, &GCPadWiiUConfigDialog::SaveSettings);
   connect(m_simulate_bongos, &QCheckBox::toggled, this, &GCPadWiiUConfigDialog::SaveSettings);
   connect(m_button_box, &QDialogButtonBox::accepted, this, &GCPadWiiUConfigDialog::accept);
-  connect(m_poll_rate_timer, &QTimer::timeout, this, &GCPadWiiUConfigDialog::UpdatePollRate);
 }
 
 void GCPadWiiUConfigDialog::UpdateAdapterStatus()
@@ -90,26 +76,14 @@ void GCPadWiiUConfigDialog::UpdateAdapterStatus()
 
   m_status_label->setText(status_text);
 
+  const auto poll_rate = GCAdapter::GetCurrentPollRate();
+  if (poll_rate != 0)
+    m_poll_rate_label->setText(tr("Poll Rate: %1 Hz").arg(poll_rate, 0, 'f', 2));
+  else
+    m_poll_rate_label->clear();
+
   m_rumble->setEnabled(detected);
   m_simulate_bongos->setEnabled(detected);
-  m_poll_rate_label->setEnabled(detected);
-}
-
-void GCPadWiiUConfigDialog::UpdatePollRate()
-{
-  const u64 read_count = GCAdapter::ReadCount();
-  const u64 reads = read_count - m_last_read_count;
-  const qint64 elapsed_ms = m_poll_rate_elapsed.restart();
-  m_last_read_count = read_count;
-
-  // no reads means there's no adapter, or it isn't in use
-  if (reads == 0 || elapsed_ms <= 0)
-  {
-    m_poll_rate_label->setText(tr("Poll Rate: N/A"));
-    return;
-  }
-
-  m_poll_rate_label->setText(tr("Poll Rate: %1 Hz").arg(qRound(reads * 1000.0 / elapsed_ms)));
 }
 
 void GCPadWiiUConfigDialog::LoadSettings()

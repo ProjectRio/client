@@ -87,7 +87,7 @@ union UGeckoInstruction
   struct
   {
     u32 LK_3 : 1;
-    u32 : 10;
+    u32 XO : 10;
     u32 : 5;
     u32 BI_2 : 5;
     u32 BO_2 : 5;
@@ -293,6 +293,14 @@ union UGeckoInstruction
     u32 NB : 5;
   };
 };
+
+// Precondition: inst is a bx, bcx, bclrx, or bcctrx instruction.
+constexpr bool BranchIsConditional(UGeckoInstruction inst)
+{
+  if (inst.OPCD == 18)  // bx
+    return false;
+  return (inst.BO & 0b10100) != 0b10100;  // 1z1zz - Branch always
+}
 
 // Used in implementations of rlwimi, rlwinm, and rlwnm
 inline u32 MakeRotationMask(u32 mb, u32 me)
@@ -931,6 +939,7 @@ enum CPUEmuFeatureFlags : u32
   FEATURE_FLAG_MSR_DR = 1 << 0,
   FEATURE_FLAG_MSR_IR = 1 << 1,
   FEATURE_FLAG_PERFMON = 1 << 2,
+  FEATURE_FLAG_END_OF_ENUMERATION,
 };
 
 constexpr s32 SignExt16(s16 x)

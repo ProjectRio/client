@@ -4,6 +4,7 @@
 #include "Core/HW/WiimoteEmu/WiimoteEmu.h"
 
 #include <algorithm>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -17,14 +18,12 @@
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
 #include "Common/MathUtil.h"
-#include "Common/MsgHandler.h"
 
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
 #include "Core/HW/Wiimote.h"
-#include "Core/Movie.h"
-#include "Core/System.h"
 
+#include "Core/HW/WiimoteCommon/DataReport.h"
 #include "Core/HW/WiimoteCommon/WiimoteConstants.h"
 #include "Core/HW/WiimoteCommon/WiimoteHid.h"
 #include "Core/HW/WiimoteEmu/DesiredWiimoteState.h"
@@ -39,8 +38,6 @@
 #include "Core/HW/WiimoteEmu/Extension/Turntable.h"
 #include "Core/HW/WiimoteEmu/Extension/UDrawTablet.h"
 
-#include "InputCommon/ControllerEmu/Control/Input.h"
-#include "InputCommon/ControllerEmu/Control/Output.h"
 #include "InputCommon/ControllerEmu/ControlGroup/Attachments.h"
 #include "InputCommon/ControllerEmu/ControlGroup/Buttons.h"
 #include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
@@ -49,6 +46,7 @@
 #include "InputCommon/ControllerEmu/ControlGroup/IMUAccelerometer.h"
 #include "InputCommon/ControllerEmu/ControlGroup/IMUCursor.h"
 #include "InputCommon/ControllerEmu/ControlGroup/IMUGyroscope.h"
+#include "InputCommon/ControllerEmu/ControlGroup/IRPassthrough.h"
 #include "InputCommon/ControllerEmu/ControlGroup/ModifySettingsButton.h"
 #include "InputCommon/ControllerEmu/ControlGroup/Tilt.h"
 
@@ -207,6 +205,8 @@ void Wiimote::Reset()
 
 Wiimote::Wiimote(const unsigned int index) : m_index(index), m_bt_device_index(index)
 {
+  m_speaker_logic.SetWiimoteIndex(m_index);
+
   using Translatability = ControllerEmu::Translatability;
 
   // Buttons
@@ -250,6 +250,8 @@ Wiimote::Wiimote(const unsigned int index) : m_index(index), m_bt_device_index(i
                         _trans("Camera field of view (affects sensitivity of pointing).")},
                        fov_default.y, 0.01, 180);
 
+  groups.emplace_back(m_ir_passthrough = new ControllerEmu::IRPassthrough(
+                          IR_PASSTHROUGH_GROUP, _trans("Point (Passthrough)")));
   groups.emplace_back(m_imu_accelerometer = new ControllerEmu::IMUAccelerometer(
                           ACCELEROMETER_GROUP, _trans("Accelerometer")));
   groups.emplace_back(m_imu_gyroscope =
@@ -360,6 +362,8 @@ ControllerEmu::ControlGroup* Wiimote::GetWiimoteGroup(WiimoteGroup group) const
     return m_imu_gyroscope;
   case WiimoteGroup::IMUPoint:
     return m_imu_ir;
+  case WiimoteGroup::IRPassthrough:
+    return m_ir_passthrough;
   default:
     ASSERT(false);
     return nullptr;
@@ -447,6 +451,33 @@ void Wiimote::UpdateButtonsStatus(const DesiredWiimoteState& target_state)
   m_status.buttons.hex = target_state.buttons.hex & ButtonData::BUTTON_MASK;
 }
 
+static std::array<CameraPoint, CameraLogic::NUM_POINTS>
+GetPassthroughCameraPoints(ControllerEmu::IRPassthrough* ir_passthrough)
+{
+  std::array<CameraPoint, CameraLogic::NUM_POINTS> camera_points;
+  for (size_t i = 0; i < camera_points.size(); ++i)
+  {
+    const ControlState size = ir_passthrough->GetObjectSize(i);
+    if (size <= 0.0f)
+      continue;
+
+    const ControlState x = ir_passthrough->GetObjectPositionX(i);
+    const ControlState y = ir_passthrough->GetObjectPositionY(i);
+
+    camera_points[i].position.x =
+        std::clamp(std::lround(x * ControlState(CameraLogic::CAMERA_RES_X - 1)), long(0),
+                   long(CameraLogic::CAMERA_RES_X - 1));
+    camera_points[i].position.y =
+        std::clamp(std::lround(y * ControlState(CameraLogic::CAMERA_RES_Y - 1)), long(0),
+                   long(CameraLogic::CAMERA_RES_Y - 1));
+    camera_points[i].size =
+        std::clamp(std::lround(size * ControlState(CameraLogic::MAX_POINT_SIZE)), long(0),
+                   long(CameraLogic::MAX_POINT_SIZE));
+  }
+
+  return camera_points;
+}
+
 void Wiimote::BuildDesiredWiimoteState(DesiredWiimoteState* target_state,
                                        SensorBarState sensor_bar_state)
 {
@@ -470,7 +501,11 @@ void Wiimote::BuildDesiredWiimoteState(DesiredWiimoteState* target_state,
       ConvertAccelData(GetTotalAcceleration(), ACCEL_ZERO_G << 2, ACCEL_ONE_G << 2);
 
   // Calculate IR camera state.
-  if (sensor_bar_state == SensorBarState::Enabled)
+  if (m_ir_passthrough->enabled.GetValue() && m_ir_passthrough->AreInputsBound())
+  {
+    target_state->camera_points = GetPassthroughCameraPoints(m_ir_passthrough);
+  }
+  else if (sensor_bar_state == SensorBarState::Enabled)
   {
     target_state->camera_points = CameraLogic::GetCameraPoints(
         GetTotalTransformation(),
@@ -553,9 +588,6 @@ void Wiimote::Update(const WiimoteEmu::DesiredWiimoteState& target_state)
 
 void Wiimote::SendDataReport(const DesiredWiimoteState& target_state)
 {
-  auto& movie = Core::System::GetInstance().GetMovie();
-  movie.SetPolledDevice();
-
   if (InputReportID::ReportDisabled == m_reporting_mode)
   {
     // The wiimote is in this disabled after an extension change.
@@ -571,78 +603,66 @@ void Wiimote::SendDataReport(const DesiredWiimoteState& target_state)
 
   DataReportBuilder rpt_builder(m_reporting_mode);
 
-  if (movie.IsPlayingInput() && movie.PlayWiimote(m_bt_device_index, rpt_builder,
-                                                  m_active_extension, GetExtensionEncryptionKey()))
+  // Core buttons:
+  if (rpt_builder.HasCore())
   {
-    // Update buttons in status struct from movie:
-    rpt_builder.GetCoreData(&m_status.buttons);
+    rpt_builder.SetCoreData(m_status.buttons);
   }
-  else
+
+  // Acceleration:
+  if (rpt_builder.HasAccel())
   {
-    // Core buttons:
-    if (rpt_builder.HasCore())
+    rpt_builder.SetAccelData(target_state.acceleration);
+  }
+
+  // IR Camera:
+  if (rpt_builder.HasIR())
+  {
+    // Note: Camera logic currently contains no changing state so we can just update it here.
+    // If that changes this should be moved to Wiimote::Update();
+    m_camera_logic.Update(target_state.camera_points);
+
+    // The real wiimote reads camera data from the i2c bus starting at offset 0x37:
+    const u8 camera_data_offset =
+        CameraLogic::REPORT_DATA_OFFSET + rpt_builder.GetIRDataFormatOffset();
+
+    u8* ir_data = rpt_builder.GetIRDataPtr();
+    const u8 ir_size = rpt_builder.GetIRDataSize();
+
+    if (ir_size != m_i2c_bus.BusRead(CameraLogic::I2C_ADDR, camera_data_offset, ir_size, ir_data))
     {
-      rpt_builder.SetCoreData(m_status.buttons);
-    }
-
-    // Acceleration:
-    if (rpt_builder.HasAccel())
-    {
-      rpt_builder.SetAccelData(target_state.acceleration);
-    }
-
-    // IR Camera:
-    if (rpt_builder.HasIR())
-    {
-      // Note: Camera logic currently contains no changing state so we can just update it here.
-      // If that changes this should be moved to Wiimote::Update();
-      m_camera_logic.Update(target_state.camera_points);
-
-      // The real wiimote reads camera data from the i2c bus starting at offset 0x37:
-      const u8 camera_data_offset =
-          CameraLogic::REPORT_DATA_OFFSET + rpt_builder.GetIRDataFormatOffset();
-
-      u8* ir_data = rpt_builder.GetIRDataPtr();
-      const u8 ir_size = rpt_builder.GetIRDataSize();
-
-      if (ir_size != m_i2c_bus.BusRead(CameraLogic::I2C_ADDR, camera_data_offset, ir_size, ir_data))
-      {
-        // This happens when IR reporting is enabled but the camera hardware is disabled.
-        // It commonly occurs when changing IR sensitivity.
-        std::fill_n(ir_data, ir_size, u8(0xff));
-      }
-    }
-
-    // Extension port:
-    if (rpt_builder.HasExt())
-    {
-      // Prepare extension input first as motion-plus may read from it.
-      // This currently happens in Wiimote::Update();
-      // TODO: Separate extension input data preparation from Update.
-      // GetActiveExtension()->PrepareInput();
-
-      if (m_is_motion_plus_attached)
-      {
-        // TODO: Make input preparation triggered by bus read.
-        m_motion_plus.PrepareInput(target_state.motion_plus.has_value() ?
-                                       target_state.motion_plus.value() :
-                                       MotionPlus::GetDefaultGyroscopeData());
-      }
-
-      u8* ext_data = rpt_builder.GetExtDataPtr();
-      const u8 ext_size = rpt_builder.GetExtDataSize();
-
-      if (ext_size != m_i2c_bus.BusRead(ExtensionPort::REPORT_I2C_SLAVE,
-                                        ExtensionPort::REPORT_I2C_ADDR, ext_size, ext_data))
-      {
-        // Real wiimote seems to fill with 0xff on failed bus read
-        std::fill_n(ext_data, ext_size, u8(0xff));
-      }
+      // This happens when IR reporting is enabled but the camera hardware is disabled.
+      // It commonly occurs when changing IR sensitivity.
+      std::fill_n(ir_data, ir_size, u8(0xff));
     }
   }
 
-  movie.CheckWiimoteStatus(m_bt_device_index, rpt_builder, m_active_extension,
-                           GetExtensionEncryptionKey());
+  // Extension port:
+  if (rpt_builder.HasExt())
+  {
+    // Prepare extension input first as motion-plus may read from it.
+    // This currently happens in Wiimote::Update();
+    // TODO: Separate extension input data preparation from Update.
+    // GetActiveExtension()->PrepareInput();
+
+    if (m_is_motion_plus_attached)
+    {
+      // TODO: Make input preparation triggered by bus read.
+      m_motion_plus.PrepareInput(target_state.motion_plus.has_value() ?
+                                     target_state.motion_plus.value() :
+                                     MotionPlus::GetDefaultGyroscopeData());
+    }
+
+    u8* ext_data = rpt_builder.GetExtDataPtr();
+    const u8 ext_size = rpt_builder.GetExtDataSize();
+
+    if (ext_size != m_i2c_bus.BusRead(ExtensionPort::REPORT_I2C_SLAVE,
+                                      ExtensionPort::REPORT_I2C_ADDR, ext_size, ext_data))
+    {
+      // Real wiimote seems to fill with 0xff on failed bus read
+      std::fill_n(ext_data, ext_size, u8(0xff));
+    }
+  }
 
   // Send the report:
   InterruptDataInputCallback(rpt_builder.GetDataPtr(), rpt_builder.GetDataSize());
@@ -705,10 +725,11 @@ void Wiimote::LoadDefaults(const ControllerInterface& ciface)
   // B
   m_buttons->SetControlExpression(1, "`Click 1`");
 #endif
-  m_buttons->SetControlExpression(2, "`1`");     // 1
-  m_buttons->SetControlExpression(3, "`2`");     // 2
-  m_buttons->SetControlExpression(4, "Q");       // -
-  m_buttons->SetControlExpression(5, "E");       // +
+  // 1 2 - +
+  m_buttons->SetControlExpression(2, "`1`");
+  m_buttons->SetControlExpression(3, "`2`");
+  m_buttons->SetControlExpression(4, "Q");
+  m_buttons->SetControlExpression(5, "E");
 
 #ifdef _WIN32
   m_buttons->SetControlExpression(6, "RETURN");  // Home
@@ -762,12 +783,18 @@ void Wiimote::LoadDefaults(const ControllerInterface& ciface)
   m_imu_gyroscope->SetControlExpression(3, "`Gyro Roll Right`");
   m_imu_gyroscope->SetControlExpression(4, "`Gyro Yaw Left`");
   m_imu_gyroscope->SetControlExpression(5, "`Gyro Yaw Right`");
+  for (int i = 0; i < 4; ++i)
+  {
+    m_ir_passthrough->SetControlExpression(i * 3 + 0, fmt::format("`IR Object {} X`", i + 1));
+    m_ir_passthrough->SetControlExpression(i * 3 + 1, fmt::format("`IR Object {} Y`", i + 1));
+    m_ir_passthrough->SetControlExpression(i * 3 + 2, fmt::format("`IR Object {} Size`", i + 1));
+  }
 #endif
 
   // Enable Nunchuk:
   constexpr ExtensionNumber DEFAULT_EXT = ExtensionNumber::NUNCHUK;
   m_attachments->SetSelectedAttachment(DEFAULT_EXT);
-  m_attachments->GetAttachmentList()[DEFAULT_EXT]->LoadDefaults(ciface);
+  m_attachments->GetAttachmentList()[DEFAULT_EXT]->LoadDefaults();
 }
 
 Extension* Wiimote::GetNoneExtension() const
@@ -778,14 +805,6 @@ Extension* Wiimote::GetNoneExtension() const
 Extension* Wiimote::GetActiveExtension() const
 {
   return static_cast<Extension*>(m_attachments->GetAttachmentList()[m_active_extension].get());
-}
-
-EncryptionKey Wiimote::GetExtensionEncryptionKey() const
-{
-  if (ExtensionNumber::NONE == GetActiveExtensionNumber())
-    return {};
-
-  return static_cast<EncryptedExtension*>(GetActiveExtension())->ext_key;
 }
 
 bool Wiimote::IsSideways() const

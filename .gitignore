@@ -1,5 +1,3 @@
-# Ignore pyenv local version file (Python version for CI is managed in .github/workflows/main.yml)
-.python-version
 # Ignore image thumbnail files created by windows
 Thumbs.db
 # Ignore Finder view option files created by OS X
@@ -8,6 +6,8 @@ Thumbs.db
 Externals/mGBA/version.c
 Source/Core/Common/scmrev.h
 # Ignore files output by build
+/cmake-build-debug
+/cmake-build-release
 /[Bb]uild*/
 /[Bb]inary*/
 /obj/
@@ -38,11 +38,13 @@ CMakeLists.txt.user
 # Ignore kdevelop files/dirs
 *.kdev4
 # Ignore IDEA/Clion files/dirs
-/.idea/
+.idea/
 # Ignore Visual Studio Code's working dir
 /.vscode/
-Installer/ProjectRioInstaller.exe
-# Ignore AppDir & LinuxDeploy Tools
-/AppDir/
-/Tools/linuxdeploy*
-/Tools/appimageupdatetool
+# Ignore flatpak-builder's cache dir
+.flatpak-builder
+
+# clangd cache for Neovim
+.cache/clangd
+# Ignore CMake user presets
+CMakeUserPresets.json

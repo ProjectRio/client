@@ -13,9 +13,9 @@
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
 #include "Common/Crypto/HMAC.h"
-#include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
 #include "Common/NandPaths.h"
+#include "Common/Projection.h"
 #include "Common/SettingsHandler.h"
 #include "Common/StringUtil.h"
 
@@ -62,8 +62,7 @@ u8 GetAreaCode(std::string_view area)
       {"CHN", 6},
   }};
 
-  const auto entry_pos = std::find_if(regions.cbegin(), regions.cend(),
-                                      [&area](const auto& entry) { return entry.first == area; });
+  const auto entry_pos = std::ranges::find(regions, area, Common::Projection::Key{});
   if (entry_pos != regions.end())
     return entry_pos->second;
 
@@ -79,8 +78,7 @@ HardwareModel GetHardwareModel(std::string_view model)
       {"RVD", HardwareModel::RVD},
   }};
 
-  const auto entry_pos = std::find_if(models.cbegin(), models.cend(),
-                                      [&model](const auto& entry) { return entry.first == model; });
+  const auto entry_pos = std::ranges::find(models, model, Common::Projection::Key{});
   if (entry_pos != models.cend())
     return entry_pos->second;
 
@@ -161,7 +159,7 @@ NetKDRequestDevice::NetKDRequestDevice(EmulationKernel& ios, const std::string& 
   // Enable all NWC24 permissions
   m_scheduler_buffer[1] = Common::swap32(-1);
 
-  m_work_queue.Reset("WiiConnect24 Worker", [this](AsyncTask task) {
+  m_work_queue.Reset("WiiConnect24 Worker", [this](const AsyncTask& task) {
     const IPCReply reply = task.handler();
     {
       std::lock_guard lg(m_async_reply_lock);
@@ -170,8 +168,7 @@ NetKDRequestDevice::NetKDRequestDevice(EmulationKernel& ios, const std::string& 
   });
 
   m_handle_mail = !ios.GetIOSC().IsUsingDefaultId() && !m_send_list.IsDisabled();
-  m_scheduler_work_queue.Reset("WiiConnect24 Scheduler Worker",
-                               [](std::function<void()> task) { task(); });
+  m_scheduler_work_queue.Reset("WiiConnect24 Scheduler Worker");
 
   m_scheduler_timer_thread = std::thread([this] { SchedulerTimer(); });
 }
@@ -219,7 +216,7 @@ void NetKDRequestDevice::SchedulerTimer()
       std::lock_guard lg(m_scheduler_lock);
       if (m_mail_span <= mail_time_state && m_handle_mail)
       {
-        m_scheduler_work_queue.EmplaceItem([this] { SchedulerWorker(SchedulerEvent::Mail); });
+        m_scheduler_work_queue.Push([this] { SchedulerWorker(SchedulerEvent::Mail); });
         INFO_LOG_FMT(IOS_WC24, "NET_KD_REQ: Dispatching Mail Task from Scheduler");
         mail_time_state = 0;
       }
@@ -227,7 +224,7 @@ void NetKDRequestDevice::SchedulerTimer()
       if (m_download_span <= download_time_state && !m_dl_list.IsDisabled())
       {
         INFO_LOG_FMT(IOS_WC24, "NET_KD_REQ: Dispatching Download Task from Scheduler");
-        m_scheduler_work_queue.EmplaceItem([this] { SchedulerWorker(SchedulerEvent::Download); });
+        m_scheduler_work_queue.Push([this] { SchedulerWorker(SchedulerEvent::Download); });
         download_time_state = 0;
       }
     }
@@ -393,7 +390,7 @@ NWC24::ErrorCode NetKDRequestDevice::KDCheckMail(u32* mail_flag, u32* interval)
 
   // On a real Wii, a response to a challenge is expected and would be verified by KD.
   const std::string hmac_message =
-      fmt::format("{}\nw{}\n{}\n{}", random_number, m_config.Id(), str_mail_flag, str_interval);
+      fmt::format("{}\nw{:016}\n{}\n{}", random_number, m_config.Id(), str_mail_flag, str_interval);
   std::array<u8, 20> hashed{};
   Common::HMAC::HMACWithSHA1(
       MAIL_CHECK_KEY,
@@ -535,7 +532,7 @@ NWC24::ErrorCode NetKDRequestDevice::KDSendMail()
 
   m_send_list.ReadSendList();
   const std::string auth =
-      fmt::format("mlid=w{}\r\npasswd={}", m_config.Id(), m_config.GetPassword());
+      fmt::format("mlid=w{:016}\r\npasswd={}", m_config.Id(), m_config.GetPassword());
   std::vector<Common::HttpRequest::Multiform> multiform = {{"mlid", auth}};
 
   std::vector<u32> mails = m_send_list.GetMailToSend();
@@ -884,6 +881,20 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
   // Always 0 for some reason, never modified anywhere else
   memory.Write_U32(0, request.buffer_out + 4);
 
+  if (m_ios.GetIOSC().IsUsingDefaultId())
+  {
+    // If the user is using the default console ID, the below will always throw an error if it needs
+    // to be registered. Due to the high likelihood of multiple users having the same Wii Number,
+    // Nintendo's register endpoint will most likely return a duplicate registration error.
+    m_config.SetCreationStage(NWC24::NWC24CreationStage::Registered);
+    m_config.SetChecksum(m_config.CalculateNwc24ConfigChecksum());
+    m_config.WriteConfig();
+    m_config.WriteCBK();
+
+    WriteReturnValue(memory, NWC24::WC24_OK, request.buffer_out);
+    return IPCReply{IPC_SUCCESS};
+  }
+
   // First check if the message config file is in the correct state to handle this.
   if (m_config.IsRegistered())
   {
@@ -910,7 +921,7 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
     return IPCReply{IPC_SUCCESS};
   }
 
-  Common::SettingsHandler::Buffer data;
+  Common::SettingsBuffer data;
   if (!file->Read(data.data(), data.size()))
   {
     WriteReturnValue(memory, NWC24::WC24_ERR_FILE_READ, request.buffer_out);
@@ -918,10 +929,10 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
     return IPCReply{IPC_SUCCESS};
   }
 
-  const Common::SettingsHandler gen{std::move(data)};
-  const std::string serno = gen.GetValue("SERNO");
-  const std::string form_data =
-      fmt::format("mlid=w{}&hdid={}&rgncd={}", m_config.Id(), m_ios.GetIOSC().GetDeviceId(), serno);
+  const Common::SettingsReader settings_reader{data};
+  const std::string serno = settings_reader.GetValue("SERNO");
+  const std::string form_data = fmt::format("mlid=w{:016}&hdid={}&rgncd={}", m_config.Id(),
+                                            m_ios.GetIOSC().GetDeviceId(), serno);
   const Common::HttpRequest::Response response = m_http.Post(m_config.GetAccountURL(), form_data);
 
   if (!response)
@@ -936,14 +947,23 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
 
   const std::string response_str = {response->begin(), response->end()};
   const std::string code = GetValueFromCGIResponse(response_str, "cd");
-  if (code != "100")
+  s32 cgi_code{};
+  const bool did_parse = TryParse(code, &cgi_code);
+  if (!did_parse)
+  {
+    ERROR_LOG_FMT(IOS_WC24, "NET_KD_REQ: IOCTL_NWC24_REQUEST_REGISTER_USER_ID: Mail server "
+                            "returned invalid CGI response code.");
+    LogError(ErrorType::Account, NWC24::WC24_ERR_SERVER);
+  }
+
+  if (cgi_code != 100)
   {
     ERROR_LOG_FMT(IOS_WC24,
                   "NET_KD_REQ: IOCTL_NWC24_REQUEST_REGISTER_USER_ID: Mail server returned "
                   "non-success code: {}",
-                  code);
+                  cgi_code);
     WriteReturnValue(memory, NWC24::WC24_ERR_SERVER, request.buffer_out);
-    LogError(ErrorType::Account, NWC24::WC24_ERR_SERVER);
+    LogError(ErrorType::CGI, cgi_code);
     return IPCReply{IPC_SUCCESS};
   }
 
@@ -964,6 +984,7 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
   m_config.SetCreationStage(NWC24::NWC24CreationStage::Registered);
   m_config.SetPassword(password);
   m_config.SetMailCheckID(mail_check_id);
+  m_config.SetChecksum(m_config.CalculateNwc24ConfigChecksum());
   m_config.WriteConfig();
   m_config.WriteCBK();
 
@@ -1054,12 +1075,12 @@ std::optional<IPCReply> NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
       const auto fs = m_ios.GetFS();
       if (const auto file = fs->OpenFile(PID_KD, PID_KD, settings_file_path, FS::Mode::Read))
       {
-        Common::SettingsHandler::Buffer data;
+        Common::SettingsBuffer data;
         if (file->Read(data.data(), data.size()))
         {
-          const Common::SettingsHandler gen{std::move(data)};
-          area = gen.GetValue("AREA");
-          model = gen.GetValue("MODEL");
+          const Common::SettingsReader settings_reader{data};
+          area = settings_reader.GetValue("AREA");
+          model = settings_reader.GetValue("MODEL");
         }
       }
 
@@ -1154,6 +1175,25 @@ std::optional<IPCReply> NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
     // SOGetInterfaceOpt(0xfffe,0x1003);  // Error
     // Call /dev/net/ip/top 0x1b (SOCleanup), it closes all sockets
     GetEmulationKernel().GetSocketManager()->Clean();
+    return_value = IPC_SUCCESS;
+    break;
+  }
+  case IOCTL_NWC24_KD_GET_TIME_TRIGGERS:
+  {
+    if (request.buffer_out == 0 || request.buffer_out % 4 != 0 || request.buffer_out_size < 12)
+    {
+      return_value = IPC_EINVAL;
+      ERROR_LOG_FMT(IOS_WC24, "NET_KD_REQ: IOCTL_NWC24_KD_GET_TIME_TRIGGERS = IPC_EINVAL");
+      break;
+    }
+
+    INFO_LOG_FMT(IOS_WC24, "NET_KD_REQ: IOCTL_NWC24_KD_GET_TIME_TRIGGERS");
+
+    std::lock_guard lg(m_scheduler_buffer_lock);
+    memory.Write_U32(m_mail_span, request.buffer_out + 4);
+    memory.Write_U32(m_download_span, request.buffer_out + 8);
+    WriteReturnValue(memory, NWC24::WC24_OK, request.buffer_out);
+
     return_value = IPC_SUCCESS;
     break;
   }

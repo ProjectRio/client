@@ -14,7 +14,6 @@
 
 #include "InputCommon/ControlReference/ControlReference.h"
 #include "InputCommon/ControllerEmu/Control/Control.h"
-#include "InputCommon/ControllerEmu/Control/Input.h"
 #include "InputCommon/ControllerEmu/ControllerEmu.h"
 #include "InputCommon/ControllerEmu/Setting/NumericSetting.h"
 
@@ -179,6 +178,11 @@ ControlState Cursor::GetTotalPitch() const
 ControlState Cursor::GetVerticalOffset() const
 {
   return m_vertical_offset_setting.GetValue() / 100;
+}
+
+void Cursor::SetRelativeInput(bool value)
+{
+  m_relative_setting.SetValue(value);
 }
 
 bool Cursor::StateData::IsVisible() const

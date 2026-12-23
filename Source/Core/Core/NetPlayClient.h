@@ -5,17 +5,14 @@
 
 #include <SFML/Network/Packet.hpp>
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <map>
 #include <memory>
 #include <mutex>
-#include <optional>
 #include <span>
 #include <string>
 #include <thread>
 #include <unordered_map>
-#include <utility>
 #include <vector>
 
 #include "Common/CommonTypes.h"
@@ -25,8 +22,6 @@
 #include "Core/NetPlayProto.h"
 #include "Core/SyncIdentifier.h"
 #include "InputCommon/GCPadStatus.h"
-#include "Core/LocalPlayers.h"
-#include <Common/HttpRequest.h>
 
 class BootSessionData;
 
@@ -43,10 +38,6 @@ class GameFile;
 namespace WiimoteEmu
 {
 struct SerializedWiimoteState;
-}
-
-namespace Tag {
-  class TagSet;
 }
 
 namespace NetPlay
@@ -71,7 +62,6 @@ public:
   virtual void OnMsgPowerButton() = 0;
   virtual void OnPlayerConnect(const std::string& player) = 0;
   virtual void OnPlayerDisconnect(const std::string& player) = 0;
-  virtual void OnPadMappingChanged() = 0;
   virtual void OnPadBufferChanged(u32 buffer) = 0;
   virtual void OnHostInputAuthorityChanged(bool enabled) = 0;
   virtual void OnDesync(u32 frame, const std::string& player) = 0;
@@ -81,18 +71,6 @@ public:
   virtual void OnTraversalStateChanged(Common::TraversalClient::State state) = 0;
   virtual void OnGameStartAborted() = 0;
   virtual void OnGolferChanged(bool is_golfer, const std::string& golfer_name) = 0;
-  virtual void OnGameMode(std::string mode, std::string description,
-                          std::vector<std::string> tags) = 0;
-  virtual void StartingMsg(bool is_tagset) = 0;
-  virtual void OnCoinFlipResult(int coinFlip) = 0;
-  virtual void OnNightResult(bool is_night) = 0;
-  virtual void OnDisableReplaysResult(bool disable) = 0;
-  virtual void OnFastResetFromHUDResult(int load_from_hud_result_code) = 0;
-  virtual void OnActiveGeckoCodes(std::string codeStr) = 0;
-  virtual void OnRandomStadiumResult(int stadium) = 0;
-  virtual void OnCourseResult(std::string message) = 0;
-  virtual bool IsSpectating() = 0;
-  virtual void SetSpectating(bool spectating) = 0;
   virtual void OnTtlDetermined(u8 ttl) = 0;
 
   virtual bool IsRecording() = 0;
@@ -110,7 +88,7 @@ public:
   virtual void OnIndexRefreshFailed(std::string error) = 0;
 
   virtual void ShowChunkedProgressDialog(const std::string& title, u64 data_size,
-                                         const std::vector<int>& players) = 0;
+                                         std::span<const int> players) = 0;
   virtual void HideChunkedProgressDialog() = 0;
   virtual void SetChunkedProgress(int pid, u64 progress) = 0;
 
@@ -122,7 +100,6 @@ class Player
 public:
   PlayerId pid{};
   std::string name;
-  std::string riokey;
   std::string revision;
   u32 ping = 0;
   SyncIdentifierComparison game_status = SyncIdentifierComparison::Unknown;
@@ -136,42 +113,26 @@ public:
   void ThreadFunc();
   void SendAsync(sf::Packet&& packet, u8 channel_id = DEFAULT_CHANNEL);
 
-  NetPlayClient(const std::string& address, const u16 port, NetPlayUI* dialog,
-                const NetTraversalConfig& traversal_config,
-                LocalPlayers::LocalPlayers::Player* player, std::map<int, Tag::TagSet>* tagset_map);
-  ~NetPlayClient();
+  NetPlayClient(const std::string& address, const u16 port, NetPlayUI* dialog, std::string name,
+                const NetTraversalConfig& traversal_config);
+  ~NetPlayClient() override;
 
   std::vector<const Player*> GetPlayers();
   const NetSettings& GetNetSettings() const;
-  LocalPlayers::LocalPlayers::Player* ActiveOnlinePlayer;
-  std::map<int, Tag::TagSet>* TagSetMap;
 
   // Called from the GUI thread.
   bool IsConnected() const { return m_is_connected; }
-  bool IsDesyncDetected() const { return m_desync_detected; }
-  bool IsGameModeActive() const { return m_game_mode_active; }
   bool StartGame(const std::string& path);
   void InvokeStop();
   bool StopGame();
   void Stop();
   bool ChangeGame(const std::string& game);
   void SendChatMessage(const std::string& msg);
-  void SendSpectatorSetting(bool spectator);
-  void SendCoinFlip(int randNum);
-  void SendNightStadium(bool is_night);
-  void SendStadium(int stadium);
-  void SendDisableReplays(bool disable);
-  void SendFastResetFromHUD(bool load_from_hud);
-  void SendCourse(std::string message);
   void RequestStopGame();
   void SendPowerButtonEvent();
   void RequestGolfControl(PlayerId pid);
   void RequestGolfControl();
   std::string GetCurrentGolfer();
-  std::vector<std::string> v_ActiveGeckoCodes;
-  // Used by the CPU and network threads.
-  static constexpr u8 CHECKSUM_SLOTS = 16;
-  std::array<std::atomic<u32>, CHECKSUM_SLOTS> ourChecksum{};
 
   // Send and receive pads values
   struct WiimoteDataBatchEntry
@@ -202,19 +163,9 @@ public:
   bool LocalPlayerHasControllerMapped() const;
   bool IsLocalPlayer(PlayerId pid) const;
   const PlayerId& GetLocalPlayerId() const;
-  bool PortHasPlayerAssigned(int port);
 
   static void SendTimeBase();
-  static void SendChecksum(u8 checksumId, u64 frame, u32 checksum);
   bool DoAllPlayersHaveGame();
-
-  static std::string GetNetplayNames(u8 PortInt);
-  static u32 sGetPlayersMaxPing();
-  static std::map<int, LocalPlayers::LocalPlayers::Player> getNetplayerUserInfo();
-  static void SendGameID(u64 gameId);
-  static bool sIsHost();
-  static bool isGolfMode();
-  u32 maxPing;
 
   const PadMappingArray& GetPadMapping() const;
   const GBAConfigArray& GetGBAConfig() const;
@@ -244,7 +195,7 @@ protected:
     std::recursive_mutex async_queue_write;
   } m_crit;
 
-  Common::SPSCQueue<AsyncQueueEntry, false> m_async_queue;
+  Common::SPSCQueue<AsyncQueueEntry> m_async_queue;
 
   std::array<Common::SPSCQueue<GCPadStatus>, 4> m_pad_buffer;
   std::array<Common::SPSCQueue<WiimoteEmu::SerializedWiimoteState>, 4> m_wiimote_buffer;
@@ -281,10 +232,6 @@ protected:
 
   u32 m_current_game = 0;
 
-  PadMappingArray m_pad_map{};
-  GBAConfigArray m_gba_config{};
-  PadMappingArray m_wiimote_map{};
-
   bool m_is_recording = false;
 
 private:
@@ -310,7 +257,6 @@ private:
   bool AddLocalWiimoteToBuffer(int local_wiimote, const WiimoteEmu::SerializedWiimoteState& state,
                                sf::Packet& packet);
 
-  void UpdateDevices();
   void AddPadStateToPacket(int in_game_pad, const GCPadStatus& np, sf::Packet& packet);
   void AddWiimoteStateToPacket(int in_game_pad, const WiimoteEmu::SerializedWiimoteState& np,
                                sf::Packet& packet);
@@ -320,9 +266,6 @@ private:
   void SendGameStatus();
   void ComputeGameDigest(const SyncIdentifier& sync_identifier);
   void DisplayPlayersPing();
-
-  void AutoGolfMode();
-
   u32 GetPlayersMaxPing() const;
 
   void OnData(sf::Packet& packet);
@@ -368,31 +311,8 @@ private:
   void OnGameDigestResult(sf::Packet& packet);
   void OnGameDigestError(sf::Packet& packet);
   void OnGameDigestAbort();
-  void OnGameModeMsg(sf::Packet& packet);
-  void OnSendCodesMsg(sf::Packet& packet);
-  void OnCoinFlipMsg(sf::Packet& packet);
-  void OnNightMsg(sf::Packet& packet);
-  void OnChecksumMsg(sf::Packet& packet);
-  void OnGameIDMsg(sf::Packet& packet);
-  void OnStadiumMsg(sf::Packet& packet);
-  void OnCourseMsg(sf::Packet& packet);
-  void OnDisableReplaysMsg(sf::Packet& packet);
-  void OnFastResetFromHUDMsg(sf::Packet& packet);
-  void OnFastResetHUDSelectedMsg(sf::Packet& packet);
-  std::optional<u8> GetFastResetPlayerNames(std::string& p1_username,
-                                            std::string& p2_username) const;
-
-  // Result of validating our own HUD file for the last fast reset request, shown if no player
-  // turns out to have a usable HUD.
-  int m_fast_reset_local_result = 2;
-  std::string m_fast_reset_local_error;
-
-  int framesAsGolfer = 0;
 
   bool m_is_connected = false;
-  std::atomic<bool> m_desync_detected = false;
-  std::atomic<bool> m_game_mode_active = false;
-  bool m_missing_game_mode = false;
   ConnectionState m_connection_state = ConnectionState::Failure;
 
   PlayerId m_pid = 0;
@@ -400,7 +320,6 @@ private:
   std::map<PlayerId, Player> m_players;
   std::string m_host_spec;
   std::string m_player_name;
-  std::string m_player_key;
   bool m_connecting = false;
   Common::TraversalClient* m_traversal_client = nullptr;
   std::thread m_game_digest_thread;
@@ -425,12 +344,10 @@ private:
   std::unique_ptr<IOS::HLE::FS::FileSystem> m_wii_sync_fs;
   std::vector<u64> m_wii_sync_titles;
   std::string m_wii_sync_redirect_folder;
-  Common::HttpRequest m_http{std::chrono::minutes{3}};
 };
 
 void NetPlay_Enable(NetPlayClient* const np);
 void NetPlay_Disable();
 bool NetPlay_GetWiimoteData(const std::span<NetPlayClient::WiimoteDataBatchEntry>& entries);
 unsigned int NetPlay_GetLocalWiimoteForSlot(unsigned int slot);
-bool NetPlay_IsClientDesyncDetected();
 }  // namespace NetPlay

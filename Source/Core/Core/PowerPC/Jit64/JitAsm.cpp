@@ -4,6 +4,7 @@
 #include "Core/PowerPC/Jit64/JitAsm.h"
 
 #include <climits>
+#include <utility>
 
 #include "Common/CommonTypes.h"
 #include "Common/JitRegister.h"
@@ -15,7 +16,6 @@
 #include "Core/HW/Memmap.h"
 #include "Core/PowerPC/Jit64/Jit.h"
 #include "Core/PowerPC/Jit64Common/Jit64PowerPCState.h"
-#include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
 
 using namespace Gen;
@@ -80,13 +80,6 @@ void Jit64AsmRoutineManager::Generate()
   dispatcher_mispredicted_blr = GetCodePtr();
   AND(32, PPCSTATE(pc), Imm32(0xFFFFFFFC));
 
-#if 0  // debug mispredicts
-  MOV(32, R(ABI_PARAM1), MDisp(RSP, 8)); // guessed_pc
-  ABI_PushRegistersAndAdjustStack(1 << RSCRATCH2, 0);
-  CALL(reinterpret_cast<void *>(&ReportMispredict));
-  ABI_PopRegistersAndAdjustStack(1 << RSCRATCH2, 0);
-#endif
-
   ResetStack(*this);
 
   SUB(32, PPCSTATE(downcount), R(RSCRATCH2));
@@ -105,8 +98,8 @@ void Jit64AsmRoutineManager::Generate()
   if (enable_debugging)
   {
     MOV(64, R(RSCRATCH), ImmPtr(system.GetCPU().GetStatePtr()));
-    TEST(32, MatR(RSCRATCH), Imm32(0xFFFFFFFF));
-    dbg_exit = J_CC(CC_NZ, Jump::Near);
+    CMP(32, MatR(RSCRATCH), Imm32(std::to_underlying(CPU::State::Running)));
+    dbg_exit = J_CC(CC_NE, Jump::Near);
   }
 
   SetJumpTarget(skipToRealDispatch);
@@ -224,7 +217,7 @@ void Jit64AsmRoutineManager::Generate()
   // If jitting triggered an ISI exception, MSR.DR may have changed
   MOV(64, R(RMEM), PPCSTATE(mem_ptr));
 
-  JMP(dispatcher_no_check, Jump::Near);
+  JMP(dispatcher_no_check);
 
   SetJumpTarget(bail);
   do_timing = GetCodePtr();
@@ -236,8 +229,8 @@ void Jit64AsmRoutineManager::Generate()
   // Check the state pointer to see if we are exiting
   // Gets checked on at the end of every slice
   MOV(64, R(RSCRATCH), ImmPtr(system.GetCPU().GetStatePtr()));
-  TEST(32, MatR(RSCRATCH), Imm32(0xFFFFFFFF));
-  J_CC(CC_Z, outerLoop);
+  CMP(32, MatR(RSCRATCH), Imm32(std::to_underlying(CPU::State::Running)));
+  J_CC(CC_E, outerLoop);
 
   // Landing pad for drec space
   dispatcher_exit = GetCodePtr();
@@ -271,6 +264,10 @@ void Jit64AsmRoutineManager::GenerateCommon()
   GenMfcr();
   cdts = AlignCode4();
   GenConvertDoubleToSingle();
+  fmadds_eft = AlignCode4();
+  GenerateFmaddsEft();
+  ps_madd_eft = AlignCode4();
+  GeneratePsMaddEft();
 
   GenQuantizedLoads();
   GenQuantizedSingleLoads();

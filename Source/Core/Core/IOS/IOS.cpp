@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <array>
-#include <deque>
 #include <map>
 #include <memory>
 #include <string>
@@ -14,7 +13,6 @@
 #include "Common/Assert.h"
 #include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
-#include "Common/EnumUtils.h"
 #include "Common/Logging/Log.h"
 #include "Common/Timer.h"
 
@@ -64,8 +62,6 @@
 
 namespace IOS::HLE
 {
-static std::unique_ptr<EmulationKernel> s_ios;
-
 constexpr u64 ENQUEUE_REQUEST_FLAG = 0x100000000ULL;
 static CoreTiming::EventType* s_event_enqueue;
 static CoreTiming::EventType* s_event_finish_ppc_bootstrap;
@@ -107,9 +103,8 @@ constexpr u32 PLACEHOLDER = 0xDEADBEEF;
 
 static bool SetupMemory(Memory::MemoryManager& memory, u64 ios_title_id, MemorySetupType setup_type)
 {
-  auto target_imv = std::find_if(
-      GetMemoryValues().begin(), GetMemoryValues().end(),
-      [&](const MemoryValues& imv) { return imv.ios_number == (ios_title_id & 0xffff); });
+  auto target_imv = std::ranges::find(GetMemoryValues(), static_cast<u16>(ios_title_id & 0xffff),
+                                      &MemoryValues::ios_number);
 
   if (target_imv == GetMemoryValues().end())
   {
@@ -226,8 +221,11 @@ static void ReleasePPCAncast(Core::System& system)
 void RAMOverrideForIOSMemoryValues(Memory::MemoryManager& memory, MemorySetupType setup_type)
 {
   // Don't touch anything if the feature isn't enabled.
-  if (!Config::Get(Config::MAIN_RAM_OVERRIDE_ENABLE))
+  if (!Config::Get(Config::MAIN_RAM_OVERRIDE_ENABLE) &&
+      SConfig::GetInstance().GetSimulatedMemorySize() <= Memory::MEM1_SIZE_RETAIL)
+  {
     return;
+  }
 
   // Some unstated constants that can be inferred.
   const u32 ipc_buffer_size =
@@ -284,7 +282,7 @@ Kernel::Kernel(IOSC::ConsoleType console_type) : m_iosc(console_type)
 {
   // Until the Wii root and NAND path stuff is entirely managed by IOS and made non-static,
   // using more than one IOS instance at a time is not supported.
-  ASSERT(GetIOS() == nullptr);
+  ASSERT(Core::System::GetInstance().GetIOS() == nullptr);
 
   m_is_responsible_for_nand_root = !Core::WiiRootIsInitialized();
   if (m_is_responsible_for_nand_root)
@@ -477,8 +475,8 @@ private:
 static void FinishIOSBoot(Core::System& system, u64 ios_title_id)
 {
   // Shut down the active IOS first before switching to the new one.
-  s_ios.reset();
-  s_ios = std::make_unique<EmulationKernel>(system, ios_title_id);
+  system.SetIOS(nullptr);
+  system.SetIOS(std::make_unique<EmulationKernel>(system, ios_title_id));
 }
 
 static constexpr SystemTimers::TimeBaseTick GetIOSBootTicks(u32 version)
@@ -520,7 +518,7 @@ bool EmulationKernel::BootIOS(const u64 ios_title_id, HangPPC hang_ppc,
   if (hang_ppc == HangPPC::Yes)
     ResetAndPausePPC(m_system);
 
-  if (Core::IsRunningAndStarted())
+  if (Core::IsRunning(m_system))
   {
     m_system.GetCoreTiming().ScheduleEvent(GetIOSBootTicks(GetVersion()), s_event_finish_ios_boot,
                                            ios_title_id);
@@ -535,7 +533,7 @@ bool EmulationKernel::BootIOS(const u64 ios_title_id, HangPPC hang_ppc,
 
 void EmulationKernel::InitIPC()
 {
-  if (!Core::IsRunning())
+  if (Core::IsUninitialized(m_system))
     return;
 
   INFO_LOG_FMT(IOS, "IPC initialised.");
@@ -665,8 +663,8 @@ std::shared_ptr<Device> EmulationKernel::GetDeviceByFileDescriptor(const u32 fd)
 std::optional<IPCReply> EmulationKernel::OpenDevice(OpenRequest& request)
 {
   const s32 new_fd = GetFreeDeviceID();
-  INFO_LOG_FMT(IOS, "Opening {} (mode {}, fd {})", request.path,
-               Common::ToUnderlying(request.flags), new_fd);
+  INFO_LOG_FMT(IOS, "Opening {} (mode {}, fd {})", request.path, std::to_underlying(request.flags),
+               new_fd);
   if (new_fd < 0 || new_fd >= IPC_MAX_FDS)
   {
     ERROR_LOG_FMT(IOS, "Couldn't get a free fd, too many open files");
@@ -675,23 +673,29 @@ std::optional<IPCReply> EmulationKernel::OpenDevice(OpenRequest& request)
   request.fd = new_fd;
 
   std::shared_ptr<Device> device;
-  if (request.path.find("/dev/usb/oh0/") == 0 && !GetDeviceByName(request.path) &&
+  if (request.path.starts_with("/dev/usb/oh0/") && !GetDeviceByName(request.path) &&
       !HasFeature(GetVersion(), Feature::NewUSB))
   {
     device = std::make_shared<OH0Device>(*this, request.path);
   }
-  else if (request.path.find("/dev/") == 0)
+  else if (request.path.starts_with("/dev/"))
   {
     device = GetDeviceByName(request.path);
   }
-  else if (request.path.find('/') == 0)
+  else if (request.path.starts_with('/'))
   {
     device = GetDeviceByName("/dev/fs");
   }
 
   if (!device)
   {
-    ERROR_LOG_FMT(IOS, "Unknown device: {}", request.path);
+    constexpr std::string_view cios_devices[] = {"/dev/flash", "/dev/mload", "/dev/sdio/sdhc",
+                                                 "/dev/usb123", "/dev/usb2"};
+    static_assert(std::ranges::is_sorted(cios_devices));
+    if (std::ranges::binary_search(cios_devices, request.path))
+      WARN_LOG_FMT(IOS, "Possible anti-piracy check for cIOS device {}", request.path);
+    else
+      ERROR_LOG_FMT(IOS, "Unknown device: {}", request.path);
     return IPCReply{IPC_ENOENT, 3700_tbticks};
   }
 
@@ -746,7 +750,7 @@ std::optional<IPCReply> EmulationKernel::HandleIPCCommand(const Request& request
     ret = device->IOCtlV(IOCtlVRequest{GetSystem(), request.address});
     break;
   default:
-    ASSERT_MSG(IOS, false, "Unexpected command: {:#x}", Common::ToUnderlying(request.command));
+    ASSERT_MSG(IOS, false, "Unexpected command: {:#x}", std::to_underlying(request.command));
     ret = IPCReply{IPC_EINVAL, 978_tbticks};
     break;
   }
@@ -948,7 +952,7 @@ static void FinishPPCBootstrap(Core::System& system, u64 userdata, s64 cycles_la
 
   ASSERT(Core::IsCPUThread());
   Core::CPUThreadGuard guard(system);
-  SConfig::OnNewTitleLoad(guard);
+  SConfig::OnTitleDirectlyBooted(guard);
 
   INFO_LOG_FMT(IOS, "Bootstrapping done.");
 }
@@ -959,8 +963,9 @@ void Init(Core::System& system)
 
   s_event_enqueue =
       core_timing.RegisterEvent("IPCEvent", [](Core::System& system_, u64 userdata, s64) {
-        if (s_ios)
-          s_ios->HandleIPCEvent(userdata);
+        auto* ios = system_.GetIOS();
+        if (ios)
+          ios->HandleIPCEvent(userdata);
       });
 
   ESDevice::InitializeEmulationState(core_timing);
@@ -976,7 +981,7 @@ void Init(Core::System& system)
       core_timing.RegisterEvent("FinishDICommand", DIDevice::FinishDICommandCallback);
 
   // Start with IOS80 to simulate part of the Wii boot process.
-  s_ios = std::make_unique<EmulationKernel>(system, Titles::SYSTEM_MENU_IOS);
+  system.SetIOS(std::make_unique<EmulationKernel>(system, Titles::SYSTEM_MENU_IOS));
   // On a Wii, boot2 launches the system menu IOS, which then launches the system menu
   // (which bootstraps the PPC). Bootstrapping the PPC results in memory values being set up.
   // This means that the constants in the 0x3100 region are always set up by the time
@@ -985,15 +990,10 @@ void Init(Core::System& system)
   SetupMemory(system.GetMemory(), Titles::SYSTEM_MENU_IOS, MemorySetupType::Full);
 }
 
-void Shutdown()
+void Shutdown(Core::System& system)
 {
-  s_ios.reset();
+  system.SetIOS(nullptr);
   ESDevice::FinalizeEmulationState();
-}
-
-EmulationKernel* GetIOS()
-{
-  return s_ios.get();
 }
 
 // Based on a hardware test, a device takes at least ~2700 ticks to reply to an IPC request.

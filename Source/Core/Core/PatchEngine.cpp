@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <array>
 #include <iterator>
-#include <map>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -24,9 +23,9 @@
 #include "Common/IniFile.h"
 #include "Common/StringUtil.h"
 
+#include "Core/AchievementManager.h"
 #include "Core/ActionReplay.h"
 #include "Core/CheatCodes.h"
-#include "Core/Config/AchievementSettings.h"
 #include "Core/Config/SessionSettings.h"
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
@@ -36,7 +35,7 @@
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
-#include "Core/Core.h"
+#include "VideoCommon/OnScreenDisplay.h"
 
 namespace PatchEngine
 {
@@ -49,7 +48,6 @@ constexpr std::array<const char*, 3> s_patch_type_strings{{
 static std::vector<Patch> s_on_frame;
 static std::vector<std::size_t> s_on_frame_memory;
 static std::mutex s_on_frame_memory_mutex;
-static std::map<u32, int> s_speed_hacks;
 
 const char* PatchTypeAsString(PatchType type)
 {
@@ -80,7 +78,7 @@ std::optional<PatchEntry> DeserializeLine(std::string line)
     entry.conditional = true;
   }
 
-  const auto iter = std::find(s_patch_type_strings.begin(), s_patch_type_strings.end(), items[1]);
+  const auto iter = std::ranges::find(s_patch_type_strings, items[1]);
   if (iter == s_patch_type_strings.end())
     return std::nullopt;
   entry.type = static_cast<PatchType>(std::distance(s_patch_type_strings.begin(), iter));
@@ -151,7 +149,7 @@ void LoadPatchSection(const std::string& section, std::vector<Patch>* patches,
   }
 }
 
-void SavePatchSection(Common::IniFile* local_ini, const std::vector<Patch>& patches)
+void SavePatchSection(Common::IniFile* local_ini, std::span<const Patch> patches)
 {
   std::vector<std::string> lines;
   std::vector<std::string> lines_enabled;
@@ -176,38 +174,6 @@ void SavePatchSection(Common::IniFile* local_ini, const std::vector<Patch>& patc
   local_ini->SetLines("OnFrame", lines);
 }
 
-static void LoadSpeedhacks(const std::string& section, Common::IniFile& ini)
-{
-  std::vector<std::string> keys;
-  ini.GetKeys(section, &keys);
-  for (const std::string& key : keys)
-  {
-    std::string value;
-    ini.GetOrCreateSection(section)->Get(key, &value, "BOGUS");
-    if (value != "BOGUS")
-    {
-      u32 address;
-      u32 cycles;
-      bool success = true;
-      success &= TryParse(key, &address);
-      success &= TryParse(value, &cycles);
-      if (success)
-      {
-        s_speed_hacks[address] = static_cast<int>(cycles);
-      }
-    }
-  }
-}
-
-int GetSpeedhackCycles(const u32 addr)
-{
-  const auto iter = s_speed_hacks.find(addr);
-  if (iter == s_speed_hacks.end())
-    return 0;
-
-  return iter->second;
-}
-
 void LoadPatches()
 {
   const auto& sconfig = SConfig::GetInstance();
@@ -217,27 +183,40 @@ void LoadPatches()
 
   LoadPatchSection("OnFrame", &s_on_frame, globalIni, localIni);
 
+#ifdef USE_RETRO_ACHIEVEMENTS
+  AchievementManager::GetInstance().FilterApprovedPatches(s_on_frame, sconfig.GetGameID(),
+                                                          sconfig.GetRevision());
+#endif  // USE_RETRO_ACHIEVEMENTS
+
   // Check if I'm syncing Codes
-  if (Config::Get(Config::SESSION_CODE_SYNC_OVERRIDE) && !Core::isTagSetActive())
+  if (Config::Get(Config::SESSION_CODE_SYNC_OVERRIDE))
   {
     Gecko::SetSyncedCodesAsActive();
-    //ActionReplay::SetSyncedCodesAsActive();
+    ActionReplay::SetSyncedCodesAsActive();
   }
   else
   {
-    Gecko::SetActiveCodes(Gecko::LoadCodes(globalIni, localIni, sconfig.GetGameID(), Core::isNetplay()));
-    //ActionReplay::LoadAndApplyCodes(globalIni, localIni);
+    Gecko::SetActiveCodes(Gecko::LoadCodes(globalIni, localIni), sconfig.GetGameID(),
+                          sconfig.GetRevision());
+    ActionReplay::LoadAndApplyCodes(globalIni, localIni, sconfig.GetGameID(),
+                                    sconfig.GetRevision());
   }
 
-  LoadSpeedhacks("Speedhacks", merged);
+  const size_t enabled_patch_count =
+      std::ranges::count_if(s_on_frame, [](const Patch& patch) { return patch.enabled; });
+  if (enabled_patch_count > 0)
+  {
+    OSD::AddMessage(fmt::format("{} game patch(es) enabled", enabled_patch_count),
+                    OSD::Duration::NORMAL);
+  }
+
+  const size_t enabled_cheat_count = ActionReplay::CountEnabledCodes() + Gecko::CountEnabledCodes();
+  if (enabled_cheat_count > 0)
+    OSD::AddMessage(fmt::format("{} cheat(s) enabled", enabled_cheat_count), OSD::Duration::NORMAL);
 }
 
 static void ApplyPatches(const Core::CPUThreadGuard& guard, const std::vector<Patch>& patches)
 {
-#ifdef USE_RETRO_ACHIEVEMENTS
-  if (Config::Get(Config::RA_HARDCORE_ENABLED))
-    return;
-#endif  // USE_RETRO_ACHIEVEMENTS
   for (const Patch& patch : patches)
   {
     if (patch.enabled)
@@ -251,21 +230,21 @@ static void ApplyPatches(const Core::CPUThreadGuard& guard, const std::vector<Pa
         {
         case PatchType::Patch8Bit:
           if (!entry.conditional ||
-              PowerPC::MMU::HostRead_U8(guard, addr) == static_cast<u8>(comparand))
+              PowerPC::MMU::HostRead<u8>(guard, addr) == static_cast<u8>(comparand))
           {
-            PowerPC::MMU::HostWrite_U8(guard, static_cast<u8>(value), addr);
+            ApplyMemoryPatch<u8>(guard, static_cast<u8>(value), addr);
           }
           break;
         case PatchType::Patch16Bit:
           if (!entry.conditional ||
-              PowerPC::MMU::HostRead_U16(guard, addr) == static_cast<u16>(comparand))
+              PowerPC::MMU::HostRead<u16>(guard, addr) == static_cast<u16>(comparand))
           {
-            PowerPC::MMU::HostWrite_U16(guard, static_cast<u16>(value), addr);
+            ApplyMemoryPatch<u16>(guard, static_cast<u16>(value), addr);
           }
           break;
         case PatchType::Patch32Bit:
-          if (!entry.conditional || PowerPC::MMU::HostRead_U32(guard, addr) == comparand)
-            PowerPC::MMU::HostWrite_U32(guard, value, addr);
+          if (!entry.conditional || PowerPC::MMU::HostRead<u32>(guard, addr) == comparand)
+            ApplyMemoryPatch<u32>(guard, value, addr);
           break;
         default:
           // unknown patchtype
@@ -279,10 +258,6 @@ static void ApplyPatches(const Core::CPUThreadGuard& guard, const std::vector<Pa
 static void ApplyMemoryPatches(const Core::CPUThreadGuard& guard,
                                std::span<const std::size_t> memory_patch_indices)
 {
-#ifdef USE_RETRO_ACHIEVEMENTS
-  if (Config::Get(Config::RA_HARDCORE_ENABLED))
-    return;
-#endif  // USE_RETRO_ACHIEVEMENTS
   std::lock_guard lock(s_on_frame_memory_mutex);
   for (std::size_t index : memory_patch_indices)
   {
@@ -305,7 +280,7 @@ static bool IsStackValid(const Core::CPUThreadGuard& guard)
     return false;
 
   // Read the frame pointer from the stack (find 2nd frame from top), assert that it makes sense
-  const u32 next_SP = PowerPC::MMU::HostRead_U32(guard, SP);
+  const u32 next_SP = PowerPC::MMU::HostRead<u32>(guard, SP);
   if (next_SP <= SP || !PowerPC::MMU::HostIsRAMAddress(guard, next_SP) ||
       !PowerPC::MMU::HostIsRAMAddress(guard, next_SP + 4))
   {
@@ -313,7 +288,7 @@ static bool IsStackValid(const Core::CPUThreadGuard& guard)
   }
 
   // Check the link register makes sense (that it points to a valid IBAT address)
-  const u32 address = PowerPC::MMU::HostRead_U32(guard, next_SP + 4);
+  const u32 address = PowerPC::MMU::HostRead<u32>(guard, next_SP + 4);
   return PowerPC::MMU::HostIsInstructionRAMAddress(guard, address) &&
          0 != PowerPC::MMU::HostRead_Instruction(guard, address);
 }
@@ -328,6 +303,24 @@ void RemoveMemoryPatch(std::size_t index)
 {
   std::lock_guard lock(s_on_frame_memory_mutex);
   std::erase(s_on_frame_memory, index);
+}
+
+static void ApplyStartupPatches(Core::System& system)
+{
+  ASSERT(Core::IsCPUThread());
+  Core::CPUThreadGuard guard(system);
+
+  const auto& ppc_state = system.GetPPCState();
+  if (!ppc_state.msr.DR || !ppc_state.msr.IR)
+  {
+    DEBUG_LOG_FMT(ACTIONREPLAY,
+                  "Need to retry later. CPU configuration is currently incorrect. PC = {:#010x}, "
+                  "MSR = {:#010x}",
+                  ppc_state.pc, ppc_state.msr.Hex);
+    return;
+  }
+
+  ApplyPatches(guard, s_on_frame);
 }
 
 bool ApplyFramePatches(Core::System& system)
@@ -350,15 +343,12 @@ bool ApplyFramePatches(Core::System& system)
     return false;
   }
 
-  // we run the rio functions first, since we will want user's gecko codes to overwrite the built-in rio ones
-  Core::RunRioFunctions(guard);
+  ApplyPatches(guard, s_on_frame);
+  ApplyMemoryPatches(guard, s_on_frame_memory);
+
+  // Run the Gecko code handler
   Gecko::RunCodeHandler(guard);
-  if (!Core::isTagSetActive())
-  {
-    ApplyPatches(guard, s_on_frame);
-    ApplyMemoryPatches(guard, s_on_frame_memory);
-    ActionReplay::RunAllActive(guard);
-  }
+  ActionReplay::RunAllActive(guard);
 
   return true;
 }
@@ -366,15 +356,15 @@ bool ApplyFramePatches(Core::System& system)
 void Shutdown()
 {
   s_on_frame.clear();
-  s_speed_hacks.clear();
-  ActionReplay::ApplyCodes({});
+  ActionReplay::ApplyCodes({}, "", 0);
   Gecko::Shutdown();
 }
 
-void Reload()
+void Reload(Core::System& system)
 {
   Shutdown();
   LoadPatches();
+  ApplyStartupPatches(system);
 }
 
 }  // namespace PatchEngine

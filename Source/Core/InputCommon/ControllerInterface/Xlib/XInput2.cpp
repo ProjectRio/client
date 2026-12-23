@@ -4,16 +4,16 @@
 #include "InputCommon/ControllerInterface/Xlib/XInput2.h"
 
 #include <X11/XKBlib.h>
-
 #include <X11/extensions/XInput2.h>
-#include <cmath>
+
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 
 #include <fmt/format.h>
 
 #include "Common/Logging/Log.h"
-#include "Common/StringUtil.h"
 
 #include "Core/Host.h"
 
@@ -66,9 +66,38 @@ constexpr int XINPUT_MAJOR = 2, XINPUT_MINOR = 1;
 
 namespace ciface::XInput2
 {
-// This function will add zero or more KeyboardMouse objects to devices.
-void PopulateDevices(void* const hwnd)
+constexpr std::string_view SOURCE_NAME = "XInput2";
+
+class InputBackend final : public ciface::InputBackend
 {
+public:
+  using ciface::InputBackend::InputBackend;
+  void PopulateDevices() override;
+  void HandleWindowChange() override;
+};
+
+std::unique_ptr<ciface::InputBackend> CreateInputBackend(ControllerInterface* controller_interface)
+{
+  return std::make_unique<InputBackend>(controller_interface);
+}
+
+void InputBackend::HandleWindowChange()
+{
+  GetControllerInterface().RemoveDevice(
+      [](const auto* dev) { return dev->GetSource() == SOURCE_NAME; }, true);
+
+  PopulateDevices();
+}
+
+// This function will add zero or more KeyboardMouse objects to devices.
+void InputBackend::PopulateDevices()
+{
+  const WindowSystemInfo wsi = GetControllerInterface().GetWindowSystemInfo();
+  if (wsi.type != WindowSystemType::X11)
+    return;
+
+  const auto hwnd = wsi.render_window;
+
   Display* dpy = XOpenDisplay(nullptr);
 
   // xi_opcode is important; it will be used to identify XInput events by
@@ -119,7 +148,7 @@ void PopulateDevices(void* const hwnd)
       }
       // Since current_master is a master pointer, its attachment must
       // be a master keyboard.
-      g_controller_interface.AddDevice(
+      GetControllerInterface().AddDevice(
           std::make_shared<KeyboardMouse>((Window)hwnd, xi_opcode, current_master->deviceid,
                                           current_master->attachment, scroll_increment));
     }
@@ -181,16 +210,24 @@ KeyboardMouse::KeyboardMouse(Window window, int opcode, int pointer, int keyboar
     XISelectEvents(m_display, DefaultRootWindow(m_display), &mask, 1);
   }
 
+  // Temporary map to combine keycodes with the same name.
+  std::map<std::string, Key*> keys;
+
   // Keyboard Keys
-  int min_keycode, max_keycode;
+  int min_keycode = 0;
+  int max_keycode = 0;
   XDisplayKeycodes(m_display, &min_keycode, &max_keycode);
-  for (int i = min_keycode; i <= max_keycode; ++i)
+  for (int keycode = min_keycode; keycode <= max_keycode; ++keycode)
   {
-    Key* const temp_key = new Key(m_display, i, m_state.keyboard.data());
-    if (temp_key->m_keyname.length())
-      AddInput(temp_key);
+    const auto* const keycode_name = Key::GetNameForKeyCode(m_display, keycode);
+    if (keycode_name == nullptr)
+      continue;
+
+    auto& key_input = keys[keycode_name];
+    if (key_input == nullptr)
+      AddInput(key_input = new Key(keycode_name, keycode, m_state.keyboard.data()));
     else
-      delete temp_key;
+      key_input->AddKeyCode(keycode);
   }
 
   // Add combined left/right modifiers with consistent naming across platforms.
@@ -362,9 +399,16 @@ Core::DeviceRemoval KeyboardMouse::UpdateInput()
   m_state.axis.z += delta_z;
   m_state.axis.z /= SCROLL_AXIS_DECAY;
 
-  const bool should_center_mouse =
-      g_controller_interface.IsMouseCenteringRequested() && Host_RendererHasFocus();
-  if (update_mouse || should_center_mouse)
+  const bool should_center_mouse = g_controller_interface.IsMouseCenteringRequested() &&
+                                   (Host_RendererHasFocus() || Host_TASInputHasFocus());
+
+  // When a TAS Input window has focus and "Enable Controller Input" is checked most types of
+  // input should be read normally as if the render window had focus instead. The cursor is an
+  // exception, as otherwise using the mouse to set any control in the TAS Input window will also
+  // update the Wii IR value (or any other input controlled by the cursor).
+  const bool should_update_mouse = update_mouse && !Host_TASInputHasFocus();
+
+  if (should_update_mouse || should_center_mouse)
     UpdateCursor(should_center_mouse);
 
   if (update_keyboard)
@@ -382,17 +426,26 @@ std::string KeyboardMouse::GetName() const
 
 std::string KeyboardMouse::GetSource() const
 {
-  return "XInput2";
+  return std::string(SOURCE_NAME);
 }
 
-KeyboardMouse::Key::Key(Display* const display, KeyCode keycode, const char* keyboard)
-    : m_display(display), m_keyboard(keyboard), m_keycode(keycode)
+int KeyboardMouse::GetSortPriority() const
+{
+  return DEFAULT_DEVICE_SORT_PRIORITY;
+}
+
+KeyboardMouse::Key::Key(std::string key_name, KeyCode keycode, const char* keyboard)
+    : m_keyname{std::move(key_name)}, m_keyboard(keyboard), m_keycodes{keycode}
+{
+}
+
+const char* KeyboardMouse::Key::GetNameForKeyCode(Display* const display, KeyCode keycode)
 {
   int i = 0;
   KeySym keysym = 0;
   do
   {
-    keysym = XkbKeycodeToKeysym(m_display, keycode, i, 0);
+    keysym = XkbKeycodeToKeysym(display, keycode, i, 0);
     i++;
   } while (keysym == NoSymbol && i < 8);
 
@@ -403,14 +456,25 @@ KeyboardMouse::Key::Key(Display* const display, KeyCode keycode, const char* key
   // 0x0110ffff is the top of the unicode character range according
   // to keysymdef.h although it is probably more than we need.
   if (keysym == NoSymbol || keysym > 0x0110ffff || XKeysymToString(keysym) == nullptr)
-    m_keyname = std::string();
-  else
-    m_keyname = std::string(XKeysymToString(keysym));
+    return nullptr;
+
+  return XKeysymToString(keysym);
 }
 
 ControlState KeyboardMouse::Key::GetState() const
 {
-  return (m_keyboard[m_keycode / 8] & (1 << (m_keycode % 8))) != 0;
+  return ControlState(
+      std::ranges::any_of(m_keycodes, std::bind_front(&Key::IsKeyCodePressed, this)));
+}
+
+void KeyboardMouse::Key::AddKeyCode(KeyCode keycode)
+{
+  m_keycodes.emplace_back(keycode);
+}
+
+bool KeyboardMouse::Key::IsKeyCodePressed(KeyCode keycode) const
+{
+  return (m_keyboard[keycode / 8] & (1 << (keycode % 8))) != 0;
 }
 
 KeyboardMouse::Button::Button(unsigned int index, u32* buttons) : m_buttons(buttons), m_index(index)

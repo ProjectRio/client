@@ -26,14 +26,15 @@ class PartiallyClosableTabWidget;
 namespace Core
 {
 enum class State;
-}
+class System;
+}  // namespace Core
 
 class CheatsManager : public QDialog
 {
   Q_OBJECT
 public:
-  explicit CheatsManager(QWidget* parent = nullptr);
-  ~CheatsManager();
+  explicit CheatsManager(Core::System& system, QWidget* parent = nullptr);
+  ~CheatsManager() override;
 
 signals:
   void OpenGeneralSettings();
@@ -57,12 +58,14 @@ private:
   void OnNewSessionCreated(const Cheats::CheatSearchSessionBase& session);
   void OnTabCloseRequested(int index);
 
-  void RefreshCodeTabs(Core::State state, bool force);
+  void RefreshCodeTabs(Core::State state);
   void UpdateAllCheatSearchWidgetCurrentValues();
 
   std::string m_game_id;
   std::string m_game_tdb_id;
   u16 m_revision = 0;
+
+  Core::System& m_system;
 
   QDialogButtonBox* m_button_box;
   PartiallyClosableTabWidget* m_tab_widget = nullptr;

@@ -1,16 +1,14 @@
 // Copyright 2014 Dolphin Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <bit>
 #include <limits>
 #include <memory>
 #include <tuple>
-#include <type_traits>
 #include <unordered_set>
 
 #include <gtest/gtest.h>  // NOLINT
 
-#include "Common/BitUtils.h"
-#include "Common/Common.h"
 #include "Common/MathUtil.h"
 #include "VideoCommon/CPMemory.h"
 #include "VideoCommon/DataReader.h"
@@ -28,13 +26,13 @@ TEST(VertexLoaderUID, UniqueEnough)
 
   vtx_desc.low.Hex = 0x76543210;
   vtx_desc.high.Hex = 0xFEDCBA98;
-  EXPECT_EQ(uids.end(), uids.find(VertexLoaderUID(vtx_desc, vat)));
+  EXPECT_FALSE(uids.contains(VertexLoaderUID(vtx_desc, vat)));
   uids.insert(VertexLoaderUID(vtx_desc, vat));
 
   vat.g0.Hex = 0xFFFFFFFF;
   vat.g1.Hex = 0xFFFFFFFF;
   vat.g2.Hex = 0xFFFFFFFF;
-  EXPECT_EQ(uids.end(), uids.find(VertexLoaderUID(vtx_desc, vat)));
+  EXPECT_FALSE(uids.contains(VertexLoaderUID(vtx_desc, vat)));
   uids.insert(VertexLoaderUID(vtx_desc, vat));
 }
 
@@ -80,8 +78,8 @@ protected:
     // Read unswapped.
     const float actual = m_dst.Read<float, false>();
 
-    if (!actual || actual != actual)
-      EXPECT_EQ(Common::BitCast<u32>(expected), Common::BitCast<u32>(actual));
+    if (!actual || std::isnan(actual))
+      EXPECT_EQ(std::bit_cast<u32>(expected), std::bit_cast<u32>(actual));
     else
       EXPECT_EQ(expected, actual);
   }
@@ -121,18 +119,16 @@ INSTANTIATE_TEST_SUITE_P(
         ::testing::Values(VertexComponentFormat::Direct, VertexComponentFormat::Index8,
                           VertexComponentFormat::Index16),
         ::testing::Values(ComponentFormat::UByte, ComponentFormat::Byte, ComponentFormat::UShort,
-                          ComponentFormat::Short, ComponentFormat::Float),
+                          ComponentFormat::Short, ComponentFormat::Float,
+                          ComponentFormat::InvalidFloat5, ComponentFormat::InvalidFloat6,
+                          ComponentFormat::InvalidFloat7),
         ::testing::Values(CoordComponentCount::XY, CoordComponentCount::XYZ),
         ::testing::Values(0, 1, 31)  // frac
         ));
 
 TEST_P(VertexLoaderParamTest, PositionAll)
 {
-  VertexComponentFormat addr;
-  ComponentFormat format;
-  CoordComponentCount elements;
-  int frac;
-  std::tie(addr, format, elements, frac) = GetParam();
+  auto [addr, format, elements, frac] = GetParam();
   this->m_vtx_desc.low.Position = addr;
   this->m_vtx_attr.g0.PosFormat = format;
   this->m_vtx_attr.g0.PosElements = elements;
@@ -170,10 +166,12 @@ TEST_P(VertexLoaderParamTest, PositionAll)
   {
     input_size = addr == VertexComponentFormat::Index8 ? 1 : 2;
     for (int i = 0; i < count; i++)
+    {
       if (addr == VertexComponentFormat::Index8)
         Input<u8>(i);
       else
         Input<u16>(i);
+    }
     VertexLoaderManager::cached_arraybases[CPArray::Position] = m_src.GetPointer();
     g_main_cp_state.array_strides[CPArray::Position] = elem_count * elem_size;
   }
@@ -195,6 +193,9 @@ TEST_P(VertexLoaderParamTest, PositionAll)
       Input(MathUtil::SaturatingCast<s16>(value));
       break;
     case ComponentFormat::Float:
+    case ComponentFormat::InvalidFloat5:
+    case ComponentFormat::InvalidFloat6:
+    case ComponentFormat::InvalidFloat7:
       Input(value);
       break;
     }
@@ -202,7 +203,7 @@ TEST_P(VertexLoaderParamTest, PositionAll)
 
   RunVertices(count);
 
-  float scale = 1.f / (1u << (format == ComponentFormat::Float ? 0 : frac));
+  float scale = 1.f / (1u << (format >= ComponentFormat::Float ? 0 : frac));
   for (auto iter = values.begin(); iter != values.end();)
   {
     float f, g;
@@ -225,6 +226,9 @@ TEST_P(VertexLoaderParamTest, PositionAll)
       g = MathUtil::SaturatingCast<s16>(*iter++);
       break;
     case ComponentFormat::Float:
+    case ComponentFormat::InvalidFloat5:
+    case ComponentFormat::InvalidFloat6:
+    case ComponentFormat::InvalidFloat7:
       f = *iter++;
       g = *iter++;
       break;
@@ -268,9 +272,7 @@ INSTANTIATE_TEST_SUITE_P(
 
 TEST_P(VertexLoaderSpeedTest, PositionDirectAll)
 {
-  ComponentFormat format;
-  int elements_i;
-  std::tie(format, elements_i) = GetParam();
+  auto [format, elements_i] = GetParam();
   CoordComponentCount elements = static_cast<CoordComponentCount>(elements_i);
   fmt::print("format: {}, elements: {}\n", format, elements);
   const u32 elem_count = elements == CoordComponentCount::XY ? 2 : 3;
@@ -285,9 +287,7 @@ TEST_P(VertexLoaderSpeedTest, PositionDirectAll)
 
 TEST_P(VertexLoaderSpeedTest, TexCoordSingleElement)
 {
-  ComponentFormat format;
-  int elements_i;
-  std::tie(format, elements_i) = GetParam();
+  auto [format, elements_i] = GetParam();
   TexComponentCount elements = static_cast<TexComponentCount>(elements_i);
   fmt::print("format: {}, elements: {}\n", format, elements);
   const u32 elem_count = elements == TexComponentCount::S ? 1 : 2;
@@ -306,15 +306,15 @@ TEST_P(VertexLoaderSpeedTest, TexCoordSingleElement)
 TEST_F(VertexLoaderTest, LargeFloatVertexSpeed)
 {
   // Enables most attributes in floating point indexed mode to test speed.
-  m_vtx_desc.low.PosMatIdx = 1;
-  m_vtx_desc.low.Tex0MatIdx = 1;
-  m_vtx_desc.low.Tex1MatIdx = 1;
-  m_vtx_desc.low.Tex2MatIdx = 1;
-  m_vtx_desc.low.Tex3MatIdx = 1;
-  m_vtx_desc.low.Tex4MatIdx = 1;
-  m_vtx_desc.low.Tex5MatIdx = 1;
-  m_vtx_desc.low.Tex6MatIdx = 1;
-  m_vtx_desc.low.Tex7MatIdx = 1;
+  m_vtx_desc.low.PosMatIdx = true;
+  m_vtx_desc.low.Tex0MatIdx = true;
+  m_vtx_desc.low.Tex1MatIdx = true;
+  m_vtx_desc.low.Tex2MatIdx = true;
+  m_vtx_desc.low.Tex3MatIdx = true;
+  m_vtx_desc.low.Tex4MatIdx = true;
+  m_vtx_desc.low.Tex5MatIdx = true;
+  m_vtx_desc.low.Tex6MatIdx = true;
+  m_vtx_desc.low.Tex7MatIdx = true;
   m_vtx_desc.low.Position = VertexComponentFormat::Index16;
   m_vtx_desc.low.Normal = VertexComponentFormat::Index16;
   m_vtx_desc.low.Color0 = VertexComponentFormat::Index16;
@@ -369,15 +369,15 @@ TEST_F(VertexLoaderTest, LargeFloatVertexSpeed)
 
 TEST_F(VertexLoaderTest, DirectAllComponents)
 {
-  m_vtx_desc.low.PosMatIdx = 1;
-  m_vtx_desc.low.Tex0MatIdx = 1;
-  m_vtx_desc.low.Tex1MatIdx = 1;
-  m_vtx_desc.low.Tex2MatIdx = 1;
-  m_vtx_desc.low.Tex3MatIdx = 1;
-  m_vtx_desc.low.Tex4MatIdx = 1;
-  m_vtx_desc.low.Tex5MatIdx = 1;
-  m_vtx_desc.low.Tex6MatIdx = 1;
-  m_vtx_desc.low.Tex7MatIdx = 1;
+  m_vtx_desc.low.PosMatIdx = true;
+  m_vtx_desc.low.Tex0MatIdx = true;
+  m_vtx_desc.low.Tex1MatIdx = true;
+  m_vtx_desc.low.Tex2MatIdx = true;
+  m_vtx_desc.low.Tex3MatIdx = true;
+  m_vtx_desc.low.Tex4MatIdx = true;
+  m_vtx_desc.low.Tex5MatIdx = true;
+  m_vtx_desc.low.Tex6MatIdx = true;
+  m_vtx_desc.low.Tex7MatIdx = true;
   m_vtx_desc.low.Position = VertexComponentFormat::Direct;
   m_vtx_desc.low.Normal = VertexComponentFormat::Direct;
   m_vtx_desc.low.Color0 = VertexComponentFormat::Direct;
@@ -543,17 +543,15 @@ INSTANTIATE_TEST_SUITE_P(
         ::testing::Values(VertexComponentFormat::NotPresent, VertexComponentFormat::Direct,
                           VertexComponentFormat::Index8, VertexComponentFormat::Index16),
         ::testing::Values(ComponentFormat::UByte, ComponentFormat::Byte, ComponentFormat::UShort,
-                          ComponentFormat::Short, ComponentFormat::Float),
+                          ComponentFormat::Short, ComponentFormat::Float,
+                          ComponentFormat::InvalidFloat5, ComponentFormat::InvalidFloat6,
+                          ComponentFormat::InvalidFloat7),
         ::testing::Values(NormalComponentCount::N, NormalComponentCount::NTB),
         ::testing::Values(false, true)));
 
 TEST_P(VertexLoaderNormalTest, NormalAll)
 {
-  VertexComponentFormat addr;
-  ComponentFormat format;
-  NormalComponentCount elements;
-  bool index3;
-  std::tie(addr, format, elements, index3) = GetParam();
+  auto [addr, format, elements, index3] = GetParam();
 
   m_vtx_desc.low.Position = VertexComponentFormat::Direct;
   m_vtx_attr.g0.PosFormat = ComponentFormat::Float;
@@ -609,7 +607,9 @@ TEST_P(VertexLoaderNormalTest, NormalAll)
       Input<s16>(value * (1 << 14));
       break;
     case ComponentFormat::Float:
-    default:
+    case ComponentFormat::InvalidFloat5:
+    case ComponentFormat::InvalidFloat6:
+    case ComponentFormat::InvalidFloat7:
       Input<float>(value);
       break;
     }
@@ -688,6 +688,7 @@ TEST_P(VertexLoaderNormalTest, NormalAll)
     input_with_expected_type(i / 32.f);
 
   // Pre-fill these values to detect if they're modified
+  VertexLoaderManager::normal_cache = {-42.f, -43.f, -44.f, -45.f};
   VertexLoaderManager::binormal_cache = {42.f, 43.f, 44.f, 45.f};
   VertexLoaderManager::tangent_cache = {46.f, 47.f, 48.f, 49.f};
 
@@ -724,6 +725,9 @@ TEST_P(VertexLoaderNormalTest, NormalAll)
     ExpectOut(10 / 32.f);
     ExpectOut(11 / 32.f);
     ExpectOut(12 / 32.f);
+    EXPECT_EQ(VertexLoaderManager::normal_cache[0], 10 / 32.f);
+    EXPECT_EQ(VertexLoaderManager::normal_cache[1], 11 / 32.f);
+    EXPECT_EQ(VertexLoaderManager::normal_cache[2], 12 / 32.f);
     if (elements == NormalComponentCount::NTB)
     {
       // Tangent
@@ -745,6 +749,14 @@ TEST_P(VertexLoaderNormalTest, NormalAll)
     }
   }
 
+  if (addr == VertexComponentFormat::NotPresent)
+  {
+    // Expect these to not be written
+    EXPECT_EQ(VertexLoaderManager::normal_cache[0], -42.f);
+    EXPECT_EQ(VertexLoaderManager::normal_cache[1], -43.f);
+    EXPECT_EQ(VertexLoaderManager::normal_cache[2], -44.f);
+    EXPECT_EQ(VertexLoaderManager::normal_cache[3], -45.f);
+  }
   if (addr == VertexComponentFormat::NotPresent || elements == NormalComponentCount::N)
   {
     // Expect these to not be written
@@ -769,8 +781,7 @@ INSTANTIATE_TEST_SUITE_P(AllCombinations, VertexLoaderSkippedColorsTest,
 
 TEST_P(VertexLoaderSkippedColorsTest, SkippedColors)
 {
-  bool enable_color_0, enable_color_1;
-  std::tie(enable_color_0, enable_color_1) = GetParam();
+  auto [enable_color_0, enable_color_1] = GetParam();
 
   size_t input_size = 1;
   size_t output_size = 3 * sizeof(float);

@@ -3,7 +3,6 @@
 
 #include "Core/HW/EXI/EXI_DeviceEthernet.h"
 
-#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
@@ -50,16 +49,20 @@ CEXIETHERNET::CEXIETHERNET(Core::System& system, BBADeviceType type) : IEXIDevic
     m_network_interface = std::make_unique<TAPNetworkInterface>(this);
     INFO_LOG_FMT(SP1, "Created TAP physical network interface.");
     break;
-#if defined(__APPLE__)
   case BBADeviceType::TAPSERVER:
-    m_network_interface = std::make_unique<TAPServerNetworkInterface>(this);
+    m_network_interface = std::make_unique<TAPServerNetworkInterface>(
+        this, Config::Get(Config::MAIN_BBA_TAPSERVER_DESTINATION));
     INFO_LOG_FMT(SP1, "Created tapserver physical network interface.");
     break;
-#endif
   case BBADeviceType::BuiltIn:
     m_network_interface = std::make_unique<BuiltInBBAInterface>(
         this, Config::Get(Config::MAIN_BBA_BUILTIN_DNS), Config::Get(Config::MAIN_BBA_BUILTIN_IP));
     INFO_LOG_FMT(SP1, "Created Built in network interface.");
+    break;
+  case BBADeviceType::IPC:
+    mac_addr = Common::GenerateMacAddress(Common::MACConsumer::BBA);  // Always randomize
+    m_network_interface = std::make_unique<IPCBBAInterface>(this);
+    INFO_LOG_FMT(SP1, "Created IPC-based network interface.");
     break;
   case BBADeviceType::XLINK:
     // TODO start BBA with network link down, bring it up after "connected" response from XLink
@@ -143,9 +146,7 @@ void CEXIETHERNET::ImmWrite(u32 data, u32 size)
     if (transfer.address == BBA_IOB && transfer.region == transfer.MX)
     {
       ERROR_LOG_FMT(SP1,
-                    "Usage of BBA_IOB indicates that the rx packet descriptor has been corrupted. "
-                    "Killing Dolphin...");
-      std::exit(0);
+                    "Usage of BBA_IOB indicates that the rx packet descriptor has been corrupted.");
     }
 
     // transfer has been setup
@@ -234,7 +235,7 @@ void CEXIETHERNET::DMAWrite(u32 addr, u32 size)
       transfer.address == BBA_WRTXFIFOD)
   {
     auto& memory = m_system.GetMemory();
-    DirectFIFOWrite(memory.GetPointer(addr), size);
+    DirectFIFOWrite(memory.GetPointerForRange(addr, size), size);
   }
   else
   {
@@ -434,7 +435,11 @@ void CEXIETHERNET::DirectFIFOWrite(const u8* data, u32 size)
   // GMAC instead of finagling with packet descriptors and such
   u16* tx_fifo_count = (u16*)&mBbaMem[BBA_TXFIFOCNT];
 
-  memcpy(tx_fifo.get() + *tx_fifo_count, data, size);
+  if (data != nullptr && *tx_fifo_count < BBA_TXFIFO_SIZE)
+  {
+    const u32 max_size = BBA_TXFIFO_SIZE - *tx_fifo_count;
+    memcpy(tx_fifo.get() + *tx_fifo_count, data, std::min(size, max_size));
+  }
 
   *tx_fifo_count += size;
   // TODO: not sure this mask is correct.
@@ -446,7 +451,7 @@ void CEXIETHERNET::DirectFIFOWrite(const u8* data, u32 size)
 void CEXIETHERNET::SendFromDirectFIFO()
 {
   const u8* frame = tx_fifo.get();
-  const u16 size = Common::BitCastPtr<u16>(&mBbaMem[BBA_TXFIFOCNT]);
+  const u16 size = std::min<u16>(BBA_TXFIFO_SIZE, Common::BitCastPtr<u16>(&mBbaMem[BBA_TXFIFOCNT]));
   if (m_network_interface->SendFrame(frame, size))
     m_system.GetPowerPC().GetDebugInterface().NetworkLogger()->LogBBA(frame, size);
 }

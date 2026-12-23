@@ -12,16 +12,15 @@
 #include "Common/ChunkFile.h"
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
-#include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
 
+#include "Core/AchievementManager.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
+#include "Core/Host.h"
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
-#include "Core/GeckoCodeConfig.h"
-#include "Core.h"
 
 namespace Gecko
 {
@@ -32,27 +31,9 @@ bool operator==(const GeckoCode& lhs, const GeckoCode& rhs)
   return lhs.codes == rhs.codes;
 }
 
-bool operator!=(const GeckoCode& lhs, const GeckoCode& rhs)
-{
-  return !operator==(lhs, rhs);
-}
-
 bool operator==(const GeckoCode::Code& lhs, const GeckoCode::Code& rhs)
 {
   return std::tie(lhs.address, lhs.data) == std::tie(rhs.address, rhs.data);
-}
-
-bool operator!=(const GeckoCode::Code& lhs, const GeckoCode::Code& rhs)
-{
-  return !operator==(lhs, rhs);
-}
-
-// return true if a code exists
-bool GeckoCode::Exist(u32 address, u32 data) const
-{
-  return std::find_if(codes.begin(), codes.end(), [&](const Code& code) {
-           return code.address == address && code.data == data;
-         }) != codes.end();
 }
 
 enum class Installation
@@ -68,43 +49,30 @@ static std::vector<GeckoCode> s_active_codes;
 static std::vector<GeckoCode> s_synced_codes;
 static std::mutex s_active_codes_lock;
 
-void SetActiveCodes(std::span<const GeckoCode> gcodes)
+size_t CountEnabledCodes()
+{
+  if (!Config::AreCheatsEnabled())
+    return 0;
+
+  std::lock_guard guard(s_active_codes_lock);
+  return s_active_codes.size();
+}
+
+void SetActiveCodes(std::span<const GeckoCode> gcodes, const std::string& game_id, u16 revision)
 {
   std::lock_guard lk(s_active_codes_lock);
 
   s_active_codes.clear();
-
-  std::optional<std::vector<std::string>> tagset_gecko_string = Core::GetTagSetGeckoString();
-
-  if (Core::isTagSetActive() == false)
+  if (Config::AreCheatsEnabled())
   {
     s_active_codes.reserve(gcodes.size());
-    std::copy_if(gcodes.begin(), gcodes.end(), std::back_inserter(s_active_codes),
-                 [](const GeckoCode& code) { return code.enabled || code.built_in_code; });
-  }
-  else
-  {
-    s_active_codes.reserve(gcodes.size());
-    std::copy_if(gcodes.begin(), gcodes.end(), std::back_inserter(s_active_codes),
-                 [](const GeckoCode& code) { return code.built_in_code; });
 
-    if (tagset_gecko_string.has_value())
-    {
-      GeckoCode gcode;
-      for (auto& line : tagset_gecko_string.value())
-      {
-        GeckoCode::Code new_code;
-        // TODO: support options
-        if (std::optional<GeckoCode::Code> code = DeserializeLine(line))
-          new_code = *code;
-        else
-          new_code.original_line = line;
-        gcode.codes.push_back(new_code);
-      }
-      s_active_codes.push_back(gcode);
-    }
+    const auto should_be_activated = [&game_id, &revision](const GeckoCode& code) {
+      return AchievementManager::GetInstance().ShouldGeckoCodeBeActivated(code, game_id, revision);
+    };
+    std::copy_if(gcodes.begin(), gcodes.end(), std::back_inserter(s_active_codes),
+                 should_be_activated);
   }
-
   s_active_codes.shrink_to_fit();
 
   s_code_handler_installed = Installation::Uninstalled;
@@ -131,11 +99,12 @@ std::vector<GeckoCode> SetAndReturnActiveCodes(std::span<const GeckoCode> gcodes
   std::lock_guard lk(s_active_codes_lock);
 
   s_active_codes.clear();
-  
-  s_active_codes.reserve(gcodes.size());
-  std::copy_if(gcodes.begin(), gcodes.end(), std::back_inserter(s_active_codes),
-                [](const GeckoCode& code) { return code.enabled; });
-  
+  if (Config::AreCheatsEnabled())
+  {
+    s_active_codes.reserve(gcodes.size());
+    std::copy_if(gcodes.begin(), gcodes.end(), std::back_inserter(s_active_codes),
+                 [](const GeckoCode& code) { return code.enabled; });
+  }
   s_active_codes.shrink_to_fit();
 
   s_code_handler_installed = Installation::Uninstalled;
@@ -169,71 +138,31 @@ static Installation InstallCodeHandlerLocked(const Core::CPUThreadGuard& guard)
 
   // Install code handler
   for (u32 i = 0; i < data.size(); ++i)
-    PowerPC::MMU::HostWrite_U8(guard, data[i], INSTALLER_BASE_ADDRESS + i);
+    PowerPC::MMU::HostWrite<u8>(guard, data[i], INSTALLER_BASE_ADDRESS + i);
 
   // Patch the code handler to the current system type (Gamecube/Wii)
   for (u32 h = 0; h < data.length(); h += 4)
   {
     // Patch MMIO address
-    if (PowerPC::MMU::HostRead_U32(guard, INSTALLER_BASE_ADDRESS + h) ==
+    if (PowerPC::MMU::HostRead<u32>(guard, INSTALLER_BASE_ADDRESS + h) ==
         (0x3f000000u | ((mmio_addr ^ 1) << 8)))
     {
       NOTICE_LOG_FMT(ACTIONREPLAY, "Patching MMIO access at {:08x}", INSTALLER_BASE_ADDRESS + h);
-      PowerPC::MMU::HostWrite_U32(guard, 0x3f000000u | mmio_addr << 8, INSTALLER_BASE_ADDRESS + h);
+      PowerPC::MMU::HostWrite<u32>(guard, 0x3f000000u | mmio_addr << 8, INSTALLER_BASE_ADDRESS + h);
     }
   }
 
-  u32 codelist_base_address = INSTALLER_BASE_ADDRESS + static_cast<u32>(data.size()) - CODE_SIZE;
-  u32 codelist_end_address = INSTALLER_END_ADDRESS;
-
-  u32 gecko_end = PowerPC::MMU::HostRead_U32(guard, 0x80000034);
-  u32 total_bytes = 0;
-  for (const GeckoCode& code : s_active_codes)
-    total_bytes += static_cast<u32>(code.codes.size()) * CODE_SIZE;
-
-  // A big list would overwrite the BI2 header the game reads at boot, so put it below BI2.
-  // Smaller lists stay where they always were.
-  constexpr u32 LIST_OVERHEAD = 0x10;  // 0x10 padding is required. if you remove it the last code in the list won't be added. don't ask questions
-  constexpr u32 BI2_HEADER_SIZE = 0x28;
-  const u32 list_bytes = total_bytes + LIST_OVERHEAD;
-  const u32 bi2 = PowerPC::MMU::HostRead_U32(guard, 0x800000F4);
-  if (PowerPC::MMU::HostIsRAMAddress(guard, bi2) && bi2 < gecko_end &&
-      gecko_end - bi2 < u64{list_bytes} + BI2_HEADER_SIZE)
-  {
-    NOTICE_LOG_FMT(ACTIONREPLAY,
-                   "Codelist ({} bytes) would overwrite the BI2 header at {:08x}; placing it "
-                   "below BI2",
-                   total_bytes, bi2);
-    gecko_end = bi2;
-  }
-  if (gecko_end < INSTALLER_END_ADDRESS || list_bytes > gecko_end - INSTALLER_END_ADDRESS)
-  {
-    ERROR_LOG_FMT(ACTIONREPLAY, "Could not enable cheats: the Gecko code list ({} bytes) does not "
-                  "fit in memory below {:08x}.", total_bytes, gecko_end);
-    return Installation::Failed;
-  }
-  if (total_bytes >= 0x100000)
-  {
-    WARN_LOG_FMT(ACTIONREPLAY, "The Gecko code list is very large ({} KiB) and uses game memory.",
-                 total_bytes / 1024);
-  }
-  codelist_base_address = gecko_end - list_bytes;
-  codelist_end_address = gecko_end;
-  PowerPC::MMU::HostWrite_U32(guard, codelist_base_address, 0x80000034);
-  NOTICE_LOG_FMT(ACTIONREPLAY, "Codelist size: {:08x}", total_bytes);
-  NOTICE_LOG_FMT(ACTIONREPLAY, "Codelist base: {:08x}", codelist_base_address);
-  NOTICE_LOG_FMT(ACTIONREPLAY, "Codelist end:  {:08x}", codelist_end_address);
-
-  PowerPC::MMU::HostWrite_U32(guard, ((codelist_base_address & 0xFFFF0000) >> 16 ) + 0x3DE00000, 0x80001904);
-  PowerPC::MMU::HostWrite_U32(guard, (codelist_base_address & 0x0000FFFF) + 0x61EF0000, 0x80001908);
+  const u32 codelist_base_address =
+      INSTALLER_BASE_ADDRESS + static_cast<u32>(data.size()) - CODE_SIZE;
+  const u32 codelist_end_address = INSTALLER_END_ADDRESS;
 
   // Write a magic value to 'gameid' (codehandleronly does not actually read this).
   // This value will be read back and modified over time by HLE_Misc::GeckoCodeHandlerICacheFlush.
-  PowerPC::MMU::HostWrite_U32(guard, MAGIC_GAMEID, INSTALLER_BASE_ADDRESS);
+  PowerPC::MMU::HostWrite<u32>(guard, MAGIC_GAMEID, INSTALLER_BASE_ADDRESS);
 
   // Create GCT in memory
-  PowerPC::MMU::HostWrite_U32(guard, 0x00d0c0de, codelist_base_address);
-  PowerPC::MMU::HostWrite_U32(guard, 0x00d0c0de, codelist_base_address + 4);
+  PowerPC::MMU::HostWrite<u32>(guard, 0x00d0c0de, codelist_base_address);
+  PowerPC::MMU::HostWrite<u32>(guard, 0x00d0c0de, codelist_base_address + 4);
 
   // Each code is 8 bytes (2 words) wide. There is a starter code and an end code.
   const u32 start_address = codelist_base_address + CODE_SIZE;
@@ -256,8 +185,8 @@ static Installation InstallCodeHandlerLocked(const Core::CPUThreadGuard& guard)
 
     for (const GeckoCode::Code& code : active_code.codes)
     {
-      PowerPC::MMU::HostWrite_U32(guard, code.address, next_address);
-      PowerPC::MMU::HostWrite_U32(guard, code.data, next_address + 4);
+      PowerPC::MMU::HostWrite<u32>(guard, code.address, next_address);
+      PowerPC::MMU::HostWrite<u32>(guard, code.data, next_address + 4);
       next_address += CODE_SIZE;
     }
   }
@@ -266,23 +195,22 @@ static Installation InstallCodeHandlerLocked(const Core::CPUThreadGuard& guard)
                end_address - start_address);
 
   // Stop code. Tells the handler that this is the end of the list.
-  PowerPC::MMU::HostWrite_U32(guard, 0xF0000000, next_address);
-  PowerPC::MMU::HostWrite_U32(guard, 0x00000000, next_address + 4);
-  PowerPC::MMU::HostWrite_U32(guard, 0, HLE_TRAMPOLINE_ADDRESS);
+  PowerPC::MMU::HostWrite<u32>(guard, 0xF0000000, next_address);
+  PowerPC::MMU::HostWrite<u32>(guard, 0x00000000, next_address + 4);
+  PowerPC::MMU::HostWrite<u32>(guard, 0, HLE_TRAMPOLINE_ADDRESS);
 
   // Turn on codes
-  PowerPC::MMU::HostWrite_U8(guard, 1, INSTALLER_BASE_ADDRESS + 7);
+  PowerPC::MMU::HostWrite<u8>(guard, 1, INSTALLER_BASE_ADDRESS + 7);
 
   // Invalidate the icache and any asm codes
   auto& ppc_state = guard.GetSystem().GetPPCState();
+  auto& memory = guard.GetSystem().GetMemory();
+  auto& jit_interface = guard.GetSystem().GetJitInterface();
   for (u32 j = 0; j < (INSTALLER_END_ADDRESS - INSTALLER_BASE_ADDRESS); j += 32)
   {
-    ppc_state.iCache.Invalidate(INSTALLER_BASE_ADDRESS + j);
+    ppc_state.iCache.Invalidate(memory, jit_interface, INSTALLER_BASE_ADDRESS + j);
   }
-  for (u32 j = 0; j < (codelist_end_address - codelist_base_address); j += 32)
-  {
-    ppc_state.iCache.Invalidate(codelist_base_address + j);
-  }
+  Host_JitCacheInvalidation();
   return Installation::Installed;
 }
 
@@ -307,6 +235,9 @@ void Shutdown()
 
 void RunCodeHandler(const Core::CPUThreadGuard& guard)
 {
+  if (!Config::AreCheatsEnabled())
+    return;
+
   // NOTE: Need to release the lock because of GUI deadlocks with PanicAlert in HostWrite_*
   {
     std::lock_guard codes_lock(s_active_codes_lock);
@@ -339,18 +270,18 @@ void RunCodeHandler(const Core::CPUThreadGuard& guard)
   ppc_state.gpr[1] -= 8;                          // Fake stack frame for codehandler
   ppc_state.gpr[1] &= 0xFFFFFFF0;                 // Align stack to 16bytes
   u32 SP = ppc_state.gpr[1];                      // Stack Pointer
-  PowerPC::MMU::HostWrite_U32(guard, SP + 8, SP);
+  PowerPC::MMU::HostWrite<u32>(guard, SP + 8, SP);
   // SP + 4 is reserved for the codehandler to save LR to the stack.
-  PowerPC::MMU::HostWrite_U32(guard, SFP, SP + 8);  // Real stack frame
-  PowerPC::MMU::HostWrite_U32(guard, ppc_state.pc, SP + 12);
-  PowerPC::MMU::HostWrite_U32(guard, LR(ppc_state), SP + 16);
-  PowerPC::MMU::HostWrite_U32(guard, ppc_state.cr.Get(), SP + 20);
+  PowerPC::MMU::HostWrite<u32>(guard, SFP, SP + 8);  // Real stack frame
+  PowerPC::MMU::HostWrite<u32>(guard, ppc_state.pc, SP + 12);
+  PowerPC::MMU::HostWrite<u32>(guard, LR(ppc_state), SP + 16);
+  PowerPC::MMU::HostWrite<u32>(guard, ppc_state.cr.Get(), SP + 20);
   // Registers FPR0->13 are volatile
   for (u32 i = 0; i < 14; ++i)
   {
-    PowerPC::MMU::HostWrite_U64(guard, ppc_state.ps[i].PS0AsU64(), SP + 24 + 2 * i * sizeof(u64));
-    PowerPC::MMU::HostWrite_U64(guard, ppc_state.ps[i].PS1AsU64(),
-                                SP + 24 + (2 * i + 1) * sizeof(u64));
+    PowerPC::MMU::HostWrite<u64>(guard, ppc_state.ps[i].PS0AsU64(), SP + 24 + 2 * i * sizeof(u64));
+    PowerPC::MMU::HostWrite<u64>(guard, ppc_state.ps[i].PS1AsU64(),
+                                 SP + 24 + (2 * i + 1) * sizeof(u64));
   }
   DEBUG_LOG_FMT(ACTIONREPLAY,
                 "GeckoCodes: Initiating phantom branch-and-link. "

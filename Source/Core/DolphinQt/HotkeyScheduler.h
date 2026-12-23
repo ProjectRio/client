@@ -16,7 +16,7 @@ class HotkeyScheduler : public QObject
   Q_OBJECT
 public:
   explicit HotkeyScheduler();
-  ~HotkeyScheduler();
+  ~HotkeyScheduler() override;
 
   void Start();
   void Stop();
@@ -28,8 +28,6 @@ signals:
   void ExitHotkey();
   void UnlockCursor();
   void ActivateChat();
-  void ChatSnapLeft();
-  void ChatSnapRight();
   void RequestGolfControl();
   void FullScreenHotkey();
   void StopHotkey();
@@ -55,6 +53,9 @@ signals:
   void ExportRecording();
   void ToggleReadOnlyMode();
   void ConnectWiiRemote(int id);
+#ifdef USE_RETRO_ACHIEVEMENTS
+  void OpenAchievements();
+#endif  // USE_RETRO_ACHIEVEMENTS
 
   void Step();
   void StepOver();

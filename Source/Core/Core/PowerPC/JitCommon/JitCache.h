@@ -5,19 +5,21 @@
 
 #include <array>
 #include <bitset>
+#include <chrono>
 #include <cstring>
 #include <functional>
 #include <map>
 #include <memory>
-#include <set>
 #include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 #include "Common/CommonTypes.h"
+#include "Common/RangeSet.h"
 #include "Core/HW/Memmap.h"
 #include "Core/PowerPC/Gekko.h"
+#include "Core/PowerPC/PPCAnalyst.h"
 
 class JitBase;
 
@@ -43,9 +45,6 @@ struct JitBlockData
   // and valid_block in particular). This is useful because of
   // of the way the instruction cache works on PowerPC.
   u32 physicalAddress;
-  // The number of bytes of JIT'ed code contained in this block. Mostly
-  // useful for logging.
-  u32 codeSize;
   // The number of PPC instructions represented by this block. Mostly
   // useful for logging.
   u32 originalSize;
@@ -64,6 +63,27 @@ static_assert(std::is_standard_layout_v<JitBlockData>, "JitBlockData must have a
 // address.
 struct JitBlock : public JitBlockData
 {
+  // Software profiling data for JIT block.
+  struct ProfileData
+  {
+    using Clock = std::chrono::steady_clock;
+
+    static void BeginProfiling(ProfileData* data);
+    static void EndProfiling(ProfileData* data, u32 downcount_amount);
+
+    std::size_t run_count = 0;
+    u64 cycles_spent = 0;
+    Clock::duration time_spent = {};
+
+  private:
+    Clock::time_point time_start;
+  };
+
+  explicit JitBlock(bool profiling_enabled)
+      : profile_data(profiling_enabled ? std::make_unique<ProfileData>() : nullptr)
+  {
+  }
+
   bool OverlapsPhysicalRange(u32 address, u32 length) const;
 
   // Information about exits to a known address from this block.
@@ -81,17 +101,13 @@ struct JitBlock : public JitBlockData
   std::vector<LinkData> linkData;
 
   // This set stores all physical addresses of all occupied instructions.
-  std::set<u32> physical_addresses;
+  Common::RangeSet<u32> physical_addresses;
 
-  // Block profiling data, structure is inlined in Jit.cpp
-  struct ProfileData
-  {
-    u64 ticCounter;
-    u64 downcountCounter;
-    u64 runCount;
-    u64 ticStart;
-    u64 ticStop;
-  } profile_data = {};
+  // This is only available when debugging is enabled. It is a trimmed-down copy of the
+  // PPCAnalyst::CodeBuffer used to recompile this block, including repeat instructions.
+  std::vector<std::pair<u32, UGeckoInstruction>> original_buffer;
+
+  std::unique_ptr<ProfileData> profile_data;
 };
 
 typedef void (*CompiledCode)();
@@ -146,10 +162,14 @@ public:
   // Code Cache
   u8** GetEntryPoints();
   JitBlock** GetFastBlockMapFallback();
-  void RunOnBlocks(std::function<void(const JitBlock&)> f);
+  void RunOnBlocks(const Core::CPUThreadGuard& guard,
+                   const std::function<void(const JitBlock&)>& f) const;
+  void WipeBlockProfilingData(const Core::CPUThreadGuard& guard);
+  std::size_t GetBlockCount() const { return block_map.size(); }
 
   JitBlock* AllocateBlock(u32 em_address);
-  void FinalizeBlock(JitBlock& block, bool block_link, const std::set<u32>& physical_addresses);
+  void FinalizeBlock(JitBlock& block, bool block_link, const PPCAnalyst::CodeBlock& code_block,
+                     const PPCAnalyst::CodeBuffer& code_buffer);
 
   // Look for the block in the slow but accurate way.
   // This function shall be used if FastLookupIndexForAddress() failed.
@@ -165,6 +185,7 @@ public:
   void InvalidateICache(u32 address, u32 length, bool forced);
   void InvalidateICacheLine(u32 address);
   void ErasePhysicalRange(u32 address, u32 length);
+  void EraseSingleBlock(const JitBlock& block);
 
   u32* GetBlockBitSet() const;
 
@@ -198,7 +219,8 @@ private:
   // Range of overlapping code indexed by a masked physical address.
   // This is used for invalidation of memory regions. The range is grouped
   // in macro blocks of each 0x100 bytes.
-  static constexpr u32 BLOCK_RANGE_MAP_ELEMENTS = 0x100;
+  static constexpr u32 BLOCK_RANGE_SIZE = 0x100;
+  static constexpr u32 BLOCK_RANGE_MAP_MASK = ~(BLOCK_RANGE_SIZE - 1);
   std::map<u32, std::unordered_set<JitBlock*>> block_range_map;
 
   // This bitsets shows which cachelines overlap with any blocks.
@@ -209,7 +231,7 @@ private:
   // It is used by the assembly dispatcher to quickly
   // know where to jump based on pc and msr bits.
   Common::LazyMemoryRegion m_entry_points_arena;
-  u8** m_entry_points_ptr = 0;
+  u8** m_entry_points_ptr = nullptr;
 
   // An alternative for the above but without a shm segment
   // in case the shm memory region couldn't be allocated.

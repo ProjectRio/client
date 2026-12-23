@@ -13,6 +13,7 @@
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
+#include "Core/Debugger/BranchWatch.h"
 #include "Core/HW/DSP.h"
 #include "Core/HW/MMIO.h"
 #include "Core/HW/Memmap.h"
@@ -125,11 +126,11 @@ void JitArm64::SafeLoadToReg(u32 dest, s32 addr, s32 offsetReg, u32 flags, s32 o
   BitSet32 regs_in_use = gpr.GetCallerSavedUsed();
   BitSet32 fprs_in_use = fpr.GetCallerSavedUsed();
   if (!update || early_update)
-    regs_in_use[DecodeReg(ARM64Reg::W1)] = 0;
+    regs_in_use[DecodeReg(ARM64Reg::W1)] = false;
   if (jo.memcheck || !jo.fastmem)
-    regs_in_use[DecodeReg(ARM64Reg::W0)] = 0;
+    regs_in_use[DecodeReg(ARM64Reg::W0)] = false;
   if (!jo.memcheck)
-    regs_in_use[DecodeReg(dest_reg)] = 0;
+    regs_in_use[DecodeReg(dest_reg)] = false;
 
   u32 access_size = BackPatchInfo::GetFlagSize(flags);
   u32 mmio_address = 0;
@@ -144,9 +145,9 @@ void JitArm64::SafeLoadToReg(u32 dest, s32 addr, s32 offsetReg, u32 flags, s32 o
   }
   else if (mmio_address)
   {
-    regs_in_use[DecodeReg(ARM64Reg::W1)] = 0;
-    regs_in_use[DecodeReg(ARM64Reg::W30)] = 0;
-    regs_in_use[DecodeReg(dest_reg)] = 0;
+    regs_in_use[DecodeReg(ARM64Reg::W1)] = false;
+    regs_in_use[DecodeReg(ARM64Reg::W30)] = false;
+    regs_in_use[DecodeReg(dest_reg)] = false;
     MMIOLoadToReg(m_system, m_system.GetMemory().GetMMIOMapping(), this, &m_float_emit, regs_in_use,
                   fprs_in_use, dest_reg, mmio_address, flags);
     addr_reg_set = false;
@@ -180,7 +181,8 @@ void JitArm64::SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s
   if (!jo.fastmem)
     gpr.Lock(ARM64Reg::W0);
 
-  ARM64Reg RS = gpr.R(value);
+  // Don't materialize zero.
+  ARM64Reg RS = gpr.IsImm(value, 0) ? ARM64Reg::WZR : gpr.R(value);
 
   ARM64Reg reg_dest = ARM64Reg::INVALID_REG;
   ARM64Reg reg_off = ARM64Reg::INVALID_REG;
@@ -271,11 +273,11 @@ void JitArm64::SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s
 
   BitSet32 regs_in_use = gpr.GetCallerSavedUsed();
   BitSet32 fprs_in_use = fpr.GetCallerSavedUsed();
-  regs_in_use[DecodeReg(ARM64Reg::W1)] = 0;
+  regs_in_use[DecodeReg(ARM64Reg::W1)] = false;
   if (!update || early_update)
-    regs_in_use[DecodeReg(ARM64Reg::W2)] = 0;
+    regs_in_use[DecodeReg(ARM64Reg::W2)] = false;
   if (!jo.fastmem)
-    regs_in_use[DecodeReg(ARM64Reg::W0)] = 0;
+    regs_in_use[DecodeReg(ARM64Reg::W0)] = false;
 
   u32 access_size = BackPatchInfo::GetFlagSize(flags);
   u32 mmio_address = 0;
@@ -315,10 +317,10 @@ void JitArm64::SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s
   }
   else if (mmio_address)
   {
-    regs_in_use[DecodeReg(ARM64Reg::W1)] = 0;
-    regs_in_use[DecodeReg(ARM64Reg::W2)] = 0;
-    regs_in_use[DecodeReg(ARM64Reg::W30)] = 0;
-    regs_in_use[DecodeReg(RS)] = 0;
+    regs_in_use[DecodeReg(ARM64Reg::W1)] = false;
+    regs_in_use[DecodeReg(ARM64Reg::W2)] = false;
+    regs_in_use[DecodeReg(ARM64Reg::W30)] = false;
+    regs_in_use[DecodeReg(RS)] = false;
     MMIOWriteRegToAddr(m_system, m_system.GetMemory().GetMMIOMapping(), this, &m_float_emit,
                        regs_in_use, fprs_in_use, RS, mmio_address, flags);
     addr_reg_set = false;
@@ -537,9 +539,12 @@ void JitArm64::lmw(UGeckoInstruction inst)
   else
     ADDI2R(addr_reg, gpr.R(a), offset, addr_reg);
 
-  ARM64Reg addr_base_reg = a_is_addr_base_reg ? ARM64Reg::INVALID_REG : gpr.GetReg();
+  Arm64RegCache::ScopedARM64Reg addr_base_reg;
   if (!a_is_addr_base_reg)
+  {
+    addr_base_reg = gpr.GetScopedReg();
     MOV(addr_base_reg, addr_reg);
+  }
 
   BitSet32 gprs_to_discard{};
   if (!jo.memcheck)
@@ -554,26 +559,11 @@ void JitArm64::lmw(UGeckoInstruction inst)
     }
   }
 
-  BitSet32 gprs_to_flush = ~js.op->gprInUse & BitSet32(0xFFFFFFFFU << d);
-  if (!js.op->gprInUse[a])
-  {
-    if (!a_is_addr_base_reg)
-    {
-      gprs_to_flush[a] = true;
-    }
-    else
-    {
-      gprs_to_flush[a] = false;
+  BitSet32 gprs_to_undirty = ~js.op->gprWillBeWritten & BitSet32(0xFFFFFFFFU << d);
 
-      if (a + 1 == d && (std::countr_one((~js.op->gprInUse).m_val >> a) & 1) == 0)
-      {
-        // In this situation, we can save one store instruction by flushing GPR d together with GPR
-        // a, but we shouldn't flush GPR a until the end of the PPC instruction. Therefore, let's
-        // also wait with flushing GPR d until the end of the PPC instruction.
-        gprs_to_flush[d] = false;
-      }
-    }
-  }
+  BitSet32 gprs_to_flush = ~(js.op->gprWillBeWritten | js.op->gprWillBeRead);
+  if (a_is_addr_base_reg)
+    gprs_to_flush[a] = false;
 
   // TODO: This doesn't handle rollback on DSI correctly
   constexpr u32 flags = BackPatchInfo::FLAG_LOAD | BackPatchInfo::FLAG_SIZE_32;
@@ -589,11 +579,11 @@ void JitArm64::lmw(UGeckoInstruction inst)
 
     BitSet32 regs_in_use = gpr.GetCallerSavedUsed();
     BitSet32 fprs_in_use = fpr.GetCallerSavedUsed();
-    regs_in_use[DecodeReg(addr_reg)] = 0;
+    regs_in_use[DecodeReg(addr_reg)] = false;
     if (jo.memcheck || !jo.fastmem)
-      regs_in_use[DecodeReg(ARM64Reg::W0)] = 0;
+      regs_in_use[DecodeReg(ARM64Reg::W0)] = false;
     if (!jo.memcheck)
-      regs_in_use[DecodeReg(dest_reg)] = 0;
+      regs_in_use[DecodeReg(dest_reg)] = false;
 
     EmitBackpatchRoutine(flags, MemAccessMode::Auto, dest_reg, EncodeRegTo64(addr_reg), regs_in_use,
                          fprs_in_use);
@@ -609,26 +599,26 @@ void JitArm64::lmw(UGeckoInstruction inst)
     {
       gpr.DiscardRegisters(BitSet32{int(i)});
     }
-    else if (gprs_to_flush[i])
+    else if (gprs_to_undirty[i])
     {
-      BitSet32 gprs_to_flush_this_time{};
-      if (i != 0 && gprs_to_flush[i - 1])
-        gprs_to_flush_this_time = BitSet32{int(i - 1), int(i)};
-      else if (i == 31 || !gprs_to_flush[i + 1])
-        gprs_to_flush_this_time = BitSet32{int(i)};
+      BitSet32 gprs_to_undirty_this_time{};
+      if (i != 0 && gprs_to_undirty[i - 1])
+        gprs_to_undirty_this_time = BitSet32{int(i - 1), int(i)};
+      else if (i == 31 || !gprs_to_undirty[i + 1])
+        gprs_to_undirty_this_time = BitSet32{int(i)};
       else
         continue;
 
-      gpr.StoreRegisters(gprs_to_flush_this_time);
-      gprs_to_flush &= ~gprs_to_flush_this_time;
+      gpr.FlushRegisters(gprs_to_undirty_this_time, FlushMode::Undirty, ARM64Reg::INVALID_REG);
+      gpr.FlushRegisters(gprs_to_undirty_this_time & gprs_to_flush, FlushMode::Full,
+                         ARM64Reg::INVALID_REG);
+      gprs_to_undirty &= ~gprs_to_undirty_this_time;
     }
   }
 
   gpr.Unlock(ARM64Reg::W1, ARM64Reg::W30);
   if (jo.memcheck || !jo.fastmem)
     gpr.Unlock(ARM64Reg::W0);
-  if (!a_is_addr_base_reg)
-    gpr.Unlock(addr_base_reg);
 }
 
 void JitArm64::stmw(UGeckoInstruction inst)
@@ -654,9 +644,12 @@ void JitArm64::stmw(UGeckoInstruction inst)
   else
     ADDI2R(addr_reg, gpr.R(a), offset, addr_reg);
 
-  ARM64Reg addr_base_reg = a_is_addr_base_reg ? ARM64Reg::INVALID_REG : gpr.GetReg();
+  Arm64GPRCache::ScopedARM64Reg addr_base_reg;
   if (!a_is_addr_base_reg)
+  {
+    addr_base_reg = gpr.GetScopedReg();
     MOV(addr_base_reg, addr_reg);
+  }
 
   BitSet32 gprs_to_discard{};
   if (!jo.memcheck)
@@ -671,27 +664,7 @@ void JitArm64::stmw(UGeckoInstruction inst)
     }
   }
 
-  const BitSet32 dirty_gprs_to_flush_unmasked = ~js.op->gprInUse & gpr.GetDirtyGPRs();
-  BitSet32 dirty_gprs_to_flush = dirty_gprs_to_flush_unmasked & BitSet32(0xFFFFFFFFU << s);
-  if (dirty_gprs_to_flush_unmasked[a])
-  {
-    if (!a_is_addr_base_reg)
-    {
-      dirty_gprs_to_flush[a] = true;
-    }
-    else
-    {
-      dirty_gprs_to_flush[a] = false;
-
-      if (a + 1 == s && (std::countr_one((~js.op->gprInUse).m_val >> a) & 1) == 0)
-      {
-        // In this situation, we can save one store instruction by flushing GPR s together with GPR
-        // a, but we shouldn't flush GPR a until the end of the PPC instruction. Therefore, let's
-        // also wait with flushing GPR s until the end of the PPC instruction.
-        dirty_gprs_to_flush[s] = false;
-      }
-    }
-  }
+  const BitSet32 gprs_to_flush = ~(js.op->gprWillBeRead | js.op->gprWillBeWritten);
 
   // TODO: This doesn't handle rollback on DSI correctly
   constexpr u32 flags = BackPatchInfo::FLAG_STORE | BackPatchInfo::FLAG_SIZE_32;
@@ -706,57 +679,32 @@ void JitArm64::stmw(UGeckoInstruction inst)
 
     BitSet32 regs_in_use = gpr.GetCallerSavedUsed();
     BitSet32 fprs_in_use = fpr.GetCallerSavedUsed();
-    regs_in_use[DecodeReg(ARM64Reg::W1)] = 0;
-    regs_in_use[DecodeReg(addr_reg)] = 0;
+    regs_in_use[DecodeReg(ARM64Reg::W1)] = false;
+    regs_in_use[DecodeReg(addr_reg)] = false;
     if (!jo.fastmem)
-      regs_in_use[DecodeReg(ARM64Reg::W0)] = 0;
+      regs_in_use[DecodeReg(ARM64Reg::W0)] = false;
 
     EmitBackpatchRoutine(flags, MemAccessMode::Auto, src_reg, EncodeRegTo64(addr_reg), regs_in_use,
                          fprs_in_use);
 
-    // To reduce register pressure and to avoid getting a pipeline-unfriendly long run of stores
-    // after this instruction, flush registers that would be flushed after this instruction anyway.
-    //
-    // We try to store two registers at a time when possible to let the register cache use STP.
+    // To reduce register pressure, flush registers that would be flushed after this instruction
+    // anyway.
     if (gprs_to_discard[i])
-    {
       gpr.DiscardRegisters(BitSet32{int(i)});
-    }
-    else if (dirty_gprs_to_flush[i])
-    {
-      BitSet32 gprs_to_flush_this_time{};
-      if (i != 0 && dirty_gprs_to_flush[i - 1])
-        gprs_to_flush_this_time = BitSet32{int(i - 1), int(i)};
-      else if (i == 31 || !dirty_gprs_to_flush[i + 1])
-        gprs_to_flush_this_time = BitSet32{int(i)};
-      else
-        continue;
-
-      gpr.StoreRegisters(gprs_to_flush_this_time);
-      dirty_gprs_to_flush &= ~gprs_to_flush_this_time;
-    }
-    else if (!js.op->gprInUse[i])
-    {
-      // If this register can be flushed but it isn't dirty, no store instruction will be emitted
-      // when flushing it, so it doesn't matter if we flush it together with another register or
-      // not. Let's just flush it in the simplest way possible.
-      gpr.StoreRegisters(BitSet32{int(i)});
-    }
+    else if (gprs_to_flush[i])
+      gpr.FlushRegisters(BitSet32{int(i)}, FlushMode::Full, ARM64Reg::INVALID_REG);
   }
 
   gpr.Unlock(ARM64Reg::W1, ARM64Reg::W2, ARM64Reg::W30);
   if (!jo.fastmem)
     gpr.Unlock(ARM64Reg::W0);
-  if (!a_is_addr_base_reg)
-    gpr.Unlock(addr_base_reg);
 }
 
 void JitArm64::dcbx(UGeckoInstruction inst)
 {
-  FALLBACK_IF(m_accurate_cpu_cache_enabled);
-
   INSTRUCTION_START
   JITDISABLE(bJITLoadStoreOff);
+  FALLBACK_IF(m_accurate_cpu_cache_enabled);
 
   u32 a = inst.RA, b = inst.RB;
 
@@ -769,18 +717,15 @@ void JitArm64::dcbx(UGeckoInstruction inst)
                          js.op[1].inst.RA_6 == b && js.op[1].inst.RD_2 == b &&
                          js.op[2].inst.hex == 0x4200fff8;
 
-  gpr.Lock(ARM64Reg::W0, ARM64Reg::W1);
-  if (make_loop)
-    gpr.Lock(ARM64Reg::W2);
+  constexpr ARM64Reg WA = ARM64Reg::W0, WB = ARM64Reg::W1, loop_counter = ARM64Reg::W2;
+  // Be careful, loop_counter is only locked when make_loop == true.
+  gpr.Lock(WA, WB);
 
-  ARM64Reg WA = ARM64Reg::W0;
-
-  if (make_loop)
-    gpr.BindToRegister(b, true);
-
-  ARM64Reg loop_counter = ARM64Reg::INVALID_REG;
   if (make_loop)
   {
+    gpr.Lock(loop_counter);
+    gpr.BindToRegister(b, true);
+
     // We'll execute somewhere between one single cacheline invalidation and however many are needed
     // to reduce the downcount to zero, never exceeding the amount requested by the game.
     // To stay consistent with the rest of the code we adjust the involved registers (CTR and Rb)
@@ -788,10 +733,8 @@ void JitArm64::dcbx(UGeckoInstruction inst)
     // bdnz afterwards! So if we invalidate a single cache line, we don't adjust the registers at
     // all, if we invalidate 2 cachelines we adjust the registers by one step, and so on.
 
-    ARM64Reg reg_cycle_count = gpr.GetReg();
-    ARM64Reg reg_downcount = gpr.GetReg();
-    loop_counter = ARM64Reg::W2;
-    ARM64Reg WB = ARM64Reg::W1;
+    const auto reg_cycle_count = gpr.GetScopedReg();
+    const auto reg_downcount = gpr.GetScopedReg();
 
     // Figure out how many loops we want to do.
     const u8 cycle_count_per_loop =
@@ -818,9 +761,8 @@ void JitArm64::dcbx(UGeckoInstruction inst)
     STR(IndexType::Unsigned, loop_counter, PPC_REG, PPCSTATE_OFF_SPR(SPR_CTR));
 
     // downcount -= (WA * reg_cycle_count)
-    MUL(WB, WA, reg_cycle_count);
+    MSUB(reg_downcount, WA, reg_cycle_count, reg_downcount);
     // ^ Note that this cannot overflow because it's limited by (downcount/cycle_count).
-    SUB(reg_downcount, reg_downcount, WB);
     STR(IndexType::Unsigned, reg_downcount, PPC_REG, PPCSTATE_OFF(downcount));
 
     SetJumpTarget(downcount_is_zero_or_negative);
@@ -828,11 +770,25 @@ void JitArm64::dcbx(UGeckoInstruction inst)
     // Load the loop_counter register with the amount of invalidations to execute.
     ADD(loop_counter, WA, 1);
 
-    gpr.Unlock(reg_cycle_count, reg_downcount);
+    if (IsBranchWatchEnabled())
+    {
+      const BitSet32 gpr_caller_save =
+          gpr.GetCallerSavedUsed() &
+          ~BitSet32{DecodeReg(WB), DecodeReg(reg_cycle_count), DecodeReg(reg_downcount)};
+      ABI_PushRegisters(gpr_caller_save);
+      const BitSet32 fpr_caller_save = fpr.GetCallerSavedUsed();
+      m_float_emit.ABI_PushRegisters(fpr_caller_save, ARM64Reg::X8);
+      const PPCAnalyst::CodeOp& op = js.op[2];
+      ABI_CallFunction(m_ppc_state.msr.IR ? &Core::BranchWatch::HitVirtualTrue_fk_n :
+                                            &Core::BranchWatch::HitPhysicalTrue_fk_n,
+                       &m_branch_watch, Core::FakeBranchWatchCollectionKey{op.address, op.branchTo},
+                       op.inst.hex, WA);
+      m_float_emit.ABI_PopRegisters(fpr_caller_save, ARM64Reg::X8);
+      ABI_PopRegisters(gpr_caller_save);
+    }
   }
 
-  ARM64Reg effective_addr = ARM64Reg::W1;
-  ARM64Reg physical_addr = gpr.GetReg();
+  constexpr ARM64Reg effective_addr = WB;
 
   if (a)
     ADD(effective_addr, gpr.R(a), gpr.R(b));
@@ -846,6 +802,8 @@ void JitArm64::dcbx(UGeckoInstruction inst)
     ADD(gpr.R(b), gpr.R(b), WA, ArithOption(WA, ShiftType::LSL, 5));  // Rb += (WA * 32)
   }
 
+  auto physical_addr = gpr.GetScopedReg();
+
   // Translate effective address to physical address.
   const u8* loop_start = GetCodePtr();
   FixupBranch bat_lookup_failed;
@@ -854,10 +812,14 @@ void JitArm64::dcbx(UGeckoInstruction inst)
     bat_lookup_failed =
         BATAddressLookup(physical_addr, effective_addr, WA, m_mmu.GetIBATTable().data());
     BFI(physical_addr, effective_addr, 0, PowerPC::BAT_INDEX_SHIFT);
+    // Check whether a JIT cache line needs to be invalidated.
+    LSR(physical_addr, physical_addr, 5 + 5);  // >> 5 for cache line size, >> 5 for width of bitset
+  }
+  else
+  {
+    LSR(physical_addr, effective_addr, 5 + 5);
   }
 
-  // Check whether a JIT cache line needs to be invalidated.
-  LSR(physical_addr, physical_addr, 5 + 5);  // >> 5 for cache line size, >> 5 for width of bitset
   MOVP2R(EncodeRegTo64(WA), GetBlockCache()->GetBlockBitSet());
   LDR(physical_addr, EncodeRegTo64(WA), ArithOption(EncodeRegTo64(physical_addr), true));
 
@@ -911,7 +873,7 @@ void JitArm64::dcbx(UGeckoInstruction inst)
   SwitchToNearCode();
   SetJumpTarget(near_addr);
 
-  gpr.Unlock(effective_addr, physical_addr, WA);
+  gpr.Unlock(WA, WB);
   if (make_loop)
     gpr.Unlock(loop_counter);
 }
@@ -1016,9 +978,9 @@ void JitArm64::dcbz(UGeckoInstruction inst)
 
   BitSet32 gprs_to_push = gpr.GetCallerSavedUsed();
   BitSet32 fprs_to_push = fpr.GetCallerSavedUsed();
-  gprs_to_push[DecodeReg(ARM64Reg::W1)] = 0;
+  gprs_to_push[DecodeReg(ARM64Reg::W1)] = false;
   if (!jo.fastmem)
-    gprs_to_push[DecodeReg(ARM64Reg::W0)] = 0;
+    gprs_to_push[DecodeReg(ARM64Reg::W0)] = false;
 
   EmitBackpatchRoutine(BackPatchInfo::FLAG_ZERO_256, MemAccessMode::Auto, ARM64Reg::W1,
                        EncodeRegTo64(addr_reg), gprs_to_push, fprs_to_push);

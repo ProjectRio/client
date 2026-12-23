@@ -18,7 +18,6 @@
 
 #include "Common/StringUtil.h"
 #include "Core/CheatSearch.h"
-#include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
 #include "Core/HW/Memmap.h"
 #include "Core/PowerPC/MMU.h"
@@ -39,7 +38,7 @@ Q_DECLARE_METATYPE(Cheats::DataType);
 
 void CheatSearchFactoryWidget::CreateWidgets()
 {
-  auto* layout = new QVBoxLayout();
+  auto* const layout = new QVBoxLayout{this};
 
   auto* address_space_group = new QGroupBox(tr("Address Space"));
   auto* address_space_layout = new QVBoxLayout();
@@ -123,8 +122,6 @@ void CheatSearchFactoryWidget::CreateWidgets()
   layout->addWidget(m_new_search);
 
   layout->addStretch();
-
-  setLayout(layout);
 }
 
 void CheatSearchFactoryWidget::ConnectWidgets()
@@ -157,8 +154,8 @@ void CheatSearchFactoryWidget::OnNewSearchClicked()
   PowerPC::RequestedAddressSpace address_space;
   if (m_standard_address_space->isChecked())
   {
-    const Core::State core_state = Core::GetState();
-    if (core_state != Core::State::Running && core_state != Core::State::Paused)
+    auto& system = Core::System::GetInstance();
+    if (!Core::IsRunning(system))
     {
       ModalMessageBox::warning(
           this, tr("No game running."),
@@ -166,7 +163,6 @@ void CheatSearchFactoryWidget::OnNewSearchClicked()
       return;
     }
 
-    auto& system = Core::System::GetInstance();
     auto& memory = system.GetMemory();
     memory_ranges.emplace_back(0x80000000, memory.GetRamSizeReal());
     if (system.IsWii())

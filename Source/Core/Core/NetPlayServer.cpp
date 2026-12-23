@@ -10,9 +10,10 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <ranges>
 #include <string>
+#include <string_view>
 #include <thread>
-#include <type_traits>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -23,7 +24,6 @@
 #include "Common/CommonPaths.h"
 #include "Common/ENet.h"
 #include "Common/FileUtil.h"
-#include "Common/HttpRequest.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 #include "Common/SFMLHelper.h"
@@ -31,6 +31,7 @@
 #include "Common/UPnP.h"
 #include "Common/Version.h"
 
+#include "Core/AchievementManager.h"
 #include "Core/ActionReplay.h"
 #include "Core/Boot/Boot.h"
 #include "Core/Config/GraphicsSettings.h"
@@ -49,13 +50,10 @@
 #endif
 #include "Core/HW/GCMemcard/GCMemcard.h"
 #include "Core/HW/GCMemcard/GCMemcardDirectory.h"
-#include "Core/HW/GCMemcard/GCMemcardRaw.h"
 #include "Core/HW/Sram.h"
 #include "Core/HW/WiiSave.h"
 #include "Core/HW/WiiSaveStructs.h"
 #include "Core/HW/WiimoteEmu/DesiredWiimoteState.h"
-#include "Core/HW/WiimoteEmu/WiimoteEmu.h"
-#include "Core/HW/WiimoteReal/WiimoteReal.h"
 #include "Core/IOS/ES/ES.h"
 #include "Core/IOS/FS/FileSystem.h"
 #include "Core/IOS/IOS.h"
@@ -63,12 +61,10 @@
 #include "Core/NetPlayClient.h"  //for NetPlayUI
 #include "Core/NetPlayCommon.h"
 #include "Core/SyncIdentifier.h"
-#include "Core/LocalPlayersConfig.h"
 
 #include "DiscIO/Enums.h"
 #include "DiscIO/RiivolutionPatcher.h"
 
-#include "InputCommon/ControllerEmu/ControlGroup/Attachments.h"
 #include "InputCommon/GCPadStatus.h"
 #include "InputCommon/InputConfig.h"
 
@@ -76,7 +72,6 @@
 
 #if !defined(_WIN32)
 #include <sys/socket.h>
-#include <sys/types.h>
 #ifdef __HAIKU__
 #define _BSD_SOURCE
 #include <bsd/ifaddrs.h>
@@ -84,20 +79,16 @@
 #include <ifaddrs.h>
 #endif
 #include <arpa/inet.h>
+#else
+#include <iphlpapi.h>
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #endif
-#include "Core.h"
 
 namespace NetPlay
 {
-static std::mutex crit_netplay_server;
-static NetPlayServer* netplay_server = nullptr;
-
 NetPlayServer::~NetPlayServer()
 {
-  {
-    std::lock_guard lk(crit_netplay_server);
-    netplay_server = nullptr;
-  }
   if (is_connected)
   {
     m_do_loop = false;
@@ -140,11 +131,6 @@ NetPlayServer::NetPlayServer(const u16 port, const bool forward_port, NetPlayUI*
   m_gba_config.fill({});
   m_wiimote_map.fill(0);
 
-  // Clear any netplay game options left over from a previous session in this process so a stale
-  // value can't apply before the host toggles/syncs them. The host's per-session checkbox state
-  // drives these via AdjustNightStadium/AdjustReplays.
-  Gecko::resetNetplayGameOptions();
-
   if (traversal_config.use_traversal)
   {
     if (!Common::EnsureTraversalClient(traversal_config.traversal_host,
@@ -180,12 +166,8 @@ NetPlayServer::NetPlayServer(const u16 port, const bool forward_port, NetPlayUI*
   {
     is_connected = true;
     m_do_loop = true;
-    {
-      std::lock_guard lk(crit_netplay_server);
-      netplay_server = this;
-    }
     m_thread = std::thread(&NetPlayServer::ThreadFunc, this);
-    m_target_buffer_size = 8;
+    m_target_buffer_size = 5;
     m_chunked_data_thread = std::thread(&NetPlayServer::ChunkedDataThreadFunc, this);
 
 #ifdef USE_UPNP
@@ -207,6 +189,12 @@ static void ClearPeerPlayerId(ENetPeer* peer)
     delete PeerPlayerId(peer);
     peer->data = nullptr;
   }
+}
+
+template <typename T>
+static bool IsValidPadIndex(const T& map_array, PadIndex index)
+{
+  return index >= 0 && static_cast<size_t>(index) < map_array.size();
 }
 
 void NetPlayServer::SetupIndex()
@@ -237,16 +225,9 @@ void NetPlayServer::SetupIndex()
   }
   else
   {
-    Common::HttpRequest request;
-    // ENet does not support IPv6, so IPv4 has to be used
-    request.UseIPv4();
-    Common::HttpRequest::Response response =
-        request.Get("https://ip.dolphin-emu.org/", {{"X-Is-Dolphin", "1"}});
-
-    if (!response.has_value())
+    session.server_id = GetExternalIPAddress();
+    if (session.server_id.empty())
       return;
-
-    session.server_id = std::string(response->begin(), response->end());
   }
 
   session.EncryptID(Config::Get(Config::NETPLAY_INDEX_PASSWORD));
@@ -302,8 +283,8 @@ void NetPlayServer::ThreadFunc()
         auto& e = m_async_queue.Front();
         if (e.target_mode == TargetMode::Only)
         {
-          if (m_players.find(e.target_pid) != m_players.end())
-            Send(m_players.at(e.target_pid).socket, e.packet, e.channel_id);
+          if (const auto it = m_players.find(e.target_pid); it != m_players.end())
+            Send(it->second.socket, e.packet, e.channel_id);
         }
         else
         {
@@ -345,7 +326,7 @@ void NetPlayServer::ThreadFunc()
 
           if (error != ConnectionError::NoError)
           {
-            INFO_LOG_FMT(NETPLAY, "Error {} initializing peer {:x}:{}", u8(error),
+            INFO_LOG_FMT(NETPLAY, "Error {} initializing peer {:x}:{}", static_cast<u8>(error),
                          netEvent.peer->address.host, netEvent.peer->address.port);
 
             sf::Packet spac;
@@ -410,7 +391,8 @@ void NetPlayServer::ThreadFunc()
         if (static_cast<int>(netEvent.type) == Common::ENet::SKIPPABLE_EVENT)
           INFO_LOG_FMT(NETPLAY, "enet_host_service: skippable packet event");
         else
-          ERROR_LOG_FMT(NETPLAY, "enet_host_service: unknown event type: {}", int(netEvent.type));
+          ERROR_LOG_FMT(NETPLAY, "enet_host_service: unknown event type: {}",
+                        static_cast<int>(netEvent.type));
         break;
       }
     }
@@ -427,10 +409,10 @@ void NetPlayServer::ThreadFunc()
   INFO_LOG_FMT(NETPLAY, "NetPlayServer shutting down.");
 
   // close listening socket and client sockets
-  for (auto& player_entry : m_players)
+  for (const auto& player_entry : std::views::values(m_players))
   {
-    ClearPeerPlayerId(player_entry.second.socket);
-    enet_peer_disconnect(player_entry.second.socket, 0);
+    ClearPeerPlayerId(player_entry.socket);
+    enet_peer_disconnect(player_entry.socket, 0);
   }
   m_players.clear();
 }
@@ -438,7 +420,7 @@ void NetPlayServer::ThreadFunc()
 static void SendSyncIdentifier(sf::Packet& spac, const SyncIdentifier& sync_identifier)
 {
   // We cast here due to a potential long vs long long mismatch
-  spac << static_cast<sf::Uint64>(sync_identifier.dol_elf_size);
+  spac << static_cast<u64>(sync_identifier.dol_elf_size);
 
   spac << sync_identifier.game_id;
   spac << sync_identifier.revision;
@@ -469,13 +451,11 @@ ConnectionError NetPlayServer::OnConnect(ENetPeer* incoming_connection, sf::Pack
 
   received_packet >> new_player.revision;
   received_packet >> new_player.name;
-  received_packet >> new_player.riokey;
-  // previous line was if (StringUTF8CodePointCount(LocalPlayers::m_online_player.username) > MAX_NAME_LENGTH) ??
-  // did i mean to use the user's name here and not the connecting player?
+
   if (StringUTF8CodePointCount(new_player.name) > MAX_NAME_LENGTH)
     return ConnectionError::NameTooLong;
 
-  // Update time in milliseconds of no acknoledgment of
+  // Update time in milliseconds of no acknowledgment of
   // sent packets before a connection is deemed disconnected
   enet_peer_timeout(incoming_connection, 0, PEER_TIMEOUT.count(), PEER_TIMEOUT.count());
 
@@ -485,7 +465,7 @@ ConnectionError NetPlayServer::OnConnect(ENetPeer* incoming_connection, sf::Pack
   AssignNewUserAPad(new_player);
 
   // tell other players a new player joined
-  SendResponseToAllPlayers(MessageID::PlayerJoin, new_player.pid, new_player.name, new_player.riokey,
+  SendResponseToAllPlayers(MessageID::PlayerJoin, new_player.pid, new_player.name,
                            new_player.revision);
 
   // tell new client they connected and their ID
@@ -506,31 +486,14 @@ ConnectionError NetPlayServer::OnConnect(ENetPeer* incoming_connection, sf::Pack
 
   SendResponseToPlayer(new_player, MessageID::HostInputAuthority, m_host_input_authority);
 
-  for (const auto& existing_player : m_players)
+  for (const auto& existing_player : std::views::values(m_players))
   {
-    SendResponseToPlayer(new_player, MessageID::PlayerJoin, existing_player.second.pid,
-                         existing_player.second.name, existing_player.second.riokey,
-                         existing_player.second.revision);
+    SendResponseToPlayer(new_player, MessageID::PlayerJoin, existing_player.pid,
+                         existing_player.name, existing_player.revision);
 
-    SendResponseToPlayer(new_player, MessageID::GameStatus, existing_player.second.pid,
-                         static_cast<u8>(existing_player.second.game_status));
+    SendResponseToPlayer(new_player, MessageID::GameStatus, existing_player.pid,
+                         static_cast<u8>(existing_player.game_status));
   }
-
-  // send Game Mode state
-  int tagset_id = m_tagset_id.has_value() ? m_tagset_id.value() : 0;
-  SendResponseToPlayer(new_player, MessageID::GameMode, m_tagset_id.has_value(), tagset_id);
-
-  // send night stadium state
-  SendResponseToPlayer(new_player, MessageID::NightStadium, m_current_night_value);
-
-  // send disable replays state
-  SendResponseToPlayer(new_player, MessageID::DisableReplays, m_current_disable_replays_value);
-
-  // send fast reset from HUD state
-  SendResponseToPlayer(new_player, MessageID::FastResetFromHUD, m_current_fast_reset_from_HUD_value);
-
-  // send input authority state
-  SendResponseToPlayer(new_player, MessageID::HostInputAuthority, m_host_input_authority);
 
   if (Config::Get(Config::NETPLAY_ENABLE_QOS))
     new_player.qos_session = Common::QoSSession(new_player.socket);
@@ -569,6 +532,21 @@ unsigned int NetPlayServer::OnDisconnect(const Client& player)
         break;
       }
     }
+
+    for (PlayerId& mapping : m_wiimote_map)
+    {
+      if (m_is_running && mapping == pid && pid != 1)
+      {
+        std::lock_guard lkg(m_crit.game);
+        m_is_running = false;
+
+        sf::Packet spac;
+        spac << MessageID::DisableGame;
+        // this thread doesn't need players lock
+        SendToClients(spac);
+        break;
+      }
+    }
   }
 
   if (m_start_pending)
@@ -576,14 +554,6 @@ unsigned int NetPlayServer::OnDisconnect(const Client& player)
     ChunkedDataAbort();
     m_dialog->OnGameStartAborted();
     m_start_pending = false;
-  }
-
-  // don't keep a fast reset HUD sync waiting on a player who left
-  {
-    std::lock_guard lkg(m_crit.game);
-    m_fast_reset_hud_reports.erase(pid);
-    if (m_fast_reset_hud_pending.erase(pid) > 0)
-      FinishFastResetHUDSyncIfReady();
   }
 
   sf::Packet spac;
@@ -716,9 +686,6 @@ void NetPlayServer::AdjustPadBufferSize(unsigned int size)
 {
   std::lock_guard lkg(m_crit.game);
 
-  if (size < 8)
-    size = 8;
-
   m_target_buffer_size = size;
 
   // not needed on clients with host input authority
@@ -731,167 +698,6 @@ void NetPlayServer::AdjustPadBufferSize(unsigned int size)
 
     SendAsyncToClients(std::move(spac));
   }
-}
-
-void NetPlayServer::AdjustNightStadium(const bool is_night)
-{
-  std::lock_guard lkg(m_crit.game);
-  m_current_night_value = is_night;
-
-  // Apply on the host directly so the code-sync build (LoadCodes with is_netplay=true) reads the
-  // correct value without depending on the host's loopback client processing the broadcast first.
-  Gecko::setNightStadiumNetplay(is_night);
-
-  // tell clients to change night stadium
-  sf::Packet spac;
-  spac << MessageID::NightStadium;
-  spac << m_current_night_value;
-
-  SendAsyncToClients(std::move(spac));
-}
-
-void NetPlayServer::AdjustReplays(const bool disable)
-{
-  std::lock_guard lkg(m_crit.game);
-  m_current_disable_replays_value = disable;
-
-  // Apply on the host directly so the code-sync build (LoadCodes with is_netplay=true) reads the
-  // correct value without depending on the host's loopback client processing the broadcast first.
-  Gecko::setDisableReplaysNetplay(disable);
-
-  // tell clients to change disable replays
-  sf::Packet spac;
-  spac << MessageID::DisableReplays;
-  spac << m_current_disable_replays_value;
-
-  SendAsyncToClients(std::move(spac));
-}
-
-void NetPlayServer::AdjustFastResetFromHUD(const bool load_from_hud)
-{
-  std::lock_guard lkg(m_crit.game);
-  m_current_fast_reset_from_HUD_value = load_from_hud;
-
-  if (load_from_hud)
-    BeginFastResetHUDSync();
-  else
-    CancelFastResetHUDSync();
-
-  // Disabling takes effect on the clients right away. Enabling only asks every client to report
-  // its HUD file; the clients enable once the HUD to boot from has been picked.
-  sf::Packet spac;
-  spac << MessageID::FastResetFromHUD;
-  spac << m_current_fast_reset_from_HUD_value;
-
-  SendAsyncToClients(std::move(spac));
-}
-
-void NetPlayServer::BeginFastResetHUDSync()
-{
-  std::lock_guard lkg(m_crit.game);
-  std::lock_guard lkp(m_crit.players);
-
-  m_fast_reset_hud_reports.clear();
-  m_fast_reset_hud_pending.clear();
-
-  // Only players on a port report their HUD, so a spectator's file can't be picked. Spectators
-  // still get the selected HUD and boot from it with everyone else.
-  for (const PlayerId pid : m_pad_map)
-  {
-    if (pid != 0 && m_players.contains(pid))
-      m_fast_reset_hud_pending.insert(pid);
-  }
-
-  // With nobody on a port, ask everyone so the sync still finishes.
-  if (m_fast_reset_hud_pending.empty())
-  {
-    for (const auto& player : m_players)
-      m_fast_reset_hud_pending.insert(player.first);
-  }
-
-  m_fast_reset_hud_sync_active = true;
-}
-
-void NetPlayServer::CancelFastResetHUDSync()
-{
-  std::lock_guard lkg(m_crit.game);
-
-  m_fast_reset_hud_sync_active = false;
-  m_fast_reset_hud_pending.clear();
-  m_fast_reset_hud_reports.clear();
-}
-
-// called from ---NETPLAY--- thread
-void NetPlayServer::FinishFastResetHUDSyncIfReady()
-{
-  std::lock_guard lkg(m_crit.game);
-
-  if (!m_fast_reset_hud_sync_active || !m_fast_reset_hud_pending.empty())
-    return;
-
-  // Clients can hold different "latest" HUDs when they noticed a desync or crash at different
-  // times. Boot everyone from the earliest one, which every client is known to have reached.
-  // Event numbers only compare within one game, so HUDs from a different game than the
-  // reference (the host's, else the first valid one) are left out.
-  const FastResetHUDReport* selected = nullptr;
-  PlayerId selected_pid = 0;
-  const auto host_report = m_fast_reset_hud_reports.find(1);
-  if (host_report != m_fast_reset_hud_reports.end() && host_report->second.valid)
-  {
-    selected = &host_report->second;
-    selected_pid = host_report->first;
-  }
-  for (const auto& [pid, report] : m_fast_reset_hud_reports)
-  {
-    if (!report.valid)
-      continue;
-    if (!selected)
-    {
-      selected = &report;
-      selected_pid = pid;
-    }
-    else if (report.game_id == selected->game_id && report.event_order < selected->event_order)
-    {
-      selected = &report;
-      selected_pid = pid;
-    }
-  }
-
-  sf::Packet spac;
-  spac << MessageID::FastResetHUDSelected;
-  spac << (selected != nullptr);
-  if (selected)
-  {
-    std::string source_name;
-    {
-      std::lock_guard lkp(m_crit.players);
-      const auto it = m_players.find(selected_pid);
-      if (it != m_players.end())
-        source_name = it->second.name;
-    }
-    INFO_LOG_FMT(NETPLAY, "Fast reset: using the HUD of player {} (event {})", selected_pid,
-                 selected->event_num);
-    spac << source_name;
-    spac << selected->event_num;
-    spac << selected->hud_json;
-  }
-  SendToClients(spac);
-
-  CancelFastResetHUDSync();
-}
-
-void NetPlayServer::SetTagSet(bool exists, int tagset_id)
-{
-  m_tagset_id = exists ? std::make_optional(tagset_id) : std::nullopt;
-
-  // tell clients about the new value
-  int temp_tagset_id = m_tagset_id.has_value() ? m_tagset_id.value() : 0;
-  sf::Packet spac;
-  spac << MessageID::GameMode;
-  spac << m_tagset_id.has_value();
-  spac << temp_tagset_id;
-
-  SendAsyncToClients(std::move(spac));
 }
 
 void NetPlayServer::SetHostInputAuthority(const bool enable)
@@ -982,173 +788,6 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
   }
   break;
 
-  case MessageID::PadSpectator:
-  {
-    bool spectator;
-    packet >> spectator;
-    auto padmap = this->GetPadMapping();
-    bool assigned = false;
-    for (int i = 0; i < padmap.size(); i++)
-    {
-      if (padmap[i] == player.pid)
-        assigned = true;
-      if (spectator && padmap[i] == player.pid)
-      {
-        padmap[i] = 0;
-      }
-      else if (!spectator && padmap[i] == 0 && !assigned)
-      {
-        padmap[i] = player.pid;
-        break;
-      }
-    }
-    this->SetPadMapping(padmap);
-  }
-  break;
-
-  case MessageID::SendCodes:
-  {
-    std::string codes;
-    packet >> codes;
-
-    // send codes to other clients
-    sf::Packet spac;
-    spac << MessageID::SendCodes;
-    spac << codes;
-
-    SendToClients(spac);
-  }
-  break;
-
-  case MessageID::CoinFlip:
-  {
-    int coinNum;
-    packet >> coinNum;
-
-    // send codes to other clients
-    sf::Packet spac;
-    spac << MessageID::CoinFlip;
-    spac << coinNum;
-
-    SendToClients(spac);
-  }
-  break;
-
-  case MessageID::NightStadium:
-  {
-    bool is_night;
-    packet >> is_night;
-
-    // send codes to other clients
-    sf::Packet spac;
-    spac << MessageID::NightStadium;
-    spac << is_night;
-
-    SendToClients(spac);
-  }
-  break;
-
-    case MessageID::GameID:
-  {
-    const u64 id = Common::PacketReadU64(packet);
-
-    // only the host decides the game id
-    if (player.pid != 1)
-      break;
-
-    // send the host's game id to every client
-    sf::Packet spac;
-    spac << MessageID::GameID;
-    spac << sf::Uint64{id};
-
-    SendToClients(spac);
-  }
-  break;
-
-  case MessageID::Stadium:
-  {
-    int stadium;
-    packet >> stadium;
-
-    // send codes to other clients
-    sf::Packet spac;
-    spac << MessageID::Stadium;
-    spac << stadium;
-
-    SendToClients(spac);
-  }
-  break;
-
-  case MessageID::DisableReplays:
-  {
-    bool disable;
-    packet >> disable;
-
-    // send codes to other clients
-    sf::Packet spac;
-    spac << MessageID::DisableReplays;
-    spac << disable;
-
-    SendToClients(spac);
-  }
-  break;
-
-  case MessageID::FastResetFromHUD:
-  {
-    bool load_from_hud;
-    packet >> load_from_hud;
-
-    {
-      std::lock_guard lkg(m_crit.game);
-      m_current_fast_reset_from_HUD_value = load_from_hud;
-      if (load_from_hud)
-        BeginFastResetHUDSync();
-      else
-        CancelFastResetHUDSync();
-    }
-
-    // send codes to other clients
-    sf::Packet spac;
-    spac << MessageID::FastResetFromHUD;
-    spac << load_from_hud;
-
-    SendToClients(spac);
-  }
-  break;
-
-  case MessageID::FastResetHUDReport:
-  {
-    FastResetHUDReport report;
-    packet >> report.valid;
-    packet >> report.game_id;
-    packet >> report.event_order;
-    packet >> report.event_num;
-    packet >> report.hud_json;
-
-    std::lock_guard lkg(m_crit.game);
-    // Only the reports asked for by the current sync count.
-    if (m_fast_reset_hud_sync_active && m_fast_reset_hud_pending.erase(player.pid) > 0)
-    {
-      m_fast_reset_hud_reports[player.pid] = std::move(report);
-      FinishFastResetHUDSyncIfReady();
-    }
-  }
-  break;
-
-  case MessageID::Course:
-  {
-    std::string message;
-    packet >> message;
-
-    // send codes to other clients
-    sf::Packet spac;
-    spac << MessageID::Course;
-    spac << message;
-
-    SendToClients(spac);
-  }
-  break;
-
   case MessageID::ChunkedDataProgress:
   {
     u32 cid;
@@ -1164,9 +803,10 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
     u32 cid;
     packet >> cid;
 
-    if (m_chunked_data_complete_count.find(cid) != m_chunked_data_complete_count.end())
+    if (const auto it = m_chunked_data_complete_count.find(cid);
+        it != m_chunked_data_complete_count.end())
     {
-      m_chunked_data_complete_count[cid]++;
+      it->second++;
       m_chunked_data_complete_event.Set();
     }
   }
@@ -1188,7 +828,7 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
 
       // If the data is not from the correct player,
       // then disconnect them.
-      if (m_pad_map.at(map) != player.pid)
+      if (!IsValidPadIndex(m_pad_map, map) || m_pad_map.at(map) != player.pid)
       {
         return 1;
       }
@@ -1209,8 +849,11 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
     if (m_host_input_authority)
     {
       // Prevent crash before game stop if the golfer disconnects
-      if (m_current_golfer != 0 && m_players.find(m_current_golfer) != m_players.end())
-        Send(m_players.at(m_current_golfer).socket, spac);
+      if (m_current_golfer != 0)
+      {
+        if (const auto it = m_players.find(m_current_golfer); it != m_players.end())
+          Send(it->second.socket, spac);
+      }
     }
     else
     {
@@ -1232,6 +875,9 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
     {
       PadIndex map;
       packet >> map;
+
+      if (!IsValidPadIndex(m_pad_map, map))
+        return 1;
 
       GCPadStatus pad;
       packet >> pad.button;
@@ -1266,7 +912,7 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
 
       // If the data is not from the correct player,
       // then disconnect them.
-      if (m_wiimote_map.at(map) != player.pid)
+      if (!IsValidPadIndex(m_wiimote_map, map) || m_wiimote_map.at(map) != player.pid)
       {
         return 1;
       }
@@ -1294,7 +940,7 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
     packet >> pid;
 
     // Check if player ID is valid and sender isn't a spectator
-    if (!m_players.count(pid) || !PlayerHasControllerMapped(player.pid))
+    if (!m_players.contains(pid) || !PlayerHasControllerMapped(player.pid))
       break;
 
     if (m_host_input_authority && m_settings.golf_mode && m_pending_golfer == 0 &&
@@ -1435,14 +1081,14 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
     {
       // we have all records for this frame
 
-      if (!std::all_of(timebases.begin(), timebases.end(), [&](std::pair<PlayerId, u64> pair) {
+      if (!std::ranges::all_of(timebases, [&](std::pair<PlayerId, u64> pair) {
             return pair.second == timebases[0].second;
           }))
       {
         int pid_to_blame = 0;
         for (auto pair : timebases)
         {
-          if (std::all_of(timebases.begin(), timebases.end(), [&](std::pair<PlayerId, u64> other) {
+          if (std::ranges::all_of(timebases, [&](std::pair<PlayerId, u64> other) {
                 return other.first == pair.first || other.second != pair.second;
               }))
           {
@@ -1462,21 +1108,6 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
       }
       m_timebase_by_frame.erase(frame);
     }
-  }
-  break;
-
-  case MessageID::Checksum:
-  {
-    u32 inChecksum;
-    u8 checksumId;
-    packet >> inChecksum;
-    packet >> checksumId;
-
-    sf::Packet spac;
-    spac << MessageID::Checksum;
-    spac << inChecksum;
-    spac << checksumId;
-    SendToClients(spac);
   }
   break;
 
@@ -1527,8 +1158,8 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
     SyncSaveDataID sub_id;
     packet >> sub_id;
 
-    INFO_LOG_FMT(NETPLAY, "Got client SyncSaveData message: {:x} from client {}", u8(sub_id),
-                 player.pid);
+    INFO_LOG_FMT(NETPLAY, "Got client SyncSaveData message: {:x} from client {}",
+                 static_cast<u8>(sub_id), player.pid);
 
     switch (sub_id)
     {
@@ -1584,8 +1215,8 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
     SyncCodeID sub_id;
     packet >> sub_id;
 
-    INFO_LOG_FMT(NETPLAY, "Got client SyncCodes message: {:x} from client {}", u8(sub_id),
-                 player.pid);
+    INFO_LOG_FMT(NETPLAY, "Got client SyncCodes message: {:x} from client {}",
+                 static_cast<u8>(sub_id), player.pid);
 
     // Check If Code Sync was successful or not
     switch (sub_id)
@@ -1749,6 +1380,7 @@ bool NetPlayServer::SetupNetSettings()
   settings.cpu_thread = Config::Get(Config::MAIN_CPU_THREAD);
   settings.cpu_core = Config::Get(Config::MAIN_CPU_CORE);
   settings.enable_cheats = Config::AreCheatsEnabled();
+  settings.enable_hardcore = AchievementManager::GetInstance().IsHardcoreModeActive();
   settings.selected_language = Config::Get(Config::MAIN_GC_LANGUAGE);
   settings.override_region_settings = Config::Get(Config::MAIN_OVERRIDE_REGION_SETTINGS);
   settings.dsp_hle = Config::Get(Config::MAIN_DSP_HLE);
@@ -1760,6 +1392,8 @@ bool NetPlayServer::SetupNetSettings()
   settings.allow_sd_writes = Config::Get(Config::MAIN_ALLOW_SD_WRITES);
   settings.oc_enable = Config::Get(Config::MAIN_OVERCLOCK_ENABLE);
   settings.oc_factor = Config::Get(Config::MAIN_OVERCLOCK);
+  settings.vi_oc_enable = Config::Get(Config::MAIN_VI_OVERCLOCK_ENABLE);
+  settings.vi_oc_factor = Config::Get(Config::MAIN_VI_OVERCLOCK);
 
   for (ExpansionInterface::Slot slot : ExpansionInterface::SLOTS)
   {
@@ -1803,6 +1437,7 @@ bool NetPlayServer::SetupNetSettings()
   settings.divide_by_zero_exceptions = Config::Get(Config::MAIN_DIVIDE_BY_ZERO_EXCEPTIONS);
   settings.fprf = Config::Get(Config::MAIN_FPRF);
   settings.accurate_nans = Config::Get(Config::MAIN_ACCURATE_NANS);
+  settings.accurate_fmadds = Config::Get(Config::MAIN_ACCURATE_FMADDS);
   settings.disable_icache = Config::Get(Config::MAIN_DISABLE_ICACHE);
   settings.sync_on_skip_idle = Config::Get(Config::MAIN_SYNC_ON_SKIP_IDLE);
   settings.sync_gpu = Config::Get(Config::MAIN_SYNC_GPU);
@@ -1810,10 +1445,7 @@ bool NetPlayServer::SetupNetSettings()
   settings.sync_gpu_min_distance = Config::Get(Config::MAIN_SYNC_GPU_MIN_DISTANCE);
   settings.sync_gpu_overclock = Config::Get(Config::MAIN_SYNC_GPU_OVERCLOCK);
   settings.jit_follow_branch = Config::Get(Config::MAIN_JIT_FOLLOW_BRANCH);
-  // Project Rio: always on. Emulated disc read timing otherwise depends on where each file sits
-  // on the disc, which differs between a good ISO, an NKit image and an extracted folder (all
-  // accepted as the same game), and the players would drift apart on every load.
-  settings.fast_disc_speed = true;
+  settings.fast_disc_speed = Config::Get(Config::MAIN_FAST_DISC_SPEED);
   settings.mmu = Config::Get(Config::MAIN_MMU);
   settings.fastmem = Config::Get(Config::MAIN_FASTMEM);
   settings.skip_ipl = Config::Get(Config::MAIN_SKIP_IPL) || !DoAllPlayersHaveIPLDump();
@@ -1843,7 +1475,7 @@ bool NetPlayServer::SetupNetSettings()
       settings.savedata_load && Config::Get(Config::NETPLAY_SAVEDATA_SYNC_ALL_WII);
 
   settings.strict_settings_sync = Config::Get(Config::NETPLAY_STRICT_SETTINGS_SYNC);
-  settings.sync_codes = true;
+  settings.sync_codes = Config::Get(Config::NETPLAY_SYNC_CODES);
   settings.golf_mode = Config::Get(Config::NETPLAY_NETWORK_MODE) == "golf";
   settings.use_fma = DoAllPlayersHaveHardwareFMA();
   settings.hide_remote_gbas = Config::Get(Config::NETPLAY_HIDE_REMOTE_GBAS);
@@ -1859,14 +1491,12 @@ bool NetPlayServer::SetupNetSettings()
 
 bool NetPlayServer::DoAllPlayersHaveIPLDump() const
 {
-  return std::all_of(m_players.begin(), m_players.end(),
-                     [](const auto& p) { return p.second.has_ipl_dump; });
+  return std::ranges::all_of(m_players, [](const auto& p) { return p.second.has_ipl_dump; });
 }
 
 bool NetPlayServer::DoAllPlayersHaveHardwareFMA() const
 {
-  return std::all_of(m_players.begin(), m_players.end(),
-                     [](const auto& p) { return p.second.has_hardware_fma; });
+  return std::ranges::all_of(m_players, [](const auto& p) { return p.second.has_hardware_fma; });
 }
 
 struct SaveSyncInfo
@@ -1884,18 +1514,6 @@ struct SaveSyncInfo
 bool NetPlayServer::RequestStartGame()
 {
   INFO_LOG_FMT(NETPLAY, "Start Game requested.");
-
-  {
-    // Starting now would boot the clients that already have the fast reset state without the
-    // ones that are still waiting for it.
-    std::lock_guard lkg(m_crit.game);
-    if (m_fast_reset_hud_sync_active)
-    {
-      m_dialog->AppendChat(
-          "Fast Reset is still syncing the game state between players. Try again in a moment.");
-      return false;
-    }
-  }
 
   if (!SetupNetSettings())
     return false;
@@ -1916,7 +1534,7 @@ bool NetPlayServer::RequestStartGame()
     {
       // Set titles for host-side loading in WiiRoot
       std::vector<u64> titles;
-      for (const auto& [title_id, storage] : save_sync_info->wii_saves)
+      for (const auto& title_id : std::views::keys(save_sync_info->wii_saves))
         titles.push_back(title_id);
       m_dialog->SetHostWiiSyncData(
           std::move(titles),
@@ -1937,7 +1555,7 @@ bool NetPlayServer::RequestStartGame()
   }
 
   // Check To Send Codes to Clients
-  if (m_players.size() > 1)
+  if (m_settings.sync_codes && m_players.size() > 1)
   {
     start_now = false;
     m_start_pending = true;
@@ -1976,7 +1594,7 @@ bool NetPlayServer::StartGame()
   m_current_golfer = 1;
   m_pending_golfer = 0;
 
-  const sf::Uint64 initial_rtc = GetInitialNetPlayRTC();
+  const u64 initial_rtc = GetInitialNetPlayRTC();
 
   const std::string region = Config::GetDirectoryForRegion(
       Config::ToGameCubeRegion(m_dialog->FindGameFile(m_selected_game_identifier)->GetRegion()));
@@ -1992,6 +1610,7 @@ bool NetPlayServer::StartGame()
   spac << m_settings.cpu_thread;
   spac << m_settings.cpu_core;
   spac << m_settings.enable_cheats;
+  spac << m_settings.enable_hardcore;
   spac << m_settings.selected_language;
   spac << m_settings.override_region_settings;
   spac << m_settings.dsp_enable_jit;
@@ -2003,6 +1622,8 @@ bool NetPlayServer::StartGame()
   spac << m_settings.allow_sd_writes;
   spac << m_settings.oc_enable;
   spac << m_settings.oc_factor;
+  spac << m_settings.vi_oc_enable;
+  spac << m_settings.vi_oc_factor;
 
   for (auto slot : ExpansionInterface::SLOTS)
     spac << static_cast<int>(m_settings.exi_device[slot]);
@@ -2252,7 +1873,7 @@ bool NetPlayServer::SyncSaveData(const SaveSyncInfo& sync_info)
         // No file, so we'll say the size is 0
         INFO_LOG_FMT(NETPLAY, "Sending empty marker for raw memcard {} in slot {}.", path,
                      is_slot_a ? 'A' : 'B');
-        pac << sf::Uint64{0};
+        pac << u64{0};
       }
 
       SendChunkedToClients(std::move(pac), 1,
@@ -2326,7 +1947,7 @@ bool NetPlayServer::SyncSaveData(const SaveSyncInfo& sync_info)
 
     for (const auto& [title_id, storage] : sync_info.wii_saves)
     {
-      pac << sf::Uint64{title_id};
+      pac << u64{title_id};
 
       if (storage->SaveExists())
       {
@@ -2343,12 +1964,12 @@ bool NetPlayServer::SyncSaveData(const SaveSyncInfo& sync_info)
         pac << true;  // save exists
 
         // Header
-        pac << sf::Uint64{header->tid};
+        pac << u64{header->tid};
         pac << header->banner_size << header->permissions << header->unk1;
         for (u8 byte : header->md5)
           pac << byte;
         pac << header->unk2;
-        for (size_t i = 0; i < header->banner_size; i++)
+        for (size_t i = 0; i < std::min<size_t>(header->banner_size, sizeof(header->banner)); i++)
           pac << header->banner[i];
 
         // BkHeader
@@ -2357,7 +1978,7 @@ bool NetPlayServer::SyncSaveData(const SaveSyncInfo& sync_info)
             << bk_header->total_size;
         for (u8 byte : bk_header->unk3)
           pac << byte;
-        pac << sf::Uint64{bk_header->tid};
+        pac << u64{bk_header->tid};
         for (u8 byte : bk_header->mac_address)
           pac << byte;
 
@@ -2425,7 +2046,7 @@ bool NetPlayServer::SyncSaveData(const SaveSyncInfo& sync_info)
       {
         // No file, so we'll say the size is 0
         INFO_LOG_FMT(NETPLAY, "Sending empty marker for GBA save at {} for slot {}.", path, i);
-        pac << sf::Uint64{0};
+        pac << u64{0};
       }
 
       SendChunkedToClients(std::move(pac), 1,
@@ -2452,7 +2073,7 @@ bool NetPlayServer::SyncCodes()
   }
 
   // Find all INI files
-  const auto game_id = game->GetGameID();
+  const std::string_view game_id = game->GetGameID();
   const auto revision = game->GetRevision();
   Common::IniFile globalIni;
   for (const std::string& filename : ConfigLoaders::GetGameIniFilenames(game_id, revision))
@@ -2473,16 +2094,18 @@ bool NetPlayServer::SyncCodes()
   }
   // Sync Gecko Codes
   {
+    std::vector<Gecko::GeckoCode> codes = Gecko::LoadCodes(globalIni, localIni);
 
-    // Create a Gecko Code Vector with just the active codes.
-    // This runs on the host during a netplay session, so load with is_netplay=true to honor the
-    // netplay-synced game options rather than the host's local-play settings.
-    std::vector<Gecko::GeckoCode> s_active_codes =
-        Gecko::SetAndReturnActiveCodes(Gecko::LoadCodes(globalIni, localIni, game_id, true));
+#ifdef USE_RETRO_ACHIEVEMENTS
+    AchievementManager::GetInstance().FilterApprovedGeckoCodes(codes, game_id, revision);
+#endif  // USE_RETRO_ACHIEVEMENTS
+
+    // Create a Gecko Code Vector with just the active codes
+    std::vector<Gecko::GeckoCode> active_codes = Gecko::SetAndReturnActiveCodes(codes);
 
     // Determine Codelist Size
     u16 codelines = 0;
-    for (const Gecko::GeckoCode& active_code : s_active_codes)
+    for (const Gecko::GeckoCode& active_code : active_codes)
     {
       INFO_LOG_FMT(NETPLAY, "Indexing {}", active_code.name);
       for (const Gecko::GeckoCode::Code& code : active_code.codes)
@@ -2510,7 +2133,7 @@ bool NetPlayServer::SyncCodes()
       pac << MessageID::SyncCodes;
       pac << SyncCodeID::GeckoData;
       // Iterate through the active code vector and send each codeline
-      for (const Gecko::GeckoCode& active_code : s_active_codes)
+      for (const Gecko::GeckoCode& active_code : active_codes)
       {
         INFO_LOG_FMT(NETPLAY, "Sending {}", active_code.name);
         for (const Gecko::GeckoCode::Code& code : active_code.codes)
@@ -2522,38 +2145,20 @@ bool NetPlayServer::SyncCodes()
       }
       SendAsyncToClients(std::move(pac));
     }
-
-    // don't send any gecko codes if playing under a tagset
-    if (!Core::isTagSetActive(true))
-    {
-      std::vector<std::string> v_ActiveGeckoCodes = {};
-      for (const Gecko::GeckoCode& active_code : s_active_codes)
-      {
-        if (active_code.built_in_code == false)
-        {
-          v_ActiveGeckoCodes.push_back(active_code.name);
-        }
-      }
-
-      sf::Packet packet;
-      packet << MessageID::SendCodes;
-      std::string codeStr = "";
-      for (const std::string code : v_ActiveGeckoCodes)
-        codeStr += "• " + code + "\n";
-      packet << codeStr;
-      SendAsyncToClients(std::move(packet));
-    }
   }
 
   // Sync AR Codes
   {
+    std::vector<ActionReplay::ARCode> codes = ActionReplay::LoadCodes(globalIni, localIni);
+#ifdef USE_RETRO_ACHIEVEMENTS
+    AchievementManager::GetInstance().FilterApprovedARCodes(codes, game_id, revision);
+#endif  // USE_RETRO_ACHIEVEMENTS
     // Create an AR Code Vector with just the active codes
-    std::vector<ActionReplay::ARCode> s_active_codes =
-        ActionReplay::ApplyAndReturnCodes(ActionReplay::LoadCodes(globalIni, localIni));
+    std::vector<ActionReplay::ARCode> active_codes = ActionReplay::ApplyAndReturnCodes(codes);
 
     // Determine Codelist Size
     u16 codelines = 0;
-    for (const ActionReplay::ARCode& active_code : s_active_codes)
+    for (const ActionReplay::ARCode& active_code : active_codes)
     {
       INFO_LOG_FMT(NETPLAY, "Indexing {}", active_code.name);
       for (const ActionReplay::AREntry& op : active_code.ops)
@@ -2581,7 +2186,7 @@ bool NetPlayServer::SyncCodes()
       pac << MessageID::SyncCodes;
       pac << SyncCodeID::ARData;
       // Iterate through the active code vector and send each codeline
-      for (const ActionReplay::ARCode& active_code : s_active_codes)
+      for (const ActionReplay::ARCode& active_code : active_codes)
       {
         INFO_LOG_FMT(NETPLAY, "Sending {}", active_code.name);
         for (const ActionReplay::AREntry& op : active_code.ops)
@@ -2623,11 +2228,11 @@ u64 NetPlayServer::GetInitialNetPlayRTC() const
 void NetPlayServer::SendToClients(const sf::Packet& packet, const PlayerId skip_pid,
                                   const u8 channel_id)
 {
-  for (auto& p : m_players)
+  for (auto& p : std::views::values(m_players))
   {
-    if (p.second.pid && p.second.pid != skip_pid)
+    if (p.pid && p.pid != skip_pid)
     {
-      Send(p.second.socket, packet, channel_id);
+      Send(p.socket, packet, channel_id);
     }
   }
 }
@@ -2639,11 +2244,11 @@ void NetPlayServer::Send(ENetPeer* socket, const sf::Packet& packet, const u8 ch
 
 void NetPlayServer::KickPlayer(PlayerId player)
 {
-  for (auto& current_player : m_players)
+  for (auto& current_player : std::views::values(m_players))
   {
-    if (current_player.second.pid == player)
+    if (current_player.pid == player)
     {
-      enet_peer_disconnect(current_player.second.socket, 0);
+      enet_peer_disconnect(current_player.socket, 0);
       return;
     }
   }
@@ -2653,13 +2258,22 @@ bool NetPlayServer::PlayerHasControllerMapped(const PlayerId pid) const
 {
   const auto mapping_matches_player_id = [pid](const PlayerId& mapping) { return mapping == pid; };
 
-  return std::any_of(m_pad_map.begin(), m_pad_map.end(), mapping_matches_player_id) ||
-         std::any_of(m_wiimote_map.begin(), m_wiimote_map.end(), mapping_matches_player_id);
+  return std::ranges::any_of(m_pad_map, mapping_matches_player_id) ||
+         std::ranges::any_of(m_wiimote_map, mapping_matches_player_id);
 }
 
 void NetPlayServer::AssignNewUserAPad(const Client& player)
 {
   for (PlayerId& mapping : m_pad_map)
+  {
+    // 0 means unmapped
+    if (mapping == 0)
+    {
+      mapping = player.pid;
+      break;
+    }
+  }
+  for (PlayerId& mapping : m_wiimote_map)
   {
     // 0 means unmapped
     if (mapping == 0)
@@ -2744,7 +2358,33 @@ std::vector<std::pair<std::string, std::string>> NetPlayServer::GetInterfaceList
 {
   std::vector<std::pair<std::string, std::string>> result;
 #if defined(_WIN32)
+  ULONG buffer_size = 0;
+  GetAdaptersAddresses(AF_INET, 0, nullptr, nullptr, &buffer_size);
 
+  std::vector<char> buffer(buffer_size);
+  auto* const adapters = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data());
+  const ULONG adapters_result = GetAdaptersAddresses(AF_INET, 0, nullptr, adapters, &buffer_size);
+  if (adapters_result == NO_ERROR)
+  {
+    for (auto* adapter = adapters; adapter != nullptr; adapter = adapter->Next)
+    {
+      if (adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK)
+        continue;
+
+      auto* const unicast = adapter->FirstUnicastAddress;
+      if (!unicast)
+        continue;
+
+      char addr_str[INET_ADDRSTRLEN] = {};
+      inet_ntop(AF_INET, &reinterpret_cast<sockaddr_in*>(unicast->Address.lpSockaddr)->sin_addr,
+                addr_str, sizeof(addr_str));
+      result.emplace_back(WStringToUTF8(adapter->FriendlyName), addr_str);
+    }
+  }
+  else
+  {
+    WARN_LOG_FMT(NETPLAY, "GetAdaptersAddresses: {}", adapters_result);
+  }
 #elif defined(ANDROID)
 // Android has no getifaddrs for some stupid reason.  If this
 // functionality ends up actually being used on Android, fix this.
@@ -2814,10 +2454,10 @@ void NetPlayServer::ChunkedDataThreadFunc()
         }
         else
         {
-          for (auto& pl : m_players)
+          for (auto& pl : std::views::values(m_players))
           {
-            if (pl.second.pid != e.target_pid)
-              players.push_back(pl.second.pid);
+            if (pl.pid != e.target_pid)
+              players.push_back(pl.pid);
           }
         }
         player_count = players.size();
@@ -2827,7 +2467,7 @@ void NetPlayServer::ChunkedDataThreadFunc()
 
         sf::Packet pac;
         pac << MessageID::ChunkedDataStart;
-        pac << id << e.title << sf::Uint64{e.packet.getDataSize()};
+        pac << id << e.title << u64{e.packet.getDataSize()};
 
         ChunkedDataSend(std::move(pac), e.target_pid, e.target_mode);
 
@@ -2857,7 +2497,7 @@ void NetPlayServer::ChunkedDataThreadFunc()
         }
         if (e.target_mode == TargetMode::Only)
         {
-          if (m_players.find(e.target_pid) == m_players.end())
+          if (!m_players.contains(e.target_pid))
           {
             skip_wait = true;
             break;
@@ -2928,12 +2568,4 @@ void NetPlayServer::ChunkedDataAbort()
   m_chunked_data_event.Set();
   m_chunked_data_complete_event.Set();
 }
-
-bool NetPlay_IsDesyncDetected()
-{
-  std::lock_guard lk(crit_netplay_server);
-  return (netplay_server && netplay_server->IsDesyncDetected()) ||
-         NetPlay_IsClientDesyncDetected();
-}
-
 }  // namespace NetPlay

@@ -33,12 +33,6 @@ signals:
   void ControllersPressed();
   void GraphicsPressed();
 
-  void StartNetPlayPressed();
-  void ViewGeckoCodes();
-  void ViewTexturePacks();
-  void ViewLocalPlayers();
-  void DiscordPressed();
-
   void StepPressed();
   void StepOverPressed();
   void StepOutPressed();
@@ -61,17 +55,13 @@ private:
   QAction* m_fullscreen_action;
   QAction* m_screenshot_action;
   QAction* m_config_action;
-  QAction* m_start_netplay_action;
-  QAction* m_view_gecko_codes_action;
-  QAction* m_view_texture_packs_action;
   QAction* m_controllers_action;
   QAction* m_graphics_action;
+
   QAction* m_step_action;
   QAction* m_step_over_action;
   QAction* m_step_out_action;
   QAction* m_skip_action;
   QAction* m_show_pc_action;
   QAction* m_set_pc_action;
-  QAction* m_local_play_action;
-  QAction* m_discord_action;
 };

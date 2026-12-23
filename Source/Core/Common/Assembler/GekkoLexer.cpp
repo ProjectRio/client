@@ -3,7 +3,7 @@
 
 #include "Common/Assembler/GekkoLexer.h"
 
-#include "Common/Assert.h"
+#include "Common/StringUtil.h"
 
 #include <iterator>
 #include <numeric>
@@ -181,6 +181,11 @@ std::optional<T> EvalIntegral(TokenType tp, std::string_view val)
   case TokenType::BinaryLit:
     return std::accumulate(val.begin() + 2, val.end(), T{0}, bin_step);
   case TokenType::GPR:
+    if (CaseInsensitiveEquals(val, "sp"))
+      return T{1};
+    if (CaseInsensitiveEquals(val, "rtoc"))
+      return T{2};
+    [[fallthrough]];
   case TokenType::FPR:
     return std::accumulate(val.begin() + 1, val.end(), T{0}, dec_step);
   case TokenType::CRField:
@@ -195,6 +200,9 @@ std::optional<T> EvalIntegral(TokenType tp, std::string_view val)
     return T{2};
   case TokenType::So:
     return T{3};
+  case TokenType::NumLabFwd:
+  case TokenType::NumLabBwd:
+    return std::accumulate(val.begin(), val.end() - 1, T{0}, dec_step);
   default:
     return std::nullopt;
   }
@@ -361,11 +369,8 @@ std::string_view Lexer::CurrentLine() const
   size_t begin_index = line_index == 0 ? 0 : line_index - 1;
   for (; begin_index > 0; begin_index--)
   {
-    if (m_lex_string[begin_index] == '\n')
-    {
-      begin_index++;
+    if (m_lex_string[begin_index - 1] == '\n')
       break;
-    }
   }
   size_t end_index = begin_index;
   for (; end_index < m_lex_string.size(); end_index++)
@@ -478,7 +483,7 @@ void Lexer::EatAndReset()
   SetIdentifierMatchRule(IdentifierMatchRule::Typical);
 }
 
-std::optional<std::string_view> Lexer::RunDfa(const std::vector<DfaNode>& dfa) const
+std::optional<std::string_view> Lexer::RunDfa(std::span<const DfaNode> dfa) const
 {
   size_t dfa_index = 0;
   bool transition_found;
@@ -610,7 +615,7 @@ const Lexer& Lexer::Step() const
 
 TokenType Lexer::LexStringLit(std::string_view& invalid_reason, Interval& invalid_region) const
 {
-  // The open quote has alread been matched
+  // The open quote has already been matched
   const size_t string_start = m_scan_pos.index - 1;
   TokenType token_type = TokenType::StringLit;
 
@@ -643,25 +648,18 @@ TokenType Lexer::ClassifyAlnum() const
 
       if (rn[0] == '3')
       {
-        return rn[1] <= '2';
+        return rn[1] < '2';
       }
     }
 
     return false;
   };
-  constexpr auto eq_nocase = [](std::string_view str, std::string_view lwr) {
-    auto it_l = str.cbegin(), it_r = lwr.cbegin();
-    for (; it_l != str.cend() && it_r != lwr.cend(); it_l++, it_r++)
-    {
-      if (std::tolower(*it_l) != *it_r)
-      {
-        return false;
-      }
-    }
-    return it_l == str.end() && it_r == lwr.end();
-  };
 
   if (std::tolower(alnum[0]) == 'r' && valid_regnum(alnum.substr(1)))
+  {
+    return TokenType::GPR;
+  }
+  else if ((CaseInsensitiveEquals(alnum, "sp")) || (CaseInsensitiveEquals(alnum, "rtoc")))
   {
     return TokenType::GPR;
   }
@@ -669,24 +667,24 @@ TokenType Lexer::ClassifyAlnum() const
   {
     return TokenType::FPR;
   }
-  else if (alnum.length() == 3 && eq_nocase(alnum.substr(0, 2), "cr") && alnum[2] >= '0' &&
-           alnum[2] <= '7')
+  else if (alnum.length() == 3 && CaseInsensitiveEquals(alnum.substr(0, 2), "cr") &&
+           alnum[2] >= '0' && alnum[2] <= '7')
   {
     return TokenType::CRField;
   }
-  else if (eq_nocase(alnum, "lt"))
+  else if (CaseInsensitiveEquals(alnum, "lt"))
   {
     return TokenType::Lt;
   }
-  else if (eq_nocase(alnum, "gt"))
+  else if (CaseInsensitiveEquals(alnum, "gt"))
   {
     return TokenType::Gt;
   }
-  else if (eq_nocase(alnum, "eq"))
+  else if (CaseInsensitiveEquals(alnum, "eq"))
   {
     return TokenType::Eq;
   }
-  else if (eq_nocase(alnum, "so"))
+  else if (CaseInsensitiveEquals(alnum, "so"))
   {
     return TokenType::So;
   }
@@ -724,9 +722,9 @@ AssemblerToken Lexer::LexSingle() const
   }
   else if (h == '0')
   {
-    const char imm_type = Peek();
+    const char nextch = Peek();
 
-    if (imm_type == 'x')
+    if (nextch == 'x')
     {
       token_type = TokenType::HexadecimalLit;
       Step();
@@ -734,20 +732,32 @@ AssemblerToken Lexer::LexSingle() const
       {
       }
     }
-    else if (imm_type == 'b')
+    else if (nextch == 'b')
     {
-      token_type = TokenType::BinaryLit;
       Step();
-      for (char c = Peek(); IsBinary(c); c = Step().Peek())
+      if (!IsBinary(Peek()))
       {
+        token_type = TokenType::NumLabBwd;
+      }
+      else
+      {
+        token_type = TokenType::BinaryLit;
+        for (char c = Peek(); IsBinary(c); c = Step().Peek())
+        {
+        }
       }
     }
-    else if (IsOctal(imm_type))
+    else if (IsOctal(nextch))
     {
       token_type = TokenType::OctalLit;
       for (char c = Peek(); IsOctal(c); c = Step().Peek())
       {
       }
+    }
+    else if (nextch == 'f')
+    {
+      Step();
+      token_type = TokenType::NumLabFwd;
     }
     else
     {
@@ -759,7 +769,22 @@ AssemblerToken Lexer::LexSingle() const
     for (char c = Peek(); std::isdigit(c); c = Step().Peek())
     {
     }
-    token_type = TokenType::DecimalLit;
+    switch (Peek())
+    {
+    case 'f':
+      token_type = TokenType::NumLabFwd;
+      Step();
+      break;
+
+    case 'b':
+      token_type = TokenType::NumLabBwd;
+      Step();
+      break;
+
+    default:
+      token_type = TokenType::DecimalLit;
+      break;
+    }
   }
   else if (h == '<' || h == '>')
   {

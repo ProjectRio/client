@@ -3,9 +3,6 @@
 
 #include "DiscIO/VolumeGC.h"
 
-#include <algorithm>
-#include <cstddef>
-#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -18,9 +15,6 @@
 #include "Common/CommonTypes.h"
 #include "Common/Crypto/SHA1.h"
 #include "Common/Logging/Log.h"
-#include "Common/MsgHandler.h"
-#include "Common/StringUtil.h"
-#include "Common/Swap.h"
 
 #include "DiscIO/Blob.h"
 #include "DiscIO/DiscExtractor.h"
@@ -32,7 +26,8 @@
 
 namespace DiscIO
 {
-VolumeGC::VolumeGC(std::unique_ptr<BlobReader> reader) : m_reader(std::move(reader))
+VolumeGC::VolumeGC(std::unique_ptr<BlobReader> reader)
+    : m_reader(std::move(reader)), m_is_triforce(false)
 {
   ASSERT(m_reader);
 
@@ -42,11 +37,24 @@ VolumeGC::VolumeGC(std::unique_ptr<BlobReader> reader) : m_reader(std::move(read
   };
 
   m_converted_banner = [this] { return LoadBannerFile(); };
+
+  constexpr u32 BTID_MAGIC = 0x44495442;
+  auto tmp_fs = GetFileSystem(PARTITION_NONE);
+  if (tmp_fs)
+  {
+    std::unique_ptr<FileInfo> file_info = tmp_fs->FindFileInfo("boot.id");
+    if (!file_info)
+      return;
+    const u64 file_size = ReadFile(*this, PARTITION_NONE, file_info.get(),
+                                   reinterpret_cast<u8*>(&m_triforce_header), sizeof(BootID));
+    if (file_size >= 4 && m_triforce_header.magic == BTID_MAGIC)
+    {
+      m_is_triforce = true;
+    }
+  }
 }
 
-VolumeGC::~VolumeGC()
-{
-}
+VolumeGC::~VolumeGC() = default;
 
 bool VolumeGC::Read(u64 offset, u64 length, u8* buffer, const Partition& partition) const
 {
@@ -82,6 +90,21 @@ std::string VolumeGC::GetGameTDBID(const Partition& partition) const
 
 Region VolumeGC::GetRegion() const
 {
+  if (m_is_triforce)
+  {
+    switch (m_triforce_header.region_flags & 0x000000FF)
+    {
+    default:
+    case 0x02:  // JAPAN
+    case 0x08:  // ASIA
+      return Region::NTSC_J;
+    case 0x0E:  // USA
+      return Region::NTSC_U;
+    case 0x0C:  // EXPORT
+      return Region::PAL;
+    }
+  }
+
   return RegionCodeToRegion(m_reader->ReadSwapped<u32>(0x458));
 }
 
@@ -144,7 +167,10 @@ const BlobReader& VolumeGC::GetBlobReader() const
 
 Platform VolumeGC::GetVolumeType() const
 {
-  return Platform::GameCubeDisc;
+  if (m_is_triforce)
+    return Platform::Triforce;
+  else
+    return Platform::GameCubeDisc;
 }
 
 bool VolumeGC::IsDatelDisc() const
@@ -152,74 +178,23 @@ bool VolumeGC::IsDatelDisc() const
   return GetGameID() == "DTLX01" || !GetBootDOLOffset(*this, PARTITION_NONE).has_value();
 }
 
-// Project Rio: the netplay "same game" hash ignores where things sit on the disc, so a good ISO,
-// an NKit image (which repacks files and writes its own data into the header) and an extracted
-// folder (which Dolphin lays out itself) all match when their contents do. CISO/RVZ/GCZ/WIA are
-// lossless and match already. File contents are not hashed, same as upstream; netplay forces Fast
-// Disc Speed so read timing doesn't depend on the layout either.
 std::array<u8, 20> VolumeGC::GetSyncHash() const
 {
   auto context = Common::SHA1::CreateContext();
 
-  // Disc header (boot.bin), minus the layout-dependent parts: NKit's header data at 0x200-0x21C
-  // and the boot DOL / FST offsets at 0x420-0x428. The FST and max FST sizes stay in.
-  std::vector<u8> header(0x440);
-  if (Read(0, header.size(), header.data(), PARTITION_NONE))
-  {
-    std::fill(header.begin() + 0x200, header.begin() + 0x21C, 0);
-    std::fill(header.begin() + 0x420, header.begin() + 0x428, 0);
-    context->Update(header);
-  }
-
-  // bi2.bin and the apploader
-  ReadAndAddToSyncHash(context.get(), 0x440,
-                       0x2000 + GetApploaderSize(*this, PARTITION_NONE).value_or(0), PARTITION_NONE);
-
-  // Boot DOL contents (may be missing if this is a Datel disc)
-  if (const std::optional<u64> dol_offset = GetBootDOLOffset(*this, PARTITION_NONE))
-  {
-    ReadAndAddToSyncHash(context.get(), *dol_offset,
-                         GetBootDOLSize(*this, PARTITION_NONE, *dol_offset).value_or(0),
-                         PARTITION_NONE);
-  }
-
-  const FileSystem* file_system = GetFileSystem(PARTITION_NONE);
-  if (file_system && file_system->IsValid())
-  {
-    // Every file's path and size, but not its offset
-    std::function<void(const FileInfo&, const std::string&)> add_directory =
-        [&](const FileInfo& directory, const std::string& path) {
-          for (const FileInfo& file_info : directory)
-          {
-            const std::string file_path = path + '/' + file_info.GetName();
-            context->Update(reinterpret_cast<const u8*>(file_path.data()), file_path.size() + 1);
-            if (file_info.IsDirectory())
-            {
-              add_directory(file_info, file_path);
-            }
-            else
-            {
-              const u32 size = Common::swap32(file_info.GetSize());
-              context->Update(reinterpret_cast<const u8*>(&size), sizeof(size));
-            }
-          }
-        };
-    add_directory(file_system->GetRoot(), "");
-
-    // opening.bnr (name and banner)
-    std::unique_ptr<FileInfo> file_info = file_system->FindFileInfo("opening.bnr");
-    if (file_info && !file_info->IsDirectory())
-    {
-      ReadAndAddToSyncHash(context.get(), file_info->GetOffset(), file_info->GetSize(),
-                           PARTITION_NONE);
-    }
-  }
+  AddGamePartitionToSyncHash(context.get());
 
   return context->Finish();
 }
 
 VolumeGC::ConvertedGCBanner VolumeGC::LoadBannerFile() const
 {
+  // There is at least one Triforce game that has an opening.bnr file but from a different game.
+  if (m_is_triforce)
+  {
+    return {};
+  }
+
   GCBanner banner_file;
   const u64 file_size = ReadFile(*this, PARTITION_NONE, "opening.bnr",
                                  reinterpret_cast<u8*>(&banner_file), sizeof(GCBanner));

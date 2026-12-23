@@ -9,6 +9,8 @@
 
 namespace Common
 {
+#define EMULATOR_NAME "Dolphin"
+
 #ifdef _DEBUG
 #define BUILD_TYPE_STR "Debug "
 #elif defined DEBUGFAST
@@ -16,21 +18,25 @@ namespace Common
 #else
 #define BUILD_TYPE_STR ""
 #endif
-// Always exactly three numbers. CI only builds tags in that form, and the auto-updater can't order
-// a version with a suffix such as -hotfix, so it would never offer that release.
-#define RIO_REV_STR "2.3.0"
+
+const std::string& GetEmulatorName()
+{
+  static const std::string emulator_name = EMULATOR_NAME;
+  return emulator_name;
+}
 
 const std::string& GetScmRevStr()
 {
-  static const std::string scm_rev_str = "Project Rio "
-#if !SCM_IS_MASTER
-                                         "[" SCM_BRANCH_STR "] "
+  static const std::string scm_rev_str = EMULATOR_NAME " "
+  // Note this macro can be empty if the master branch does not exist.
+#if 1 - SCM_COMMITS_AHEAD_MASTER - 1 != 0
+                                                       "[" SCM_BRANCH_STR "] "
 #endif
 
 #ifdef __INTEL_COMPILER
-    BUILD_TYPE_STR RIO_REV_STR "-ICC";
+      BUILD_TYPE_STR SCM_DESC_STR "-ICC";
 #else
-    BUILD_TYPE_STR RIO_REV_STR;
+      BUILD_TYPE_STR SCM_DESC_STR;
 #endif
   return scm_rev_str;
 }
@@ -41,15 +47,9 @@ const std::string& GetScmRevGitStr()
   return scm_rev_git_str;
 }
 
-const std::string& GetRioRevStr()
-{
-  static const std::string rio_rev_str = RIO_REV_STR;
-  return rio_rev_str;
-}
-
 const std::string& GetScmDescStr()
 {
-  static const std::string scm_desc_str = RIO_REV_STR;
+  static const std::string scm_desc_str = SCM_DESC_STR;
   return scm_desc_str;
 }
 
@@ -57,6 +57,12 @@ const std::string& GetScmBranchStr()
 {
   static const std::string scm_branch_str = SCM_BRANCH_STR;
   return scm_branch_str;
+}
+
+const std::string& GetUserAgentStr()
+{
+  static const std::string user_agent_str = EMULATOR_NAME "/" SCM_DESC_STR;
+  return user_agent_str;
 }
 
 const std::string& GetScmDistributorStr()
@@ -74,13 +80,23 @@ const std::string& GetScmUpdateTrackStr()
 const std::string& GetNetplayDolphinVer()
 {
 #ifdef _WIN32
-  static const std::string netplay_dolphin_ver = RIO_REV_STR " Win";
+  static const std::string netplay_dolphin_ver = SCM_DESC_STR " Windows";
 #elif __APPLE__
-  static const std::string netplay_dolphin_ver = RIO_REV_STR " Mac";
+  static const std::string netplay_dolphin_ver = SCM_DESC_STR " macOS";
+#elif ANDROID
+  static const std::string netplay_dolphin_ver = SCM_DESC_STR " Android";
+#elif __linux__
+  static const std::string netplay_dolphin_ver = SCM_DESC_STR " Linux";
 #else
-  static const std::string netplay_dolphin_ver = RIO_REV_STR " Lin";
+  static const std::string netplay_dolphin_ver = SCM_DESC_STR;
 #endif
   return netplay_dolphin_ver;
+}
+
+int GetScmCommitsAheadMaster()
+{
+  // Note this macro can be empty if the master branch does not exist.
+  return SCM_COMMITS_AHEAD_MASTER + 0;
 }
 
 }  // namespace Common

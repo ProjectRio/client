@@ -13,23 +13,13 @@
 #include <memory>
 #include <string>
 #include <string_view>
-#include <optional>
-#include <map>
 
 #include "Common/CommonTypes.h"
-
-#include "Core/HW/Memmap.h"
-#include "Core/GeckoCodeConfig.h"
-#include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
+#include "Common/Functional.h"
+#include "Common/HookableEvent.h"
 
 struct BootParameters;
 struct WindowSystemInfo;
-
-namespace Tag {
-  class TagSet;
-};
-
-//GameName GetGameIDEnum(const std::string& gameName);
 
 namespace Core
 {
@@ -38,10 +28,6 @@ class System;
 bool GetIsThrottlerTempDisabled();
 void SetIsThrottlerTempDisabled(bool disable);
 
-// Returns the latest emulation speed (1 is full speed) (swings a lot)
-double GetActualEmulationSpeed();
-
-void Callback_FramePresented(double actual_emulation_speed = 1.0);
 void Callback_NewField(Core::System& system);
 
 enum class State
@@ -51,45 +37,6 @@ enum class State
   Running,
   Stopping,
   Starting,
-};
-
-enum class GameName : u8 {
-  UnknownGame = 0,
-  MarioBaseball = 1,
-  ToadstoolTour = 2,
-};
-
-enum class RelNumber : u16 {
-  MainMenu = 4,
-  InGame = 5,
-};
-
-// aGameMode, the mode picked from the main menu
-enum class GameMode : u8 {
-  Exhibition = 0,
-  Practice = 2,
-  Demo = 4,
-  Challenge = 5,
-  ToyField = 6,
-  Minigames = 7,
-};
-
-// aMinigameID. Not "None", which X11 defines as a macro
-enum class MinigameID : u8 {
-  NoMinigame = 0,
-  BobombDerby = 1,
-  WallBall = 2,
-  BarrelBatter = 3,
-  ChainChompSprint = 4,
-  PiranhaPanic = 5,
-  StarDash = 6,
-  GrandPrix = 7,
-};
-
-// aPausingSide, which team opened the pause menu
-enum class PausingSide : u8 {
-  Fielding = 0,
-  Batting = 1,
 };
 
 // Console type values based on:
@@ -145,13 +92,9 @@ enum class ConsoleType : u32
   ReservedTDEVSystem = 0x20000007,
 };
 
-// Run a function as the CPU thread. This is an RAII alternative to the RunAsCPUThread function.
-//
-// If constructed from the Host thread, the CPU thread is paused and the current thread temporarily
-// becomes the CPU thread.
+// This is an RAII alternative to using PauseAndLock. If constructed from any thread other than the
+// CPU thread, the CPU thread is paused, and the current thread temporarily becomes the CPU thread.
 // If constructed from the CPU thread, nothing special happens.
-//
-// This should only be constructed from the CPU thread or the host thread.
 //
 // Some functions use a parameter of this type to indicate that the function should only be called
 // from the CPU thread. If the parameter is a pointer, the function has a fallback for being called
@@ -175,31 +118,35 @@ private:
   bool m_was_unpaused = false;
 };
 
+// These three are normally called from the Host thread. However, they can be called from any thread
+// that isn't launched by the emulator core.
 bool Init(Core::System& system, std::unique_ptr<BootParameters> boot, const WindowSystemInfo& wsi);
-void Stop();
-void Shutdown();
+void Stop(Core::System& system);
+void Shutdown(Core::System& system);
 
 void DeclareAsCPUThread();
 void UndeclareAsCPUThread();
 void DeclareAsGPUThread();
 void UndeclareAsGPUThread();
-void DeclareAsHostThread();
-void UndeclareAsHostThread();
 
 std::string StopMessage(bool main_thread, std::string_view message);
 
-bool IsRunning();
-bool IsRunningAndStarted();       // is running and the CPU loop has been entered
-bool IsRunningInCurrentThread();  // this tells us whether we are running in the CPU thread.
-bool IsCPUThread();               // this tells us whether we are the CPU thread.
+// Returns true when GetState returns Running or Paused.
+bool IsRunning(Core::System& system);
+// Returns true when GetState returns Starting, Running or Paused.
+bool IsRunningOrStarting(Core::System& system);
+// Returns true when GetState returns Uninitialized.
+bool IsUninitialized(Core::System& system);
+
+bool IsCPUThread();  // this tells us whether we are the CPU thread.
 bool IsGPUThread();
-bool IsHostThread();
 
 bool WantsDeterminism();
 
-// [NOT THREADSAFE] For use by Host only
-void SetState(State state, bool report_state_change = true);
-State GetState();
+// SetState can be called from any thread.
+void SetState(Core::System& system, State state, bool report_state_change = true,
+              bool override_achievement_restrictions = false);
+State GetState(Core::System& system);
 
 void SaveScreenShot();
 void SaveScreenShot(std::string_view name);
@@ -207,34 +154,19 @@ void SaveScreenShot(std::string_view name);
 // This displays messages in a user-visible way.
 void DisplayMessage(std::string message, int time_in_ms);
 
-void RunRioFunctions(const Core::CPUThreadGuard& guard);
 void FrameUpdateOnCPUThread();
-void OnFrameEnd();
-bool IsGolfMode();
-
-// Run a function as the CPU thread.
-//
-// If called from the Host thread, the CPU thread is paused and the current thread temporarily
-// becomes the CPU thread while running the function.
-// If called from the CPU thread, the function will be run directly.
-//
-// This should only be called from the CPU thread or the host thread.
-void RunAsCPUThread(std::function<void()> function);
+void OnFrameEnd(Core::System& system);
 
 // Run a function on the CPU thread, asynchronously.
-// This is only valid to call from the host thread, since it uses PauseAndLock() internally.
-void RunOnCPUThread(std::function<void()> function, bool wait_for_completion);
+void RunOnCPUThread(Core::System& system, Common::MoveOnlyFunction<void()> function);
 
 // for calling back into UI code without introducing a dependency on it in core
 using StateChangedCallbackFunc = std::function<void(Core::State)>;
-// Returns a handle
-int AddOnStateChangedCallback(StateChangedCallbackFunc callback);
-// Also invalidates the handle
-bool RemoveOnStateChangedCallback(int* handle);
-void CallOnStateChangedCallbacks(Core::State state);
 
-// Run on the Host thread when the factors change. [NOT THREADSAFE]
-void UpdateWantDeterminism(bool initial = false);
+[[nodiscard]] Common::EventHook AddOnStateChangedCallback(StateChangedCallbackFunc callback);
+void NotifyStateChanged(Core::State state);
+
+void UpdateWantDeterminism(Core::System& system, bool initial = false);
 
 // Queue an arbitrary function to asynchronously run once on the Host thread later.
 // Threadsafe. Can be called by any thread, including the Host itself.
@@ -245,87 +177,16 @@ void UpdateWantDeterminism(bool initial = false);
 // NOTE: Make sure the jobs check the global state instead of assuming everything is
 //   still the same as when the job was queued.
 // NOTE: Jobs that are not set to run during stop will be discarded instead.
-void QueueHostJob(std::function<void()> job, bool run_during_stop = false);
+void QueueHostJob(std::function<void(Core::System&)> job, bool run_during_stop = false);
 
 // Should be called periodically by the Host to run pending jobs.
 // WMUserJobDispatch will be sent when something is added to the queue.
-void HostDispatchJobs();
+void HostDispatchJobs(Core::System& system);
 
-void DoFrameStep();
+void DoFrameStep(Core::System& system);
 
 void UpdateInputGate(bool require_focus, bool require_full_focus = false);
 
-void UpdateTitle();
+void UpdateTitle(Core::System& system);
 
-float u32ToFloat(u32 value);
-void MSSBCalculateNextGolfer(const Core::CPUThreadGuard& guard, int& nextGolfer);
-void MGTTCalculateNextGolfer(const Core::CPUThreadGuard& guard, int& nextGolfer);
-
-void AutoGolfMode(const Core::CPUThreadGuard& guard);
-void TrainingMode(const Core::CPUThreadGuard& guard);
-void MSBQuickMatchBattingOrderMsg(const Core::CPUThreadGuard& guard, MSBQuickMatchGameState& state);
-void DisplayPlayerNames(const Core::CPUThreadGuard& guard);
-void SetAvgPing(const Core::CPUThreadGuard& guard);
-void SetNetplayerUserInfo();
-void RunDraftTimer(const Core::CPUThreadGuard& guard);
-int GetNextGolferID();
-// true for a controller port a person can play on (0->3). CPU teams and unset ports use higher values
-bool IsHumanPort(int port);
-
-using namespace Tag;
-
-void SetNetplayGameID(u64 gameID);
-std::optional<TagSet> GetActiveTagSet(bool netplay);
-void SetTagSet(std::optional<TagSet> tagset, bool netplay);
-bool isTagSetActive(std::optional<bool> netplay = std::nullopt);
-bool isNetplay();
-std::optional<std::vector<std::string>> GetTagSetGeckoString();
-bool GameSupportsTagSets();
-
-static const u32 aRelState = 0x800E877C;
-static const u32 aBattingTeam = 0x80892990;   // team index (0 or 1), swaps each half inning
-static const u32 aFieldingTeam = 0x80892994;  // team index (0 or 1), swaps each half inning
-static const u32 aTeamPorts = 0x80892A78;     // u32[2], port (0->3) of each team. Also 0->3 for a CPU team, so check aTeamIsCPU
-static const u32 aTeamIsCPU = 0x80892ACA;     // u8[2], 1 if the team is CPU controlled
-static const u32 aIsField = 0x8089389B;
-static const u32 aIsInGame = 0x80871A6D;
-static const u32 aContactMade = 0x808909A1;
-static const u32 aContactFrame = 0x80890976;
-static const u32 aTypeOfContact = 0x808909A2;
-static const u32 aChargeUp = 0x80890968;
-static const u32 aChargeDown = 0x8089096C;
-static const u32 aBallAngle = 0x808926D4;
-static const u32 aBallPosition_X = 0x80890B38;
-static const u32 aBallPosition_Y = 0x80890B3C;
-static const u32 aBallPosition_Z = 0x80890B40;
-static const u32 aBarrelBatterPort = 0x80890971; // port of character at bat in barrel batter & bom-omb derby
-static const u32 aWallBallPort = 0x80890AD9; // port of character pitching in wall ball
-static const u32 aMinigameID = 0x808980DE;  // MinigameID
-static const u32 aPausingSide = 0x80895F48;  // PausingSide. Only valid while aIsPaused is set, and not set in Toy Field
-static const u32 aIsPaused = 0x80895F45;
-static const u32 aGameMode = 0x800E8703;  // GameMode
-//static const u32 aMatchStarted = 0x8036F3B8;  // bool for if a game is in session
-static const u32 aSceneId = 0x800E877F;
-static const u32 aRelNumber = 0x800E877C;
-static const u32 aHasMatchStarted = 0x80892AB5;
-
-// toadstooltour addresses
-static const u32 aDistanceRemainingToHole = 0x802D7368;
-static const u32 aShotAccuracy = 0x804ECD30;
-static const u32 aPowerMeterDistance = 0x804ECD54;
-static const u32 aCurrentShotAimAngle = 0x804ECD5C;  // radians
-static const u32 aSimLineEndpointX = 0x804ECD70;
-static const u32 aSimLineEndpointZ = 0x804ECD74;
-static const u32 aSimLineEndpointY = 0x804ECD78;
-static const u32 aPreShotVerticalAdjustment = 0x804ECDA0;
-static const u32 aPreShotHorizontalAdjustment = 0x804ECDA4;
-static const u32 aActiveShotVerticalAdjustment = 0x804ECDA8;
-static const u32 aActiveShotHorizontalAdjustment = 0x804ECDAC;
-static const u32 aCurrentGolfer = 0x804E68FB; // 0-3, indicates current golfing player index
-static const u32 aPlayer1Port = 0x804E6674; 
-static const u32 aPlayer2Port = 0x804E6675;
-static const u32 aPlayer3Port = 0x804E6676; 
-static const u32 aPlayer4Port = 0x804E6677; 
-static const u32 aPlayerCount = 0x804E68FA; // indicates total player count
-static const u32 aIsGolfMatch = 0x80162B5F; // 1 if golfing session active; 0 on menus
 }  // namespace Core

@@ -32,13 +32,16 @@
 #include "Core/PowerPC/PowerPC.h"
 #include "IOS/USB/Emulated/Infinity.h"
 #include "IOS/USB/Emulated/Skylanders/Skylander.h"
-#include "VideoCommon/Assets/CustomAssetLoader.h"
+#include "IOS/USB/USBScanner.h"
 #include "VideoCommon/CommandProcessor.h"
 #include "VideoCommon/Fifo.h"
 #include "VideoCommon/GeometryShaderManager.h"
+#include "VideoCommon/PerformanceMetrics.h"
 #include "VideoCommon/PixelEngine.h"
 #include "VideoCommon/PixelShaderManager.h"
+#include "VideoCommon/Resources/CustomResourceManager.h"
 #include "VideoCommon/VertexShaderManager.h"
+#include "VideoCommon/VideoEvents.h"
 #include "VideoCommon/XFStateManager.h"
 
 namespace Core
@@ -52,14 +55,20 @@ struct System::Impl
         m_memory(system), m_pixel_engine{system}, m_power_pc(system),
         m_mmu(system, m_memory, m_power_pc), m_processor_interface(system),
         m_serial_interface(system), m_system_timers(system), m_video_interface(system),
-        m_interpreter(system, m_power_pc.GetPPCState(), m_mmu), m_jit_interface(system),
-        m_fifo_player(system), m_fifo_recorder(system), m_movie(system)
+        m_interpreter(system, m_power_pc.GetPPCState(), m_mmu, m_power_pc.GetBranchWatch(),
+                      m_power_pc.GetSymbolDB()),
+        m_jit_interface(system), m_fifo_player(system), m_fifo_recorder(system), m_movie(system)
   {
   }
+
+  // Built first since other constructors may register hooks right away.
+  VideoEvents m_video_events;
 
   std::unique_ptr<SoundStream> m_sound_stream;
   bool m_sound_stream_running = false;
   bool m_audio_dump_started = false;
+
+  std::unique_ptr<IOS::HLE::EmulationKernel> m_ios;
 
   AudioInterface::AudioInterfaceManager m_audio_interface;
   CoreTiming::CoreTimingManager m_core_timing;
@@ -78,6 +87,7 @@ struct System::Impl
   IOS::WiiIPC m_wii_ipc;
   Memory::MemoryManager m_memory;
   MemoryInterface::MemoryInterfaceManager m_memory_interface;
+  PerformanceMetrics m_perf_metrics;
   PixelEngine::PixelEngineManager m_pixel_engine;
   PixelShaderManager m_pixel_shader_manager;
   PowerPC::PowerPCManager m_power_pc;
@@ -86,12 +96,13 @@ struct System::Impl
   SerialInterface::SerialInterfaceManager m_serial_interface;
   Sram m_sram;
   SystemTimers::SystemTimersManager m_system_timers;
+  IOS::HLE::USBScanner m_usb_scanner;
   VertexShaderManager m_vertex_shader_manager;
   XFStateManager m_xf_state_manager;
   VideoInterface::VideoInterfaceManager m_video_interface;
   Interpreter m_interpreter;
   JitInterface m_jit_interface;
-  VideoCommon::CustomAssetLoader m_custom_asset_loader;
+  VideoCommon::CustomResourceManager m_custom_resource_manager;
   FifoPlayer m_fifo_player;
   FifoRecorder m_fifo_recorder;
   Movie::MovieManager m_movie;
@@ -108,6 +119,7 @@ void System::Initialize()
   m_separate_cpu_and_gpu_threads = Config::Get(Config::MAIN_CPU_THREAD);
   m_mmu_enabled = Config::Get(Config::MAIN_MMU);
   m_pause_on_panic_enabled = Config::Get(Config::MAIN_PAUSE_ON_PANIC);
+  m_simulated_memory_size = SConfig::GetInstance().GetSimulatedMemorySize();
 }
 
 SoundStream* System::GetSoundStream() const
@@ -138,6 +150,16 @@ bool System::IsAudioDumpStarted() const
 void System::SetAudioDumpStarted(bool started)
 {
   m_impl->m_audio_dump_started = started;
+}
+
+IOS::HLE::EmulationKernel* System::GetIOS() const
+{
+  return m_impl->m_ios.get();
+}
+
+void System::SetIOS(std::unique_ptr<IOS::HLE::EmulationKernel> ios)
+{
+  m_impl->m_ios = std::move(ios);
 }
 
 AudioInterface::AudioInterfaceManager& System::GetAudioInterface() const
@@ -255,6 +277,11 @@ Movie::MovieManager& System::GetMovie() const
   return m_impl->m_movie;
 }
 
+PerformanceMetrics& System::GetPerfMetrics() const
+{
+  return m_impl->m_perf_metrics;
+}
+
 PixelEngine::PixelEngineManager& System::GetPixelEngine() const
 {
   return m_impl->m_pixel_engine;
@@ -273,6 +300,11 @@ PowerPC::PowerPCManager& System::GetPowerPC() const
 PowerPC::PowerPCState& System::GetPPCState() const
 {
   return m_impl->m_power_pc.GetPPCState();
+}
+
+PPCSymbolDB& System::GetPPCSymbolDB() const
+{
+  return m_impl->m_power_pc.GetSymbolDB();
 }
 
 ProcessorInterface::ProcessorInterfaceManager& System::GetProcessorInterface() const
@@ -295,6 +327,11 @@ SystemTimers::SystemTimersManager& System::GetSystemTimers() const
   return m_impl->m_system_timers;
 }
 
+IOS::HLE::USBScanner& System::GetUSBScanner() const
+{
+  return m_impl->m_usb_scanner;
+}
+
 VertexShaderManager& System::GetVertexShaderManager() const
 {
   return m_impl->m_vertex_shader_manager;
@@ -310,8 +347,18 @@ VideoInterface::VideoInterfaceManager& System::GetVideoInterface() const
   return m_impl->m_video_interface;
 }
 
-VideoCommon::CustomAssetLoader& System::GetCustomAssetLoader() const
+VideoCommon::CustomResourceManager& System::GetCustomResourceManager() const
 {
-  return m_impl->m_custom_asset_loader;
+  return m_impl->m_custom_resource_manager;
+}
+
+VideoEvents& System::GetVideoEvents() const
+{
+  return m_impl->m_video_events;
 }
 }  // namespace Core
+
+VideoEvents& GetVideoEvents()
+{
+  return Core::System::GetInstance().GetVideoEvents();
+}

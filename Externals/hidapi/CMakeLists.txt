@@ -1,12 +1,12 @@
 project(hidapi)
 
 add_library(hidapi STATIC hidapi-src/hidapi/hidapi.h)
-dolphin_disable_warnings_msvc(hidapi)
+dolphin_disable_warnings(hidapi)
 target_include_directories(hidapi PUBLIC hidapi-src/hidapi)
 
 if(APPLE)
   target_sources(hidapi PRIVATE hidapi-src/mac/hid.c)
-elseif(MSVC)
+elseif(WIN32)
   target_sources(hidapi PRIVATE hidapi-src/windows/hid.c)
 else()
   find_package(LIBUDEV)
@@ -15,7 +15,7 @@ else()
     target_link_libraries(hidapi PRIVATE udev)
   else()
     target_sources(hidapi PRIVATE hidapi-src/libusb/hid.c)
-    target_link_libraries(hidapi PRIVATE ${LIBUSB_LIBRARIES})
+    target_link_libraries(hidapi PRIVATE LibUSB::LibUSB)
   endif()
 endif()
 

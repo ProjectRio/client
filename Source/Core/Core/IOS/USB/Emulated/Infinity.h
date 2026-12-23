@@ -4,7 +4,6 @@
 #pragma once
 
 #include <array>
-#include <map>
 #include <mutex>
 #include <queue>
 #include <span>
@@ -32,17 +31,17 @@ struct InfinityFigure final
 class InfinityUSB final : public Device
 {
 public:
-  InfinityUSB(EmulationKernel& ios, const std::string& device_name);
+  InfinityUSB();
   ~InfinityUSB() override;
   DeviceDescriptor GetDeviceDescriptor() const override;
   std::vector<ConfigDescriptor> GetConfigurations() const override;
   std::vector<InterfaceDescriptor> GetInterfaces(u8 config) const override;
-  std::vector<EndpointDescriptor> GetEndpoints(u8 config, u8 interface, u8 alt) const override;
+  std::vector<EndpointDescriptor> GetEndpoints(u8 config, u8 iface, u8 alt) const override;
   bool Attach() override;
-  bool AttachAndChangeInterface(u8 interface) override;
+  bool AttachAndChangeInterface(u8 iface) override;
   int CancelTransfer(u8 endpoint) override;
-  int ChangeInterface(u8 interface) override;
-  int GetNumberOfAltSettings(u8 interface) override;
+  int ChangeInterface(u8 iface) override;
+  int GetNumberOfAltSettings(u8 iface) override;
   int SetAltSetting(u8 alt_setting) override;
   int SubmitTransfer(std::unique_ptr<CtrlMessage> message) override;
   int SubmitTransfer(std::unique_ptr<BulkMessage> message) override;
@@ -53,7 +52,6 @@ private:
   void ScheduleTransfer(std::unique_ptr<TransferCommand> command, const std::array<u8, 32>& data,
                         u64 expected_time_us);
 
-  EmulationKernel& m_ios;
   u16 m_vid = 0;
   u16 m_pid = 0;
   u8 m_active_interface = 0;
@@ -64,6 +62,27 @@ private:
   std::vector<EndpointDescriptor> m_endpoint_descriptor;
   std::queue<std::array<u8, 32>> m_queries;
   std::queue<std::unique_ptr<IntrMessage>> m_response_list;
+};
+
+enum class FigureUIPosition : u8
+{
+  HexagonDiscOne = 0,
+  HexagonDiscTwo = 1,
+  HexagonDiscThree = 2,
+  PlayerOne = 3,
+  P1AbilityOne = 4,
+  P1AbilityTwo = 5,
+  PlayerTwo = 6,
+  P2AbilityOne = 7,
+  P2AbilityTwo = 8
+};
+
+enum class FigureBasePosition : u8
+{
+  Unknown = 0,
+  HexagonSlot = 1,
+  PlayerOneSlot = 2,
+  PlayerTwoSlot = 3
 };
 
 class InfinityBase final
@@ -79,23 +98,23 @@ public:
                   u8 sequence);
   void DescrambleAndSeed(u8* buf, u8 sequence, std::array<u8, 32>& reply_buf);
   void GetNextAndScramble(u8 sequence, std::array<u8, 32>& reply_buf);
-  void RemoveFigure(u8 position);
+  void RemoveFigure(FigureUIPosition position);
   // Returns Infinity Figure name based on data from in_file param
   std::string LoadFigure(const std::array<u8, INFINITY_NUM_BLOCKS * INFINITY_BLOCK_SIZE>& buf,
-                         File::IOFile in_file, u8 position);
+                         File::IOFile in_file, FigureUIPosition position);
   bool CreateFigure(const std::string& file_path, u32 character);
   static std::span<const std::pair<const char*, const u32>> GetFigureList();
   std::string FindFigure(u32 character) const;
 
 protected:
   std::mutex m_infinity_mutex;
-  std::array<InfinityFigure, 7> m_figures;
+  std::array<InfinityFigure, 9> m_figures;
 
 private:
   InfinityFigure& GetFigureByOrder(u8 order_added);
   std::array<u8, 16> GenerateInfinityFigureKey(const std::vector<u8>& sha1_data);
   std::array<u8, 16> GenerateBlankFigureData(u32 figure_num);
-  u8 DeriveFigurePosition(u8 position);
+  FigureBasePosition DeriveFigurePosition(FigureUIPosition position);
   void GenerateSeed(u32 seed);
   u32 GetNext();
   u64 Scramble(u32 num_to_scramble, u32 garbage);
