@@ -145,6 +145,7 @@ void GeneralPane::CreateBasic()
 
   m_checkbox_cheats = new ConfigBool(tr("Enable Cheats"), Config::MAIN_ENABLE_CHEATS);
   basic_group_layout->addWidget(m_checkbox_cheats);
+  m_checkbox_cheats->hide();  // Project Rio: Gecko codes run either way, so don't offer this
 
   m_checkbox_load_games_into_memory =
       new ConfigBool(tr("Load Whole Game Into Memory"), Config::MAIN_LOAD_GAME_INTO_MEMORY);
