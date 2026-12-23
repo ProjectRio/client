@@ -188,6 +188,8 @@ add_library(videocommon
   TextureDecoder_Util.h
   TextureInfo.cpp
   TextureInfo.h
+  TexturePacks.cpp
+  TexturePacks.h
   TextureUtils.cpp
   TextureUtils.h
   TMEM.cpp
