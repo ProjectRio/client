@@ -658,9 +658,10 @@ void MenuBar::AddOptionsMenu()
 
 void MenuBar::InstallUpdateManually()
 {
-  const std::string autoupdate_track = Config::Get(Config::MAIN_AUTOUPDATE_UPDATE_TRACK);
-  const std::string manual_track = autoupdate_track.empty() ? "dev" : autoupdate_track;
-  auto* const updater = new Updater(this->parentWidget(), manual_track,
+  // Project Rio: a manually started check runs even when the startup check has been turned off, so
+  // whatever track is configured doesn't matter here.
+  auto* const updater = new Updater(this->parentWidget(),
+                                    Config::Get(Config::MAIN_AUTOUPDATE_UPDATE_TRACK),
                                     Config::Get(Config::MAIN_AUTOUPDATE_HASH_OVERRIDE));
 
   updater->CheckForUpdate();
@@ -670,16 +671,24 @@ void MenuBar::AddHelpMenu()
 {
   QMenu* help_menu = addMenu(tr("&Help"));
 
-  QAction* website = help_menu->addAction(tr("&Website"));
+  // Project Rio: Rio's own links, next to Dolphin's.
+  QAction* projectrio = help_menu->addAction(tr("&Project Rio Website"));
+  connect(projectrio, &QAction::triggered, this, [] {
+    QDesktopServices::openUrl(QUrl(QStringLiteral("https://www.projectrio.online/")));
+  });
+  QAction* website = help_menu->addAction(tr("&Dolphin Website"));
   connect(website, &QAction::triggered, this,
           [] { QDesktopServices::openUrl(QUrl(QStringLiteral("https://dolphin-emu.org/"))); });
+
+  help_menu->addSeparator();
+
   QAction* documentation = help_menu->addAction(tr("Online &Documentation"));
   connect(documentation, &QAction::triggered, this, [] {
     QDesktopServices::openUrl(QUrl(QStringLiteral("https://dolphin-emu.org/docs/guides")));
   });
   QAction* github = help_menu->addAction(tr("&GitHub Repository"));
   connect(github, &QAction::triggered, this, [] {
-    QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/dolphin-emu/dolphin")));
+    QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/ProjectRio/client")));
   });
   QAction* bugtracker = help_menu->addAction(tr("&Bug Tracker"));
   connect(bugtracker, &QAction::triggered, this, [] {
@@ -687,12 +696,11 @@ void MenuBar::AddHelpMenu()
         QUrl(QStringLiteral("https://bugs.dolphin-emu.org/projects/emulator")));
   });
 
-  if (AutoUpdateChecker::SystemSupportsAutoUpdates())
-  {
-    help_menu->addSeparator();
+  // Project Rio: the check works on every platform; whether we can install what it finds is decided
+  // once we know what the latest release ships.
+  help_menu->addSeparator();
 
-    help_menu->addAction(tr("&Check for Updates..."), this, &MenuBar::InstallUpdateManually);
-  }
+  help_menu->addAction(tr("&Check for Updates..."), this, &MenuBar::InstallUpdateManually);
 
 #ifndef __APPLE__
   help_menu->addSeparator();
