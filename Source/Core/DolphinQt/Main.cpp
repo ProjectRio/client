@@ -174,6 +174,16 @@ int main(int argc, char* argv[])
   setenv("QT_QPA_PLATFORM", "xcb", replace_qt_platform);
 #endif
 
+#ifdef __APPLE__
+  // Project Rio: since Qt 6.10, a window's content layer sits inside a "container" layer that Qt
+  // sizes itself. Our video backends put their own CAMetalLayer on the render widget's NSView,
+  // which Qt then wraps in that container, and after a fullscreen toggle the game picture stays
+  // stretched until the window is nudged (Qt 6.11.1+ on macOS 26, Qt 6.12.1 on macOS 27). Qt's
+  // documented opt-out keeps our layer as the view's own layer, as it was before Qt 6.10. It has to
+  // be set before Qt creates any window.
+  setenv("QT_MAC_NO_CONTAINER_LAYER", "1", false);
+#endif
+
   QCoreApplication::setOrganizationName(QStringLiteral("Dolphin Emulator"));
   QCoreApplication::setOrganizationDomain(QStringLiteral("dolphin-emu.org"));
   QCoreApplication::setApplicationName(QStringLiteral("dolphin-emu"));
