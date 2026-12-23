@@ -17,23 +17,13 @@ runs:
       run: |
         # A container job runs as a different user than the one that owns the checkout.
         git config --global --add safe.directory "${GITHUB_WORKSPACE}"
-        # Git picks a length for short hashes from the size of the repo, so two checkouts can
-        # disagree. The netplay lobby only lists games whose version string matches exactly.
-        git config core.abbrev 10
-
         grep -E '^[A-Z_]+=' Tools/package-names.env | tr -d '\r' >> "${GITHUB_ENV}"
 
         TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
         echo "BUILD_LABEL=$(date -u +%Y-%m-%d)-$(git rev-parse --short HEAD)${TAG:+-${TAG}}" >> "${GITHUB_ENV}"
 
-        # The same three values CMake/ScmRevGen.cmake asks Git for, for builds that can't see .git.
-        DESCRIBE=$(git describe --always --long --dirty | sed -E 's/(-0)?-[^-]+((-dirty)?)$/\2/')
-        {
-          echo "SCM_REVISION=$(git rev-parse HEAD)"
-          echo "SCM_DESCRIBE=${DESCRIBE}"
-          echo "SCM_BRANCH=$(git rev-parse --abbrev-ref HEAD)"
-        } >> "${GITHUB_ENV}"
-        echo "Building ${DESCRIBE}"
+        # For builds that can't see .git.
+        echo "SCM_REVISION=$(git rev-parse HEAD)" >> "${GITHUB_ENV}"
     - name: Install ccache
       if: inputs.cache-name != ''
       shell: bash

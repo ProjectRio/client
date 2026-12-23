@@ -83,8 +83,6 @@ Push-Location $stage
 if ($LASTEXITCODE -ne 0) { throw "7z failed ($LASTEXITCODE)" }
 Pop-Location
 
-# 2609b's installer still shows Data\license.txt, which Dolphin has since replaced with COPYING.
-if (-not (Test-Path Data\license.txt)) { Copy-Item COPYING Data\license.txt }
 $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
 & $makensis /V2 "/DDOLPHIN_ARCH=$Arch" "/DPRODUCT_VERSION=$Version" Installer\Installer.nsi
 if ($LASTEXITCODE -ne 0) { throw "makensis failed ($LASTEXITCODE)" }

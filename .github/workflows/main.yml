@@ -371,12 +371,11 @@ jobs:
       - name: "Prepare"
         uses: ./.github/actions/prepare
       - name: "Stamp the revision into the manifest"
-        # The sandbox can't read the Git checkout, and netplay needs the exact revision and version
-        # string of the other platforms, so turn Git off there and pass both in.
+        # The sandbox can't read the Git checkout, and netplay needs the exact revision of the other
+        # platforms.
         run: |
-          sed -i "s|^      - -DCMAKE_BUILD_TYPE=Release\$|&\n      - -DCMAKE_DISABLE_FIND_PACKAGE_Git=ON\n      - -DDOLPHIN_WC_REVISION=${SCM_REVISION}\n      - -DDOLPHIN_WC_DESCRIBE=${SCM_DESCRIBE}\n      - -DDOLPHIN_WC_BRANCH=${SCM_BRANCH}|" Tools/flatpak.yml
-          grep -A 4 'CMAKE_BUILD_TYPE' Tools/flatpak.yml
-          grep -q "DOLPHIN_WC_REVISION=${SCM_REVISION}" Tools/flatpak.yml
+          sed -i "s|^      - -DCMAKE_BUILD_TYPE=Release\$|&\n      - -DRIO_SCM_REVISION=${SCM_REVISION}|" Tools/flatpak.yml
+          grep "RIO_SCM_REVISION=${SCM_REVISION}" Tools/flatpak.yml
       - name: "Build, test and package"
         uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
