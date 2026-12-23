@@ -3,13 +3,22 @@
 
 #include "UICommon/AutoUpdate.h"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdlib>
+#include <cstring>
+#include <map>
+#include <optional>
+#include <sstream>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include <fmt/format.h>
 #include <picojson.h>
 
+#include "Common/CommonTypes.h"
 #include "Common/HttpRequest.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
@@ -24,7 +33,10 @@
 #endif
 
 #ifdef __APPLE__
+#include <spawn.h>
 #include <sys/stat.h>
+
+extern char** environ;
 #endif
 
 #if defined(_WIN32) || defined(__APPLE__)
@@ -41,33 +53,83 @@ namespace
 std::atomic_bool s_check_in_progress = false;
 bool s_update_triggered = false;
 
+// Updates are pulled straight from the GitHub releases page: the tag name of the latest release is
+// the version number, and the release assets are the packages we install. The repo was renamed
+// from ProjectRio/ProjectRio to ProjectRio/client and may be renamed back, so both are checked and
+// the newer release wins. A repo that doesn't exist under a name just fails its check.
+constexpr std::array<const char*, 2> UPDATE_REPOS = {"ProjectRio/ProjectRio", "ProjectRio/client"};
+
+// Attached to every release by Tools/sign-release.py.
+constexpr char MANIFEST_NAME[] = "update_manifest.json";
+constexpr char MANIFEST_SIGNATURE_NAME[] = "update_manifest.sig";
+
+// In a build with RIO_UPDATER_TEST_KEYS, setting RIO_UPDATE_REPO (e.g. "someone/ProjectRio") checks
+// and downloads from that repo's releases instead, so the whole update flow can be tested against
+// a throwaway release on a fork. A comma-separated list ("someone/old,someone/new") is checked like
+// UPDATE_REPOS, to test the newer-release choice and a renamed repo.
+std::vector<std::string> UpdateRepos()
+{
+#ifdef RIO_UPDATER_TEST_KEYS
+  if (const char* env = std::getenv("RIO_UPDATE_REPO"); env && *env)
+  {
+    std::vector<std::string> repos;
+    for (const std::string& part : SplitString(env, ','))
+    {
+      const std::string_view repo = StripWhitespace(part);
+      if (!repo.empty())
+        repos.emplace_back(repo);
+    }
+    if (!repos.empty())
+      return repos;
+  }
+#endif
+  return {UPDATE_REPOS.begin(), UPDATE_REPOS.end()};
+}
+
+std::string LatestReleaseApiUrl(std::string_view repo)
+{
+  return fmt::format("https://api.github.com/repos/{}/releases/latest", repo);
+}
+
+// Every asset of a GitHub release is served from its repo's download prefix. Checked before handing
+// a URL to the updater so that a surprising API response can never make us download from somewhere
+// else. Either repo's prefix is accepted, since GitHub serves a renamed repo's assets under its
+// current name whichever name was asked for.
+bool IsReleaseAssetUrl(std::string_view url)
+{
+  for (const std::string& repo : UpdateRepos())
+  {
+    if (url.starts_with(fmt::format("https://github.com/{}/releases/download/", repo)))
+      return true;
+  }
+  return false;
+}
+
 #ifdef __APPLE__
-const char UPDATER_CONTENT_PATH[] = "/Contents/MacOS/Dolphin Updater";
+// Must match MacUpdater's OUTPUT_NAME in Source/Core/MacUpdater/CMakeLists.txt.
+const char UPDATER_CONTENT_PATH[] = "/Contents/MacOS/Project Rio Updater";
 #endif
 
 #ifdef OS_SUPPORTS_UPDATER
-
-const char UPDATER_LOG_FILE[] = "Updater.log";
 
 std::string UpdaterPath(bool relocated = false)
 {
 #ifdef __APPLE__
   if (relocated)
-    return File::GetExeDirectory() + DIR_SEP + ".Dolphin Updater.2.app";
+    return File::GetExeDirectory() + DIR_SEP + ".Project Rio Updater.2.app";
   else
-    return File::GetBundleDirectory() + DIR_SEP + "Contents/Helpers/Dolphin Updater.app";
+    return File::GetBundleDirectory() + DIR_SEP + "Contents/Helpers/Project Rio Updater.app";
 #else
+  if (relocated)
+    return File::GetExeDirectory() + DIR_SEP + "Updater.exe.bak";
   return File::GetExeDirectory() + DIR_SEP + "Updater.exe";
 #endif
 }
 
+#ifdef _WIN32
 std::string MakeUpdaterCommandLine(const std::map<std::string, std::string>& flags)
 {
-#ifdef __APPLE__
-  std::string cmdline = "\"" + UpdaterPath(true) + UPDATER_CONTENT_PATH + "\"";
-#else
   std::string cmdline = UpdaterPath();
-#endif
 
   cmdline += " ";
 
@@ -80,6 +142,7 @@ std::string MakeUpdaterCommandLine(const std::map<std::string, std::string>& fla
   }
   return cmdline;
 }
+#endif
 
 void CleanupFromPreviousUpdate()
 {
@@ -87,96 +150,198 @@ void CleanupFromPreviousUpdate()
   // Remove the relocated updater file.
   File::DeleteDirRecursively(UpdaterPath(true));
 
-  // Remove the old (non-embedded) updater app bundle.
-  // While the update process will delete the files within the old bundle after updating to a
-  // version with an embedded updater, it won't delete the folder structure of the bundle, so
-  // we should clean those leftovers up.
-  File::DeleteDirRecursively(File::GetExeDirectory() + DIR_SEP + "Dolphin Updater.app");
+  // 2.3.0 and earlier shipped the updater as a separate app next to ours. Now that it's embedded,
+  // the old one is only a leftover: updating to this version doesn't remove it. Dolphin's own
+  // "Dolphin Updater.app" is never touched, since it can belong to a Dolphin in the same folder.
+  if (File::Exists(UpdaterPath()))
+    File::DeleteDirRecursively(File::GetExeDirectory() + DIR_SEP + "Project Rio Updater.app");
+#else
+  // Windows cannot overwrite a running executable, so the updater renames itself out of the way
+  // before replacing the install. Clean up the leftover now that nothing is holding it open.
+  if (File::Exists(UpdaterPath(true)))
+    File::Delete(UpdaterPath(true));
 #endif
 
   // Updater.log was moved from GetExeDirectory() to GetUserPath(D_LOGS_IDX) in 5.0-14529.
   File::Delete(File::GetExeDirectory() + DIR_SEP + "Updater.log",
                File::IfAbsentBehavior::NoConsoleWarning);
 }
+
 #endif
 
-// This ignores i18n because most of the text in there (change descriptions) is only going to be
-// written in english anyway.
-std::string GenerateChangelog(const picojson::array& versions)
+constexpr AutoUpdateChecker::Platform CURRENT_PLATFORM =
+#if defined(_WIN32)
+#if defined(_M_ARM_64)
+    AutoUpdateChecker::Platform::WindowsARM64;
+#else
+    AutoUpdateChecker::Platform::WindowsX64;
+#endif
+#elif defined(__APPLE__)
+#if defined(_M_ARM_64)
+    AutoUpdateChecker::Platform::MacAppleSilicon;
+#else
+    AutoUpdateChecker::Platform::MacIntel;
+#endif
+#else
+    AutoUpdateChecker::Platform::Other;
+#endif
+
+// Picks the best asset of a GitHub release for this platform, if the release has one at all, along
+// with the release's signature files. A release without those can't be installed.
+void SelectPackage(const picojson::array& assets, AutoUpdateChecker::NewVersionInformation* nvi)
 {
-  std::string changelog;
-  for (const auto& ver : versions)
+  int best_score = 0;
+  for (const auto& asset : assets)
   {
-    if (!ver.is<picojson::object>())
+    if (!asset.is<picojson::object>())
       continue;
-    picojson::object ver_obj = ver.get<picojson::object>();
+    const picojson::object& obj = asset.get<picojson::object>();
 
-    if (ver_obj["changelog_html"].is<picojson::null>())
+    const auto name_it = obj.find("name");
+    const auto url_it = obj.find("browser_download_url");
+    if (name_it == obj.end() || !name_it->second.is<std::string>() || url_it == obj.end() ||
+        !url_it->second.is<std::string>())
     {
-      if (!changelog.empty())
-        changelog += "<div style=\"margin-top: 0.4em;\"></div>";  // Vertical spacing.
+      continue;
+    }
+    const std::string& name = name_it->second.get<std::string>();
+    const std::string& url = url_it->second.get<std::string>();
 
-      // Try to link to the PR if we have this info. Otherwise just show shortrev.
-      if (ver_obj["pr_url"].is<std::string>())
-      {
-        changelog += "<a href=\"" + ver_obj["pr_url"].get<std::string>() + "\">" +
-                     ver_obj["shortrev"].get<std::string>() + "</a>";
-      }
+    if (name == MANIFEST_NAME || name == MANIFEST_SIGNATURE_NAME)
+    {
+      if (IsReleaseAssetUrl(url))
+        (name == MANIFEST_NAME ? nvi->manifest_url : nvi->manifest_signature_url) = url;
       else
-      {
-        changelog += ver_obj["shortrev"].get<std::string>();
-      }
-      const std::string escaped_description =
-          Common::GetEscapedHtml(ver_obj["short_descr"].get<std::string>());
-      changelog += " by <a href = \"" + ver_obj["author_url"].get<std::string>() + "\">" +
-                   ver_obj["author"].get<std::string>() + "</a> &mdash; " + escaped_description;
+        WARN_LOG_FMT(COMMON, "Auto-update: ignoring asset {} with unexpected URL {}", name, url);
+      continue;
     }
-    else
+
+    const int score = AutoUpdateChecker::ScoreAssetName(name, CURRENT_PLATFORM);
+    if (score <= best_score)
+      continue;
+    if (!IsReleaseAssetUrl(url))
     {
-      if (!changelog.empty())
-        changelog += "<hr>";
-      changelog += "<b>Dolphin " + ver_obj["shortrev"].get<std::string>() + "</b>";
-      changelog += "<p>" + ver_obj["changelog_html"].get<std::string>() + "</p>";
+      WARN_LOG_FMT(COMMON, "Auto-update: ignoring asset {} with unexpected URL {}", name, url);
+      continue;
     }
+
+    best_score = score;
+    nvi->package_url = url;
+    nvi->package_filename = name;
   }
-  return changelog;
+
+  if (nvi->manifest_url.empty() || nvi->manifest_signature_url.empty())
+  {
+    WARN_LOG_FMT(COMMON, "Auto-update: release is not signed, not offering to install it");
+    nvi->package_url.clear();
+    nvi->package_filename.clear();
+  }
 }
 }  // namespace
+
+std::optional<std::vector<u32>> AutoUpdateChecker::ParseVersion(std::string_view version)
+{
+  if (version.starts_with('v') || version.starts_with('V'))
+    version.remove_prefix(1);
+  if (version.empty())
+    return std::nullopt;
+
+  std::vector<u32> components;
+  for (const std::string& part : SplitString(std::string(version), '.'))
+  {
+    u32 value;
+    if (!TryParse(part, &value, 10))
+      return std::nullopt;
+    components.push_back(value);
+  }
+  return components;
+}
+
+bool AutoUpdateChecker::IsNewerVersion(const std::string& candidate, const std::string& current)
+{
+  auto candidate_parts = ParseVersion(candidate);
+  auto current_parts = ParseVersion(current);
+  if (!candidate_parts || !current_parts)
+  {
+    // Not a version we know how to order (a dated tag, a hash, ...). The updater uses this to
+    // refuse older releases, so anything we can't order has to count as not newer.
+    WARN_LOG_FMT(COMMON, "Auto-update: can't compare versions \"{}\" and \"{}\"", candidate,
+                 current);
+    return false;
+  }
+
+  // "2.3" and "2.3.0" are the same version, so pad both to the same length before comparing.
+  const size_t size = std::max(candidate_parts->size(), current_parts->size());
+  candidate_parts->resize(size, 0);
+  current_parts->resize(size, 0);
+  return *candidate_parts > *current_parts;
+}
+
+bool AutoUpdateChecker::IsSameVersion(const std::string& first, const std::string& second)
+{
+  auto first_parts = ParseVersion(first);
+  auto second_parts = ParseVersion(second);
+  if (!first_parts || !second_parts)
+    return false;
+
+  const size_t size = std::max(first_parts->size(), second_parts->size());
+  first_parts->resize(size, 0);
+  second_parts->resize(size, 0);
+  return *first_parts == *second_parts;
+}
+
+int AutoUpdateChecker::ScoreAssetName(std::string name, Platform platform)
+{
+  Common::ToLower(&name);
+  const auto contains = [&name](std::string_view needle) {
+    return name.find(needle) != std::string::npos;
+  };
+  const bool is_zip = name.ends_with(".zip");
+
+  switch (platform)
+  {
+  case Platform::WindowsX64:
+  case Platform::WindowsARM64:
+    if (!contains("win") || contains("arm") != (platform == Platform::WindowsARM64))
+      return 0;
+    // Update from the zip of the portable build whenever a release has one: unpacking it over the
+    // install needs no elevation, leaves shortcuts and the uninstall entry alone (so a portable copy
+    // stays portable), and is the same thing macOS does. The updater checks that the zip really
+    // holds a build before unpacking it. The installer is only a fallback for a release without a
+    // zip.
+    if (is_zip)
+      return 2;
+    if (name.ends_with(".exe"))
+      return 1;
+    return 0;
+  case Platform::MacAppleSilicon:
+  case Platform::MacIntel:
+    if (!contains("mac") || !is_zip)
+      return 0;
+    if (platform == Platform::MacAppleSilicon)
+    {
+      if (contains("arm") || contains("silicon") || contains("apple"))
+        return 2;
+    }
+    else if (contains("intel") || contains("x86") || contains("x64"))
+    {
+      return 2;
+    }
+    return contains("universal") ? 1 : 0;
+  case Platform::Other:
+    return 0;
+  }
+  return 0;
+}
 
 bool AutoUpdateChecker::SystemSupportsAutoUpdates()
 {
 #if defined(AUTOUPDATE) && defined(OS_SUPPORTS_UPDATER)
-  return true;
+  // Builds that do not ship the updater can still check for updates, they just cannot install them.
+  return File::Exists(UpdaterPath());
 #else
   return false;
 #endif
-}
-
-static std::string GetPlatformID()
-{
-#if defined(_WIN32)
-#if defined(_M_ARM_64)
-  return "win-arm64";
-#else
-  return "win";
-#endif
-#elif defined(__APPLE__)
-#if defined(MACOS_UNIVERSAL_BUILD)
-  return "macos-universal";
-#else
-  return "macos";
-#endif
-#else
-  return "unknown";
-#endif
-}
-
-static std::string GetUpdateServerUrl()
-{
-  auto server_url = std::getenv("DOLPHIN_UPDATE_SERVER_URL");
-  if (server_url)
-    return server_url;
-  return "https://dolphin-emu.org";
 }
 
 static u32 GetOwnProcessId()
@@ -186,6 +351,116 @@ static u32 GetOwnProcessId()
 #else
   return getpid();
 #endif
+}
+
+std::string AutoUpdateChecker::MarkDownToRichText(std::string str)
+{
+  std::istringstream stream(str);
+  std::ostringstream result;
+  std::string line;
+  bool inList = false;
+  int currentLevel = 1;
+
+  auto closeList = [&]() {
+    if (inList)
+    {
+      if (currentLevel == 2)
+        result << "</ul>";
+      result << "</ul>";
+      inList = false;
+      currentLevel = 1;
+    }
+  };
+
+  while (std::getline(stream, line))
+  {
+    // Strip trailing \r
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+
+    // Detect indent before stripping for bullet handling
+    size_t firstChar = line.find_first_not_of(" \t");
+
+    // Headings
+    if (firstChar == 0 && line.substr(0, 4) == "### ")
+    {
+      closeList();
+      result << "<h3>" << line.substr(4) << "</h3>";
+    }
+    else if (firstChar == 0 && line.substr(0, 3) == "## ")
+    {
+      closeList();
+      result << "<h2>" << line.substr(3) << "</h2>";
+    }
+    else if (firstChar == 0 && line.substr(0, 2) == "# ")
+    {
+      closeList();
+      result << "<h1>" << line.substr(2) << "</h1>";
+    }
+    // Bullet points
+    else if (firstChar != std::string::npos && (line[firstChar] == '-' || line[firstChar] == '*') &&
+             line.size() > firstChar + 1 && line[firstChar + 1] == ' ')
+    {
+      int level = (firstChar == 0) ? 1 : 2;
+      std::string content = line.substr(firstChar + 2);
+
+      if (!inList)
+      {
+        result << "<ul>";
+        inList = true;
+        currentLevel = 1;
+      }
+
+      if (level > currentLevel)
+      {
+        result << "<ul>";
+        currentLevel = level;
+      }
+      else if (level < currentLevel)
+      {
+        result << "</ul>";
+        currentLevel = level;
+      }
+
+      result << "<li>" << content << "</li>";
+    }
+    // Empty line
+    else if (line.empty() || firstChar == std::string::npos)
+    {
+      if (!inList)
+        result << "<br/>";
+    }
+    // Normal line
+    else
+    {
+      closeList();
+      result << line << "<br/>";
+    }
+  }
+
+  closeList();
+
+  // Inline formatting
+  std::string out = result.str();
+  auto replaceInline = [](std::string& s, const std::string& mdOpen, const std::string& mdClose,
+                          const std::string& htmlOpen, const std::string& htmlClose) {
+    size_t pos = 0;
+    while ((pos = s.find(mdOpen, pos)) != std::string::npos)
+    {
+      s.replace(pos, mdOpen.length(), htmlOpen);
+      size_t end = s.find(mdClose, pos + htmlOpen.length());
+      if (end == std::string::npos)
+        break;
+      s.replace(end, mdClose.length(), htmlClose);
+      pos = end + htmlClose.length();
+    }
+  };
+
+  replaceInline(out, "**", "**", "<strong>", "</strong>");
+  replaceInline(out, "*", "*", "<em>", "</em>");
+  replaceInline(out, "`", "`", "<code>", "</code>");
+
+  return out;
 }
 
 void AutoUpdateChecker::CheckForUpdate(std::string_view update_track,
@@ -200,46 +475,106 @@ void AutoUpdateChecker::CheckForUpdate(std::string_view update_track,
   if (s_update_triggered)
   {
     if (check_type == CheckType::Manual)
-      SuccessAlertFmtT("A Dolphin update is already scheduled for the next time it closes.");
+      SuccessAlertFmtT("A Project Rio update is already scheduled for the next time it closes.");
 
     return;
   }
 
-  // Don't bother checking if updates are not supported or not enabled.
-  if (!SystemSupportsAutoUpdates() || update_track.empty())
+  const bool is_manual_check = check_type == CheckType::Manual;
+
+  // An empty update track means the user asked us to stop checking on startup. A check the user
+  // started themselves always runs.
+  if (!is_manual_check && update_track.empty())
     return;
 
 #ifdef OS_SUPPORTS_UPDATER
   CleanupFromPreviousUpdate();
 #endif
 
-  std::string_view version_hash = hash_override.empty() ? Common::GetScmRevGitStr() : hash_override;
-  std::string url = fmt::format("{}/update/check/v1/{}/{}/{}", GetUpdateServerUrl(), update_track,
-                                version_hash, GetPlatformID());
+  // The GitHub API rejects requests that don't identify themselves.
+  const Common::HttpRequest::Headers headers = {
+      {"user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like "
+                     "Gecko) Chrome/97.0.4692.71 Safari/537.36"}};
 
-  const bool is_manual_check = check_type == CheckType::Manual;
+  // Ask each repo for its latest release and keep the newest. The check only fails if no repo gave
+  // a usable release, with the error of the last repo that got furthest.
+  enum class Failure
+  {
+    NoResponse,
+    InvalidJson,
+    NoTagName,
+  };
+  Failure failure = Failure::NoResponse;
+  std::string json_error;
+  std::optional<picojson::object> latest;
+  for (const std::string& repo : UpdateRepos())
+  {
+    Common::HttpRequest req{std::chrono::seconds{10}};
+    req.FollowRedirects(10);
+    auto resp = req.Get(LatestReleaseApiUrl(repo), headers);
+    if (!resp)
+    {
+      WARN_LOG_FMT(COMMON, "Auto-update: no release information from {}", repo);
+      continue;
+    }
+    const std::string contents(reinterpret_cast<char*>(resp->data()), resp->size());
+    INFO_LOG_FMT(COMMON, "Auto-update JSON response from {}: {}", repo, contents);
 
-  Common::HttpRequest req{std::chrono::seconds{10}};
-  auto resp = req.Get(url);
-  if (!resp)
+    picojson::value json;
+    const std::string err = picojson::parse(json, contents);
+    // Bad responses (a captive portal's HTML page, a GitHub rate-limit error) only get a popup when
+    // the user asked for the check; the startup check just logs them.
+    if (!err.empty())
+    {
+      ERROR_LOG_FMT(COMMON, "Auto-update: invalid JSON from {}: {}", repo, err);
+      if (failure < Failure::InvalidJson)
+      {
+        failure = Failure::InvalidJson;
+        json_error = err;
+      }
+      continue;
+    }
+    picojson::object obj;
+    if (json.is<picojson::object>())
+      obj = json.get<picojson::object>();
+    if (!obj["tag_name"].is<std::string>())
+    {
+      ERROR_LOG_FMT(COMMON, "Auto-update: response from {} has no tag_name", repo);
+      failure = Failure::NoTagName;
+      continue;
+    }
+
+    if (!latest || IsNewerVersion(obj["tag_name"].get<std::string>(),
+                                  (*latest)["tag_name"].get<std::string>()))
+    {
+      latest = std::move(obj);
+    }
+  }
+
+  if (!latest)
   {
     if (is_manual_check)
-      CriticalAlertFmtT("Unable to contact update server.");
+    {
+      switch (failure)
+      {
+      case Failure::NoResponse:
+        CriticalAlertFmtT("Unable to contact update server.");
+        break;
+      case Failure::InvalidJson:
+        CriticalAlertFmtT("Invalid JSON received from auto-update service : {0}", json_error);
+        break;
+      case Failure::NoTagName:
+        CriticalAlertFmtT("Unexpected response from auto-update service.");
+        break;
+      }
+    }
     return;
   }
-  const std::string contents(reinterpret_cast<char*>(resp->data()), resp->size());
-  INFO_LOG_FMT(COMMON, "Auto-update JSON response: {}", contents);
+  picojson::object& obj = *latest;
 
-  picojson::value json;
-  const std::string err = picojson::parse(json, contents);
-  if (!err.empty())
-  {
-    CriticalAlertFmtT("Invalid JSON received from auto-update service : {0}", err);
-    return;
-  }
-  picojson::object obj = json.get<picojson::object>();
-
-  if (obj["status"].get<std::string>() != "outdated")
+  // check if latest version == current
+  const std::string latest_version = obj["tag_name"].get<std::string>();
+  if (!IsNewerVersion(latest_version, Common::GetRioRevStr()))
   {
     if (is_manual_check)
       SuccessAlertFmtT("You are running the latest version available on this update track.");
@@ -248,44 +583,38 @@ void AutoUpdateChecker::CheckForUpdate(std::string_view update_track,
   }
 
   NewVersionInformation nvi;
-  nvi.this_manifest_url = obj["old"].get<picojson::object>()["manifest"].get<std::string>();
-  nvi.next_manifest_url = obj["new"].get<picojson::object>()["manifest"].get<std::string>();
-  nvi.content_store_url = obj["content-store"].get<std::string>();
-  nvi.new_shortrev = obj["new"].get<picojson::object>()["name"].get<std::string>();
-  nvi.new_hash = obj["new"].get<picojson::object>()["hash"].get<std::string>();
+  nvi.new_shortrev = latest_version;
+  if (obj["body"].is<std::string>())
+    nvi.changelog_html = obj["body"].get<std::string>();
+  if (obj["assets"].is<picojson::array>())
+    SelectPackage(obj["assets"].get<picojson::array>(), &nvi);
 
-  // TODO: generate the HTML changelog from the JSON information.
-  nvi.changelog_html = GenerateChangelog(obj["changelog"].get<picojson::array>());
+  INFO_LOG_FMT(COMMON, "Auto-update: {} is available, package: {}", nvi.new_shortrev,
+               nvi.package_filename.empty() ? "(none for this platform)" : nvi.package_filename);
 
-  if (std::getenv("DOLPHIN_UPDATE_TEST_DONE"))
-  {
-    // We are at end of updater test flow, send a message to server, which will kill us.
-    req.Get(fmt::format("{}/update-test-done/{}", GetUpdateServerUrl(), GetOwnProcessId()));
-  }
-  else
-  {
-    OnUpdateAvailable(nvi);
-  }
+  OnUpdateAvailable(nvi);
 }
 
-void AutoUpdateChecker::TriggerUpdate(const AutoUpdateChecker::NewVersionInformation& info,
+bool AutoUpdateChecker::TriggerUpdate(const AutoUpdateChecker::NewVersionInformation& info,
                                       const AutoUpdateChecker::RestartMode restart_mode)
 {
   // Check to make sure we don't already have an update triggered
   if (s_update_triggered)
   {
     WARN_LOG_FMT(COMMON, "Auto-update: received a redundant trigger request, ignoring");
-    return;
+    return true;
   }
 
 #ifdef OS_SUPPORTS_UPDATER
   std::map<std::string, std::string> updater_flags;
-  updater_flags["this-manifest-url"] = info.this_manifest_url;
-  updater_flags["next-manifest-url"] = info.next_manifest_url;
-  updater_flags["content-store-url"] = info.content_store_url;
+  updater_flags["package-url"] = info.package_url;
+  updater_flags["package-filename"] = info.package_filename;
+  updater_flags["package-version"] = info.new_shortrev;
+  updater_flags["manifest-url"] = info.manifest_url;
+  updater_flags["manifest-signature-url"] = info.manifest_signature_url;
   updater_flags["parent-pid"] = std::to_string(GetOwnProcessId());
   updater_flags["install-base-path"] = File::GetExeDirectory();
-  updater_flags["log-file"] = File::GetUserPath(D_LOGS_IDX) + UPDATER_LOG_FILE;
+  updater_flags["log-file"] = File::GetUserPath(D_LOGS_IDX) + UPDATER_LOG_FILENAME;
 
   if (restart_mode == RestartMode::RESTART_AFTER_UPDATE)
     updater_flags["binary-to-restart"] = File::GetExePath();
@@ -296,20 +625,20 @@ void AutoUpdateChecker::TriggerUpdate(const AutoUpdateChecker::NewVersionInforma
   if (!File::Copy(UpdaterPath(), reloc_updater_path))
   {
     CriticalAlertFmtT("Unable to create updater copy.");
-    return;
+    return false;
   }
   if (chmod((reloc_updater_path + UPDATER_CONTENT_PATH).c_str(), 0700) != 0)
   {
     CriticalAlertFmtT("Unable to set permissions on updater copy.");
-    return;
+    return false;
   }
 #endif
 
   // Run the updater!
+#ifdef _WIN32
   std::string command_line = MakeUpdaterCommandLine(updater_flags);
   INFO_LOG_FMT(COMMON, "Updater command line: {}", command_line);
 
-#ifdef _WIN32
   STARTUPINFO sinfo{.cb = sizeof(sinfo)};
   sinfo.dwFlags = STARTF_FORCEOFFFEEDBACK;  // No hourglass cursor after starting the process.
   PROCESS_INFORMATION pinfo;
@@ -324,12 +653,26 @@ void AutoUpdateChecker::TriggerUpdate(const AutoUpdateChecker::NewVersionInforma
   {
     const std::string error = Common::GetLastErrorString();
     CriticalAlertFmtT("Could not start updater process: {0}", error);
+    return false;
   }
 #else
-  if (popen(command_line.c_str(), "r") == nullptr)
+  // An argument vector rather than a shell, which would expand any $ or backtick in a path.
+  std::vector<std::string> args{UpdaterPath(true) + UPDATER_CONTENT_PATH};
+  for (const auto& flag : updater_flags)
+    args.push_back("--" + flag.first + "=" + flag.second);
+
+  std::vector<char*> argv;
+  for (std::string& arg : args)
+    argv.push_back(arg.data());
+  argv.push_back(nullptr);
+
+  pid_t pid;
+  const int spawn_error = posix_spawn(&pid, argv[0], nullptr, nullptr, argv.data(), environ);
+  if (spawn_error != 0)
   {
-    const std::string error = Common::LastStrerrorString();
+    const std::string error = std::strerror(spawn_error);
     CriticalAlertFmtT("Could not start updater process: {0}", error);
+    return false;
   }
   else
   {
@@ -337,5 +680,8 @@ void AutoUpdateChecker::TriggerUpdate(const AutoUpdateChecker::NewVersionInforma
   }
 #endif
 
+  return true;
+#else
+  return false;
 #endif
 }

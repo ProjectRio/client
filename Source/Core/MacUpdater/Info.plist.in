@@ -5,19 +5,19 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleExecutable</key>
-	<string>Dolphin Updater</string>
+	<string>Project Rio Updater</string>
 	<key>CFBundleIconFile</key>
-	<string>Dolphin.icns</string>
+	<string>ProjectRio.icns</string>
 	<key>CFBundleIdentifier</key>
 	<string>org.dolphin-emu.updater</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Dolphin Updater</string>
+	<string>Project Rio Updater</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>
+	<string>${RIO_MACOS_MINIMUM_VERSION}</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Licensed under GPL version 2 or later (GPLv2+)</string>
 	<key>NSMainStoryboardFile</key>

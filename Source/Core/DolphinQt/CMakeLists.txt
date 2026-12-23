@@ -37,6 +37,8 @@ set_property(TARGET Qt6::Core PROPERTY INTERFACE_COMPILE_FEATURES "")
 add_executable(dolphin-emu
   AboutDialog.cpp
   AboutDialog.h
+  Announcements.cpp
+  Announcements.h
   CheatSearchFactoryWidget.cpp
   CheatSearchFactoryWidget.h
   CheatSearchWidget.cpp
@@ -564,7 +566,7 @@ if (WIN32)
 
   set_target_properties(dolphin-emu PROPERTIES
     DEBUG_POSTFIX    D
-    OUTPUT_NAME      Dolphin
+    OUTPUT_NAME      "Project Rio"
     WIN32_EXECUTABLE TRUE
   )
   # Delegate to Qt's official deployment binary on Windows to copy over the necessary Qt-specific libraries, etc.
@@ -677,8 +679,8 @@ if(APPLE)
   set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/qt.conf" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 
   # Copy icon into the bundle
-  target_sources(dolphin-emu PRIVATE "${CMAKE_SOURCE_DIR}/Data/Dolphin.icns")
-  set_source_files_properties("${CMAKE_SOURCE_DIR}/Data/Dolphin.icns" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  target_sources(dolphin-emu PRIVATE "${CMAKE_SOURCE_DIR}/Data/ProjectRio.icns")
+  set_source_files_properties("${CMAKE_SOURCE_DIR}/Data/ProjectRio.icns" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 
   # Manually include plugins
   find_package(Qt6QMacStylePlugin REQUIRED PATHS ${Qt6Widgets_DIR})
