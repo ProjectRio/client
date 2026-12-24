@@ -16,6 +16,10 @@ How the game decides a swing (mssb-dtk src/game/batting/batter.c):
 - The game's own predictor: g_Pitcher.framesUntilBallReachesBatterZ, updated every frame. The CPU
   batter starts its swing so contact lands on swing frame 6 (swingSoundFrame[...][1]).
 
+- The angles come from the random numbers of the contact frame (rng.py). Nothing a batter does
+  changes them, so from the release on forecast() knows them, hits.menu() lists every hit they
+  allow, and swing_for() makes the one you want.
+
 So swing() watches the pitch every frame after release, moves the batter in the box toward where
 the ball will cross (if asked to aim), and presses on the frame that puts contact on the swing frame
 you ask for.
@@ -24,14 +28,18 @@ you ask for.
 from __future__ import annotations
 
 import struct
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Callable
 
-from . import msb
+from . import hits, msb
 from .client import Bullpen, BullpenError
 from .msb import G_BATTER, G_PITCHER, A, cond
 
-from pyrio import Character
+from .hits import Goal, Hit
+from .rng import Rng, read_rng
+
+from pyrio import Character, ChargeType, Hand, PitchType, Stadium, SwingType
+from pyrio.sim import HitInputs, Mod
 
 G_BALL = msb.REL_BSS + 0x2FA58
 PITCH_TYPE = 0x80890B21         # 0 curve, 1 charge, 2 change-up (MSB_StatTracker.h aAB_PitchType)
@@ -358,8 +366,9 @@ def _hold(pen: Bullpen, port: int, buttons: list[str], stick=None) -> None:
 
 
 def swing(pen: Bullpen, contact_frame: int = CPU_CONTACT_FRAME, *, kind: str = "slap",
-          direction: str = "none", aim: float | None = None, middle: bool = False,
-          port: int = 0, star: bool = False) -> Swing:
+          direction: str = "none", stick: str = "none", aim: float | None = None,
+          box_x: float | None = None, middle: bool = False, port: int = 0,
+          star: bool = False) -> Swing:
     """Swing so the bat meets the ball on swing frame `contact_frame`.
 
     Call it while the human bats, before the pitch is released (from PRE_PITCH, say). A slap can
@@ -368,8 +377,12 @@ def swing(pen: Bullpen, contact_frame: int = CPU_CONTACT_FRAME, *, kind: str = "
 
     kind: "slap" (press A) or "charge" (hold A from the windup, let go to swing).
     direction: "none", "pull" or "push": the stick held through the swing, read at contact.
+    stick: "none", "up" or "down", held with it and also read at contact: down lifts the ball, up
+    keeps it on the ground.
     aim: a contactQualityAbsolute to stand for (100 is dead centre, a perfect); the batter walks
     the box with the D-pad from the release until the swing starts. None stands still.
+    box_x: the boxPosition.x to walk to instead. aim follows the game's straight-line guess of where
+    the ball crosses, so on a curving pitch it can end up 20 off; tas.scout() knows the real spot.
     middle: make the CPU throw its batting-practice pitch, straight down the middle.
     star: hold R as the swing starts, which makes it a star swing (batter.c) if star skills are on;
     the stars are spent at contact. Swing.star says whether the game made it one.
@@ -385,12 +398,15 @@ def swing(pen: Bullpen, contact_frame: int = CPU_CONTACT_FRAME, *, kind: str = "
         raise BullpenError(f"a {kind} can only make contact on swing frames {r[0]}-{r[-1]}")
     if direction not in ("none", "pull", "push"):
         raise BullpenError(f"direction must be none, pull or push, not {direction}")
+    if stick not in hits.STICKS:
+        raise BullpenError(f"stick must be none, up or down, not {stick}")
     if middle:
         pen.write(A.AIPitchDownTheMiddle, 1)
     batter = read_batter(pen)
     pull = "LEFT" if batter.right_handed else "RIGHT"
     push = "RIGHT" if batter.right_handed else "LEFT"
     side = {"none": [], "pull": [pull], "push": [push]}[direction]
+    side += [] if stick == "none" else [stick.upper()]
 
     if kind == "charge":
         if pen.read(A.PitcherActionState) == msb.IN_AIR:
@@ -422,12 +438,13 @@ def swing(pen: Bullpen, contact_frame: int = CPU_CONTACT_FRAME, *, kind: str = "
             _hold(pen, port, (["A"] if kind == "slap" else []) + (["R"] if star else []))
             pen.run(frames=1)
             break
-        if aim is not None:
+        if aim is not None or box_x is not None:
             b = read_batter(pen)
             # boxPosition.x is in the batter's own frame (mirrored for a left-handed batter), as
             # is hitContactPos.x; calculateContactAndHitType flips a left-hander's offset once more.
             sign = 1 if b.right_handed else -1
-            want = sign * pitch.predicted_x - sign * aim_offset(b.char, aim)
+            want = (box_x if box_x is not None else
+                    sign * pitch.predicted_x - sign * aim_offset(b.char, aim))
             here = b.box[0]
             aimed = want
             step = []
@@ -468,6 +485,172 @@ def swing(pen: Bullpen, contact_frame: int = CPU_CONTACT_FRAME, *, kind: str = "
         horizontal_power=struct.unpack_from(">h", angles, 4)[0] if hit else None,
         pitch=pitch, batter=b,
     )
+
+
+# ---- Knowing the hit before the swing ----
+
+STADIUM = 0x800E8705                             # g_d_GameSettings.StadiumID
+CAPTAIN_ROSTER_LOC = msb.G_GAMELOGIC + 0xF4      # s32[2], by team
+CHARGE_DOWN_ENDS = 180                           # g_hitShorts.frameChargeDownEnds
+
+
+def read_at_bat(pen: Bullpen, mods: frozenset[Mod] = frozenset()) -> HitInputs:
+    """Who bats against which pitch, as pyrio.sim takes it, with a plain slap to fill the swing in
+    (hits.inputs_for puts a real one in). Before the release the pitch is still unknown, and it
+    reads as a curve. mods: the gecko mods the game runs that change hits (pyrio.sim.Mod)."""
+    b = pen.read_bytes(G_BATTER, 0xB0)
+    p = pen.read_bytes(G_PITCHER, 0x178)
+    team = pen.read(A.BattingTeam, 4)
+    batter, pitcher = Character(_h(b, 0x62)), Character(_h(p, 0x11A))
+    kind = PitchType.CURVE
+    charge = None
+    if pen.read(A.PitcherActionState) == msb.IN_AIR:
+        kind = (PitchType.CURVE, PitchType.CHARGE, PitchType.CHANGE_UP)[pen.read(PITCH_TYPE)]
+        if kind is PitchType.CHARGE:
+            charge = {1: ChargeType.CAPTAIN_STAR, 3: ChargeType.PERFECT}.get(
+                pen.read(CHARGE_PITCH_TYPE), ChargeType.SLIDER)
+    base = batter.attributes
+    superstar = (b[0x80], b[0x81]) != (min(base.slap_hit_power, 100), min(base.charge_hit_power, 100))
+    tired = p[0x14B] == 0 and pitcher.attributes.cursed_ball > 0
+    boosted = pitcher.attributes.with_superstar()
+    return HitInputs(
+        batter=batter, pitcher=pitcher, pitch_type=kind, charge_type=charge,
+        swing=SwingType.SLAP, batting_hand=Hand.RIGHT if b[0x7B] == 0 else Hand.LEFT,
+        batter_x=0.0, ball_x=0.0, ball_z=_f(b, 0x54), chemistry_links_on_base=min(b[0xAA], 3),
+        stars=min(pen.read(TEAM_STARS + team), 5),
+        is_captain=pen.read(CAPTAIN_ROSTER_LOC + 4 * team, 4) == _h(b, 0x60),
+        batter_is_superstar=superstar, is_easy_batting=bool(b[0x7A]),
+        pitcher_is_superstar=(boosted.cursed_ball != pitcher.attributes.cursed_ball
+                              and p[0x14B] == boosted.cursed_ball),
+        is_star_pitch=bool(p[0x164]), pitcher_stamina=0 if tired else 10,
+        stadium=Stadium(pen.read(STADIUM)), mods=mods)
+
+
+@dataclass(frozen=True)
+class Forecast:
+    """A pitch's contact, before it happens."""
+    at_bat: HitInputs
+    """The batter, pitcher, pitch and where the ball crosses."""
+    rng: Rng
+    """The random state on the frame the ball crosses the batter: every swing at it gets this."""
+    frames: int
+    """Frames from the release to contact."""
+    box_x: float
+    """Where the batter stands (boxPosition.x), before any walking."""
+    walk_frames: int
+    """Frames there are to walk the box before the earliest swing starts."""
+    kinds: tuple[str, ...]
+    """The swings that can still be made."""
+    charges: dict[int, tuple[float, float]]
+    """The charge (up, down) a charge swing has by its contact frame."""
+
+    def aims(self, step: int = 10) -> list[float]:
+        """contactQualityAbsolute values the batter can reach in time, about `step` apart. He walks
+        in whole steps, so these are what his actual spots give, and a perfect may not be one."""
+        a = self.at_bat.batter.attributes
+        sign = 1 if self.at_bat.batting_hand is Hand.RIGHT else -1
+        spots = {min(max(self.box_x + k * a.box_move_speed, a.horizontal_range_near),
+                     a.horizontal_range_far)
+                 for k in range(-self.walk_frames, self.walk_frames + 1)}
+        reached = [hits.aim_at(self.at_bat.batter, sign * (self.at_bat.ball_x - x)) for x in spots]
+        reached = [aim for aim in reached if 0 <= aim <= 200]
+        if not reached:
+            return []
+        near = {min(reached, key=lambda aim: abs(aim - want)) for want in range(0, 201, step)}
+        return sorted(near)
+
+    def swing_args(self, hit: Hit) -> dict:
+        """swing()'s arguments for a hit from a scouted pitch, standing on the exact spot."""
+        args = hit.choice.swing_args()
+        args.pop("aim", None)
+        sign = 1 if self.at_bat.batting_hand is Hand.RIGHT else -1
+        spot = self.at_bat.ball_x - sign * hits.offset(self.at_bat.batter, hit.choice.aim)
+        return {**args, "box_x": round(spot, 5)}
+
+    def menu(self, goal: Goal = Goal(), **which) -> list[Hit]:
+        """Every hit this pitch allows (hits.menu), farthest first."""
+        which.setdefault("kinds", self.kinds)
+        which.setdefault("aims", self.aims())
+        return hits.menu(self.at_bat, self.rng, goal, charges=self.charges, **which)
+
+    def to_dict(self) -> dict:
+        return {"rng_at_contact": list(self.rng.values), "frames_to_contact": self.frames,
+                "batter": self.at_bat.batter.label, "pitcher": self.at_bat.pitcher.label,
+                "pitch": self.at_bat.pitch_type.name, "ball_x": round(self.at_bat.ball_x, 4),
+                "aims": [round(a, 1) for a in self.aims()], "swings": list(self.kinds)}
+
+
+def charges_by_frame(frames: int, full: int, down_begins: int) -> dict[int, tuple[float, float]]:
+    """The charge (up, down) for each contact frame, if the ball crosses `frames` frames after the
+    charge began (batterSetChargeDown). A swing that meets it on frame 3 starts 3 frames before."""
+    out = {}
+    for contact_frame in HITTABLE_FRAMES["charge"]:
+        held = max(0, frames - contact_frame)
+        down = 0.0
+        if held >= full:
+            over = held - down_begins
+            down = 1.0 if over <= 0 else max(0.0, 1.0 - over / (CHARGE_DOWN_ENDS - down_begins))
+        out[contact_frame] = min(1.0, held / full), down
+    return out
+
+
+def forecast(pen: Bullpen, mods: frozenset[Mod] = frozenset()) -> Forecast:
+    """The contact of the pitch in flight, without playing it. The random numbers are exact, unless
+    a captain star pitch or the CPU batter still draws. Where the ball crosses is the game's own
+    straight-line guess, which a curve still bends; swing() keeps correcting for that.
+    tas.scout() gives the same before the pitch is thrown."""
+    p = read_pitch(pen)
+    if pen.read(A.PitcherActionState) != msb.IN_AIR or p.frames_to_batter <= 0:
+        raise BullpenError("forecast needs a pitch in flight that hasn't reached the batter")
+    b = read_batter(pen)
+    sign = 1 if b.right_handed else -1
+    at_bat = replace(read_at_bat(pen, mods), ball_x=sign * p.predicted_x)
+    kinds: tuple[str, ...] = ("slap",)
+    charges: dict[int, tuple[float, float]] = {}
+    if b.charging:
+        raw = pen.read_bytes(G_BATTER + 0x70, 6)
+        charges = charges_by_frame(_h(raw, 4) + p.frames_to_batter + 2, _h(raw, 0), _h(raw, 2))
+        kinds = ("charge",)
+    return Forecast(at_bat=at_bat, rng=read_rng(pen).step(p.frames_to_batter),
+                    frames=p.hang_frames + p.frames_to_batter, box_x=b.box[0],
+                    walk_frames=max(0, p.frames_to_batter - 11), kinds=kinds,
+                    charges=charges)
+
+
+def pick(found: list[Hit], goal: Goal) -> Hit:
+    """The hit to go for. Where on the bat the ball is met can be a little off what was asked, so
+    take the swing whose neighbours on the bat meet the goal too, then the farthest hit."""
+    spots: dict[tuple, set[float]] = {}
+    swing_of = lambda c: (c.kind, c.contact_frame, c.direction, c.stick)  # noqa: E731
+    for h in found:
+        spots.setdefault(swing_of(h.choice), set()).add(h.choice.aim)
+
+    def score(h: Hit):
+        near = sum(1 for a in spots[swing_of(h.choice)] if 0 < abs(a - h.choice.aim) <= 20)
+        return near, h.result.distance
+    return max(found, key=score)
+
+
+def swing_for(pen: Bullpen, goal: Goal | dict, *, port: int = 0, kinds: tuple[str, ...] | None = None,
+              mods: frozenset[Mod] = frozenset()) -> tuple[Swing, Hit]:
+    """Wait for the release, work out every hit the pitch allows, and swing for one that meets the
+    goal. Returns the swing as the game recorded it, and the hit predicted before it.
+
+    Call it like swing(). To allow a charge swing, A has to be held from the windup already.
+    kinds: ("star",) for a star swing. Raises if this pitch has no such hit; tas.find_hit() looks for
+    a pitch that does."""
+    goal = Goal.parse(goal) if isinstance(goal, dict) else goal
+    r = pen.run(until=[cond(A.PitcherActionState, msb.IN_AIR)], frames=4000)
+    if not r.get("matched"):
+        raise BullpenError("the pitch was never released")
+    coming = forecast(pen, mods)
+    found = coming.menu(goal, **({"kinds": kinds} if kinds else {}))
+    if not found:
+        raise BullpenError(f"no swing at this pitch gives that hit (RNG {coming.rng.values})")
+    hit = pick(found, goal)
+    if hit.choice.kind == "bunt":
+        raise BullpenError("swing_for can't bunt: use bunt()")
+    return swing(pen, port=port, **hit.choice.swing_args()), hit
 
 
 @dataclass
