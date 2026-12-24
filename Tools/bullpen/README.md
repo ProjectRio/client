@@ -27,6 +27,9 @@ There are two halves:
 | `msb.py` | Memory map, `read_state()`, and at-bat helpers (wait for the pitch, swing, steal) |
 | `play.py` | Plays scripted at-bats, searches for inputs that produce a play, records a game's stat file |
 | `batting.py` | Swings so contact lands on the swing frame you pick, aiming the batter in the box for a contact quality; star swings, bunts, and every kind of pitch for a human pitcher |
+| `rng.py` | The game's random numbers: reads them, steps them ahead, predicts the next pitch's seeds |
+| `hits.py` | Every hit some random numbers allow, and the random numbers a hit needs. No emulator needed |
+| `tas.py` | Finds inputs for a wanted hit, strikeout or weak out from the random numbers |
 | `menus.py` | The main menu, a fresh exhibition game, Toy Field, minigames and Practice, and the pause menu (pause, swap positions, quit) |
 | `fielding.py` | Reads the fielders, the ball and throws, and traces a play frame by frame |
 | `hud.py` | Makes scenario HUDs: `make_hud` plays a game up to the situation with [pyrio](https://github.com/ProjectRio/pyrio)'s `pyrio.synthetic`; `boot_hud` writes just the situation |
@@ -180,6 +183,61 @@ with Bullpen(hud=str(p)) as pen:
 
 `play_step` takes them too: `{"do": "bunt"}`, `{"do": "swing", "star": true}`, and, when the
 human's team is in the field, `{"pitch": "slider", "curve": "left"}`.
+
+## Random numbers and TASes
+
+`rng.py`, `hits.py` and `tas.py` read the game's random numbers ahead, so a search works out what a
+pitch allows instead of waiting for luck.
+
+**How the numbers work.** The game keeps three: RNG1 and RNG2, which step by a fixed rule every
+frame, and RNG3, the frames since the pitch was set up. They are the stat file's RNG1-3.
+
+- Every pitch reseeds them as it is set up, from their old values and two frame counters. Closing the
+  pause menu sets the pitch up again, so **the length of a pause picks the next pitch's numbers**.
+- A random draw changes RNG1 only. CPU pitchers and CPU batters draw; human ones don't.
+- Dust, sprinting and moving around in the box don't touch them. Particles use a separate generator.
+- After a while without draws, RNG1 can only hold a few values: 32,768 at first, 4,253 after 30
+  frames, 542 in the end. RNG3 keeps counting, so the vertical angle keeps changing even then.
+- Contact is on the same frame whatever the batter does, so every swing at a pitch gets the same
+  numbers. The swing frame, stick, charge and spot in the box pick which hit they become.
+
+**From the command line** (`python -m bullpen.tas`):
+
+| Command | What it does |
+|---|---|
+| `menu --batter Mario --pitcher Bowser --rng 9282 2946 300` | Every hit those numbers allow. No emulator |
+| `solve --batter Mario --pitcher Bowser --horizontal 20 --vertical 25 --power 130 --power-within 3` | The swings that can make the hit, the numbers each needs, and whether they can come up. No emulator |
+| `hit --hud hud.json --goal '{"outcome": "home_run"}'` | A pause and a swing that make the hit |
+| `out --hud hud.json --want strikeout` (or `weak`) | A human pitcher's pitches that get a CPU batter out |
+
+**In a running game:**
+
+```python
+from bullpen import batting, tas
+from bullpen.hits import Goal
+
+coming = tas.scout(pen)                      # before the windup: plays the pitch, then rewinds
+hits = coming.menu(Goal(distance=(80, 200), fair=True))
+batting.swing(pen, **coming.swing_args(hits[0]))
+
+batting.swing_for(pen, Goal(horizontal=(15, 40)))   # or decide at the release, with no save state
+```
+
+`forecast(pen)` and `swing_for` start at the release and use no save state, so they are safe while
+recording. They use the game's guess of where the ball crosses, which can be 20 aim units off on a
+curving pitch; `scout` knows the exact spot, and its menu only has spots the batter's steps reach. In a plan, a step is `{"do": "hit", "goal": {...}}`, or
+`{"do": "hit", "swing": {...}}` as `tas.find_hit` returns it.
+
+**Pitching to a CPU batter.** The batter draws its plan as the pitch is set up, its guess of the
+location late in the windup, and its timing, stick and take-or-swing choice in the first 31 frames of
+the pitch. So a human pitcher changes them by waiting, moving on the mound, or throwing something
+else: `{"do": "take", "pitch": "slider", "wait": 12, "mound": -15}`. `tas.read_batter_plan(pen)` shows
+the plan. `tas.get_out` tries pitches from save states and returns the ones that work.
+
+The `weak` search fields the ball with `GoodFielder`, which needs pyrio 1.2 (`geometry.find_catch`).
+
+Both searches replay what they find from a fresh boot before returning it. Each emulator takes about
+600 MB, so set `BULLPEN_WORKERS` lower if the computer is short of memory.
 
 ## Menus, pausing and quitting
 
@@ -447,6 +505,7 @@ The match load picks the fielders' models separately from the game logic, so the
 - **Set up the play, don't search for it.** `make_hud` takes the exact score (`score`, `lead`), who is at the plate, on the mound and on base (`batter`, `pitcher`, `runners="1=Toad(R)"`), rosters, stadium and game mode (`tag_set_id`, which the lobby must match). Star meters and star chances are off unless asked for, since a star chance changes what the CPU does. Each HUD folder also gets the seed and the simulated game's play-by-play (`seed.txt`, `plays.txt`). A step with `"middle": true` makes the CPU throw the game's batting-practice pitch, straight down the middle with no pickoff. Then contact comes 35-44 frames after the release for any pitcher, and a take is a strike. `"pickoff"` makes the CPU throw over. When the human's team is in the field, every step pitches (A on controller 1, aimed with `"pitch_stick"`), so games run through every half and extra innings.
 - **Searches and recordings run in parallel.** `play.find_step` splits the candidates over several throwaway emulators (`BULLPEN_WORKERS`, half the cores by default), and `pr181` records each build at the same time.
 - **Older builds log 0 outs in a HUD-loaded game's first event.** Before ProjectRio-Modding e2d0cf6, Boot To Match put the outs on 180 frames after the start, after the stat tracker had logged the first event. Builds with it log the HUD's outs.
+- **Waiting takes a frame.** `msb.wait_for_pitch_ready` runs one frame even when the pitcher is ready, which moves the random numbers. To try something from a save state and replay it later, save before the wait, as `play.find_step` and `tas.Lab` do; then the tries match a fresh boot.
 - **Load states only for searching.** Loading a state confuses the stat tracker, which doesn't follow it. `play.find_step` searches in a throwaway emulator, and `play.record` replays the found inputs from a fresh boot.
 - **Game-ending plays replay.** With 2 outs, the game replays a game-ending strikeout. The replay loads the state saved at the pitch's windup, so the box score drops back for about 300 frames, and the stat tracker waits that out (`g_Stats.replayInd`, 0x8088A81A).
 - **Nothing is uploaded.** Games against the CPU are never submitted, and Bullpen's user folder has no tag set.

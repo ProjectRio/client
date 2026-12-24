@@ -22,7 +22,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver.utilities.types import Image
 
 from . import hud as hudmod
-from . import batting, fielding, menus, msb, play, statfile, symbols
+from . import batting, fielding, hits, menus, msb, play, rng, statfile, symbols, tas
 from .client import Bullpen, BullpenError
 
 INSTRUCTIONS = """\
@@ -205,13 +205,15 @@ def bullpen_pad_clear(port: int | None = None) -> dict:
 @_tool()
 def bullpen_play_step(do: str = "take", delay: int = 20, stick: list[int] | None = None,
                   button: str = "A", star: bool = False, pull_back: bool = False,
-                  pitch: str | None = None, curve: str | None = None) -> dict:
+                  pitch: str | None = None, curve: str | None = None, wait: int = 0,
+                  mound: int = 0) -> dict:
     """Play one pitch as the batter on controller 1: do "take", "swing" (A `delay` frames after the
     pitch leaves the hand; star holds R for a star swing), "bunt" (B from the windup; pull_back
     fakes it), "steal" (every runner goes on the windup) or "pickoff" (the CPU pitcher throws over
     while the runners break, so a runner is usually out). When the human's team is in the field it
     pitches instead: pitch "curve", "change-up", "slider", "perfect" or "star", curve "left" or
-    "right". Returns the state before and after and what happened during the play."""
+    "right", after moving on the mound for `mound` frames (negative is D-pad left) and waiting
+    `wait` frames, which changes what a CPU batter does. Returns the state before and after and what happened during the play."""
     step: dict = {"do": do}
     if do == "swing":
         step.update(delay=delay, button=button, star=star)
@@ -221,14 +223,16 @@ def bullpen_play_step(do: str = "take", delay: int = 20, stick: list[int] | None
         step["pull_back"] = pull_back
     if pitch:
         step.update(pitch=pitch, curve=curve)
+    if wait or mound:
+        step.update(wait=wait, mound=mound)
     with _lock:
         return play.play_step(_need(), step)
 
 
 @_tool()
 def bullpen_swing(contact_frame: int = 6, kind: str = "slap", direction: str = "none",
-                  aim: float | None = None, middle: bool = False, port: int = 0,
-                  pitch_from: int | None = None, pitch_kind: str = "curve",
+                  stick: str = "none", aim: float | None = None, box_x: float | None = None,
+                  middle: bool = False, port: int = 0, pitch_from: int | None = None, pitch_kind: str = "curve",
                   star: bool = False) -> dict:
     """Swing as the batter (controller `port`; 0 is controller 1) so contact lands on swing
     frame `contact_frame`. In a game between two humans, pitch_from is the pitching team's
@@ -236,7 +240,9 @@ def bullpen_swing(contact_frame: int = 6, kind: str = "slap", direction: str = "
     swing (needs star skills and stars; the result says whether the game made it one).
 
     Call before the pitch is released. kind "slap" (frames 2-10) or "charge" (3-9, A held from the
-    windup). direction "none", "pull" or "push": the stick through the swing. aim: a
+    windup). direction "none", "pull" or "push": the stick through the swing; stick "up"
+    keeps the ball down, "down" lifts it. box_x: the exact spot in the box to stand (from
+    bullpen_hit_menu), or aim: a
     contactQualityAbsolute to stand for (100 dead centre, a perfect; lower toward the plate,
     higher away), reached by walking the box with the D-pad during the pitch. middle: the CPU
     throws its batting-practice pitch. Returns the contact frame, contact type and quality and
@@ -246,8 +252,76 @@ def bullpen_swing(contact_frame: int = 6, kind: str = "slap", direction: str = "
         pen = _need()
         if pitch_from is not None:
             batting.pitch(pen, pitch_from, pitch_kind)
-        return batting.swing(pen, contact_frame, kind=kind, direction=direction, aim=aim,
-                             middle=middle, port=port, star=star).to_dict()
+        return batting.swing(pen, contact_frame, kind=kind, direction=direction, stick=stick,
+                             aim=aim, box_x=box_x, middle=middle, port=port, star=star).to_dict()
+
+
+@_tool()
+def bullpen_hit_menu(goal: dict | None = None, limit: int = 15) -> dict:
+    """Every hit the human batter can make off the next CPU pitch, worked out from its random
+    numbers: plays the pitch from a save state, puts the game back, and flies each swing. Call it at
+    PRE_PITCH, then pass a hit's `args` to bullpen_swing. If the pitch is in flight already, it
+    reads this one instead, without a save state.
+
+    goal: limits on the hit, e.g. {"outcome": "home_run"}, {"horizontal": [10, 30], "vertical":
+    [15, 30], "power": [120, 200], "distance": [60, 90], "fair": true, "land_near": [x, z, radius]}.
+    Angles are degrees: 0 is up the middle and level, + is toward left field and up."""
+    with _lock:
+        pen = _need()
+        flying = pen.read(msb.A.PitcherActionState) == msb.IN_AIR
+        coming = batting.forecast(pen) if flying else tas.scout(pen)
+        found = coming.menu(hits.Goal.parse(goal or {}), limit=limit)
+        args = (lambda h: h.choice.swing_args()) if flying else coming.swing_args
+        return {"pitch": coming.to_dict(), "hits": [{**h.to_dict(), "args": args(h)} for h in found]}
+
+
+@_tool()
+def bullpen_rng(horizontal: float | None = None, vertical: float | None = None,
+                power: float | None = None, angle_within: float = 1.0, power_within: float = 3,
+                limit: int = 10) -> dict:
+    """The game's random numbers now. With a wanted hit too (degrees and power), the swings that can
+    make it for the batter and pitcher up now, the numbers each needs, and whether they can come
+    up. Before the release the pitch is taken to be a curve."""
+    with _lock:
+        pen = _need()
+        now = rng.read_rng(pen)
+        out: dict = {"now": now.to_dict()}
+        if any(v is not None for v in (horizontal, vertical, power)):
+            goal = hits.Goal.near(horizontal, vertical, power, angle=angle_within,
+                                  power_by=power_within)
+            found = hits.solve(batting.read_at_bat(pen), goal)
+            out["swings"] = [s.to_dict() for s in found[:limit]]
+        return out
+
+
+@_tool()
+def bullpen_batter_plan() -> dict:
+    """What the CPU batter has decided for this pitch: its swing (take means it won't swing), the
+    pitch it expects, a bunt or steal; and once the pitch is released, whether it was fooled, the
+    frame it starts to swing on, and whether it is taking."""
+    with _lock:
+        return asdict(tas.read_batter_plan(_need()))
+
+
+@_tool()
+def bullpen_find_hit(hud: str, goal: dict, plan: list[dict] | None = None,
+                     workers: int | None = None) -> dict:
+    """Search throwaway emulators for a pause and a swing that give the human batter this hit
+    (a goal as in bullpen_hit_menu) after the plan's steps, checked from a fresh boot. Returns the
+    step to add to the plan and what it gave. Takes about a minute."""
+    step, outcome = tas.find_hit(hud, goal, plan or [], workers=workers)
+    return {"step": step, "outcome": outcome}
+
+
+@_tool()
+def bullpen_find_out(hud: str, want: str = "strikeout", plan: list[dict] | None = None,
+                     workers: int | None = None) -> dict:
+    """Search throwaway emulators for the human pitcher's pitches, waits and mound positions that
+    get the CPU batter out: want "strikeout", or "weak" for a weak hit fielded for an out. Checked
+    from a fresh boot. Returns the steps to add to the plan and what they gave. Takes a minute or
+    more."""
+    steps, outcomes = tas.get_out(hud, want, plan or [], workers=workers)
+    return {"steps": steps, "outcomes": outcomes}
 
 
 @_tool()
