@@ -1,0 +1,112 @@
+name: Bullpen for Linux
+
+# Builds the no-window client Bullpen drives (Tools/bullpen/README.md) for a Linux server.
+# It is built on Debian 12, so it runs there and on anything newer. The AppImage in main.yml is
+# built on a newer system and doesn't include this client.
+
+on:
+  push:
+    branches:
+      - "bullpen-linux"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: "Build on Debian 12"
+    runs-on: ubuntu-24.04
+    container: debian:bookworm
+    timeout-minutes: 90
+    steps:
+      - name: "Install prerequisites"
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates ccache cmake git libudev-dev ninja-build pkg-config python3
+      - name: "Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The version string needs the history, but not the files in it.
+          fetch-depth: 0
+          filter: tree:0
+          persist-credentials: false
+      - name: "Get the submodules"
+        # All but the ones only other platforms or the windowed app use.
+        run: |
+          git config --global --add safe.directory '*'
+          git config -f .gitmodules --get-regexp '\.path$' | awk '{print $2}' \
+            | grep -vE '^Externals/(Qt|FFmpeg-bin|mGBA/mgba|libadrenotools|spirv_cross/SPIRV-Cross)$' \
+            | xargs git submodule update --init --recursive --depth 1 --jobs 8 --
+      - name: "Restore the ccache cache"
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-bullpen-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-bullpen-linux-
+      - name: "Build"
+        run: |
+          export CCACHE_DIR="${PWD}/.ccache"
+          cmake -S . -B build-bullpen -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DUSE_SYSTEM_LIBS=OFF \
+            -DLINUX_LOCAL_DEV=ON \
+            -DENABLE_NOGUI=ON -DENABLE_QT=OFF -DENABLE_CLI_TOOL=OFF -DENABLE_TESTS=OFF \
+            -DENABLE_X11=OFF -DENABLE_EGL=OFF -DENABLE_VULKAN=OFF -DENCODE_FRAMEDUMPS=OFF \
+            -DENABLE_ALSA=OFF -DENABLE_PULSEAUDIO=OFF -DENABLE_EVDEV=OFF -DENABLE_SDL=OFF \
+            -DENABLE_LLVM=OFF -DUSE_MGBA=OFF -DUSE_DISCORD_PRESENCE=OFF \
+            -DUSE_RETRO_ACHIEVEMENTS=OFF -DENABLE_ANALYTICS=OFF
+          ninja -C build-bullpen dolphin-nogui
+          ccache --show-stats
+      - name: "Save the ccache cache"
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-bullpen-linux-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: "Package"
+        # Unpacks over a ProjectRio checkout, where Bullpen looks for build-bullpen/Binaries.
+        run: |
+          OUT=package/build-bullpen/Binaries
+          mkdir -p "${OUT}"
+          strip -o "${OUT}/dolphin-emu-nogui" build-bullpen/Binaries/dolphin-emu-nogui
+          cp -r Data/Sys "${OUT}/Sys"
+          git rev-parse HEAD > "${OUT}/revision.txt"
+          tar -C package -czf bullpen-linux-x86_64.tar.gz build-bullpen
+          ls -l bullpen-linux-x86_64.tar.gz
+      - name: "Publish"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bullpen-linux-x86_64
+          path: bullpen-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  check:
+    name: "Check that it starts"
+    needs: build
+    runs-on: ubuntu-24.04
+    # Without the build's packages, so a library it still needs shows up here.
+    container: debian:bookworm-slim
+    timeout-minutes: 10
+    steps:
+      - name: "Download the build"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bullpen-linux-x86_64
+      - name: "Start it"
+        run: |
+          tar -xzf bullpen-linux-x86_64.tar.gz
+          cd build-bullpen/Binaries
+          ldd ./dolphin-emu-nogui | tee /tmp/libs
+          ! grep "not found" /tmp/libs
+          ./dolphin-emu-nogui --version
