@@ -3,6 +3,7 @@
 # own files and leave only a call here. See docs/merging_dolphin.md.
 
 # Build, packaging and names
+AGENTS.md: Rio's rules for AI agents instead of Dolphin's
 .gitignore: the AppImage tools and folder, pyenv's version file
 BuildMacOSUniversalBinary.py: app and updater names, no Rust audio backend
 CMake/DolphinPostprocessBundle.cmake: puts the right Qt and Homebrew's libraries in the macOS app
