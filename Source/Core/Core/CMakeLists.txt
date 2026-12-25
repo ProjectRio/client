@@ -460,6 +460,9 @@ add_library(core
   MSB_GenerateQuickMatchSetupGeckoCode.h
   MSB_HUDStateLoader.cpp
   MSB_HUDStateLoader.h
+  MSB_Roster.cpp
+  MSB_Roster.h
+  MSB_SafeJson.h
   LocalPlayers.cpp
   LocalPlayers.h
   LocalPlayersConfig.cpp

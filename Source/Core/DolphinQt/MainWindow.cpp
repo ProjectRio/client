@@ -114,6 +114,7 @@
 #include "DolphinQt/QtUtils/SetWindowDecorations.h"
 #include "DolphinQt/QtUtils/WindowActivationEventFilter.h"
 #include "DolphinQt/RenderWidget.h"
+#include "DolphinQt/Config/RosterManagerDialog.h"
 #include "DolphinQt/Config/TexturePackManagerDialog.h"
 #include "DolphinQt/ResourcePackManager.h"
 #include "DolphinQt/Resources.h"
@@ -702,6 +703,7 @@ void MainWindow::ConnectToolBar()
   connect(m_tool_bar, &ToolBar::StartNetPlayPressed, this, &MainWindow::ShowNetPlaySetupDialog);
   connect(m_tool_bar, &ToolBar::ViewGeckoCodes, this, &MainWindow::ShowGeckoCodes);
   connect(m_tool_bar, &ToolBar::ViewTexturePacks, this, &MainWindow::ShowTexturePackManager);
+  connect(m_tool_bar, &ToolBar::ViewRosters, this, &MainWindow::ShowRosterManager);
   connect(m_tool_bar, &ToolBar::ViewLocalPlayers, this, &MainWindow::ShowLocalPlayersWindow);
   connect(m_tool_bar, &ToolBar::DiscordPressed, this, &MainWindow::ShowDiscordMenu);
 
@@ -1459,6 +1461,19 @@ void MainWindow::ShowTexturePackManager()
   m_texture_pack_dialog->activateWindow();
 }
 
+void MainWindow::ShowRosterManager()
+{
+  if (!m_roster_dialog)
+  {
+    m_roster_dialog = new RosterManagerDialog(this);
+    InstallHotkeyFilter(m_roster_dialog);
+  }
+
+  m_roster_dialog->show();
+  m_roster_dialog->raise();
+  m_roster_dialog->activateWindow();
+}
+
 
 
 void MainWindow::ShowFIFOPlayer()
@@ -1781,6 +1796,13 @@ bool MainWindow::eventFilter(QObject* object, QEvent* event)
 {
   if (event->type() == QEvent::Close)
   {
+    // Gives the roster manager a chance to ask about unsaved changes
+    if (object == this && m_roster_dialog && !m_roster_dialog->close())
+    {
+      static_cast<QCloseEvent*>(event)->ignore();
+      return true;
+    }
+
     if (RequestStop() && object == this)
       m_exit_requested = true;
 

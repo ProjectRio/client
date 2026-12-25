@@ -12,6 +12,7 @@
 
 #include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
 #include "Core/MSB_HUDStateLoader.h"
+#include "Core/MSB_Roster.h"
 
 namespace
 {
@@ -475,6 +476,41 @@ TEST(MSBHUDStateLoader, ValidHudLoadsAsHomePlayer)
   EXPECT_EQ(state.p1TeamStars, 5);
   EXPECT_EQ(state.firstBatter, 0);
   EXPECT_EQ(state.pitcherStaminaP2[1], 77);
+}
+
+// Saved rosters use the stat tracker's names and values, so the HUD loader can read their players.
+TEST(MSBHUDStateLoader, ReadsPlayersFromASavedRoster)
+{
+  MSBRoster::Roster roster;
+  for (u8 i = 0; i < MSBRoster::PLAYERS_PER_ROSTER; i++)
+  {
+    MSBRoster::Player& player = roster.players[i];
+    player.char_id = 20 + i;
+    player.fielding_position = (i + 5) % 9;
+    player.batting_hand = i % 2;
+    player.fielding_hand = i % 3 == 0 ? 1 : 0;
+    player.superstar = i == 7;
+    player.captain = i == 3;
+  }
+
+  picojson::value json;
+  ASSERT_EQ(picojson::parse(json, MSBRoster::ToJson(roster)), "");
+  HudNode hud = MakeHud();
+  for (size_t i = 0; i < roster.players.size(); i++)
+    hud.Set("Away Roster " + std::to_string(i), Raw(json.get("Players").get(i).serialize()));
+
+  MSBQuickMatchGameState state;
+  ASSERT_TRUE(LoadStateFromHudJson(hud.Serialize(), state, AWAY_USER, HOME_USER));
+  for (size_t i = 0; i < roster.players.size(); i++)
+  {
+    const MSBRoster::Player& player = roster.players[i];
+    const u8 position = *player.fielding_position;
+    EXPECT_EQ(state.charactersP1ByPosition[position], player.char_id);
+    EXPECT_EQ(state.battingHandP1ByPosition[position], player.batting_hand);
+    EXPECT_EQ(state.fieldingHandP1ByPosition[position], player.fielding_hand);
+    EXPECT_EQ(state.superstarP1ByPosition[position], player.superstar ? 1 : 0);
+  }
+  EXPECT_EQ(state.captainPositionP1, roster.players[3].fielding_position);
 }
 
 TEST(MSBHUDStateLoader, ValidHudEventInfo)

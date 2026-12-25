@@ -111,6 +111,10 @@ add_executable(dolphin-emu
   Config/Graphics/PostProcessingConfigWindow.h
   Config/GraphicsModListWidget.cpp
   Config/GraphicsModListWidget.h
+  Config/RosterDiamondWidget.cpp
+  Config/RosterDiamondWidget.h
+  Config/RosterManagerDialog.cpp
+  Config/RosterManagerDialog.h
   Config/TexturePackManagerDialog.cpp
   Config/TexturePackManagerDialog.h
   Config/GraphicsModWarningWidget.cpp
