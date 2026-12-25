@@ -3,13 +3,13 @@
 # own files and leave only a call here. See docs/merging_dolphin.md.
 
 # Build, packaging and names
+AGENTS.md: Rio's rules for AI agents instead of Dolphin's
 .gitignore: the AppImage tools and folder, pyenv's version file
-BuildMacOSUniversalBinary.py: app and updater names
+BuildMacOSUniversalBinary.py: app and updater names, no Rust audio backend
 CMake/DolphinPostprocessBundle.cmake: puts the right Qt and Homebrew's libraries in the macOS app
 CMake/ScmRevGen.cmake: stops the build when the Rio version isn't three numbers, revision without Git
 CMakeLists.txt: minimum macOS version, Rio's names and revision option
 Externals/MoltenVK/CMakeLists.txt: builds with current Xcode for our minimum macOS, relinks only on changes
-Installer/Installer.nsi: Rio's name, icon and folders
 Readme.md: points to Rio's builds
 Source/Core/CMakeLists.txt: Rio's updater on Windows and macOS
 Source/Core/VersionInfo.plist.in: Rio's version

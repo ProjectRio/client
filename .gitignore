@@ -45,7 +45,6 @@ CMakeLists.txt.user
 /.vscode/
 # Ignore flatpak-builder's cache dir
 .flatpak-builder
-
 # clangd cache for Neovim
 .cache/clangd
 # Ignore CMake user presets
@@ -54,3 +53,5 @@ CMakeUserPresets.json
 /AppDir/
 /Tools/linuxdeploy*
 /Tools/appimageupdatetool
+# Ignore FetchContent source directory
+.FetchContent/
