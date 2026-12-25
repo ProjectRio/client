@@ -86,6 +86,8 @@ else
         -DPOSTPROCESS_BUNDLE=ON
         # Signing happens at the end of this script. The steps before it would undo CMake's.
         -DMACOS_CODE_SIGNING=OFF
+        # No Rust audio backend, the same as in the universal build.
+        -DCARGO_BIN=OFF
     )
     if command -v ninja > /dev/null; then CMAKE_FLAGS+=(-G Ninja); fi
     cmake -S . -B build "${CMAKE_FLAGS[@]}"
@@ -197,6 +199,10 @@ IDENTITY=${MACOS_CODE_SIGNING_IDENTITY:--}
 ENTITLEMENTS=Source/Core/DolphinQt/DolphinEmu.entitlements
 if [ -d "${UPDATER}" ]; then
     Tools/mac-codesign.sh "${IDENTITY}" "${UPDATER}"
+fi
+# Helper programs, which signing the app doesn't reach.
+if [ -f "${APP}/Contents/Helpers/dolphin-tool" ]; then
+    Tools/mac-codesign.sh "${IDENTITY}" "${APP}/Contents/Helpers/dolphin-tool"
 fi
 Tools/mac-codesign.sh -e "${ENTITLEMENTS}" "${IDENTITY}" "${APP}"
 

@@ -19,7 +19,6 @@
 #include <utility>
 #include <vector>
 
-#include <SFML/Network/Packet.hpp>
 #include <enet/enet.h>
 #include <gtest/gtest.h>
 
@@ -27,7 +26,6 @@
 #include "Common/Config/Config.h"
 #include "Common/ENet.h"
 #include "Common/FileUtil.h"
-#include "Common/SFMLHelper.h"
 #include "Common/TagSet.h"
 #include "Common/Version.h"
 #include "Core/Boot/Boot.h"
@@ -44,6 +42,7 @@
 namespace
 {
 using NetPlay::MessageID;
+using NetPlay::NetPacket;
 using RioPlayer = LocalPlayers::LocalPlayers::Player;
 using TagSets = std::map<int, Tag::TagSet>;
 
@@ -181,12 +180,12 @@ public:
     if (enet_host_service(m_host, &event, 5000) <= 0 || event.type != ENET_EVENT_TYPE_CONNECT)
       return;
 
-    sf::Packet packet;
+    NetPacket packet;
     packet << version << std::string("test build") << name << "key of " + name;
     Send(packet);
 
     // the reply is the only packet without a message id
-    Receive([](sf::Packet&) { return true; });
+    Receive([](NetPacket&) { return true; });
     if (m_last.has_value())
     {
       m_error.emplace();
@@ -206,17 +205,17 @@ public:
 
   std::optional<NetPlay::ConnectionError> GetError() const { return m_error; }
 
-  void Send(const sf::Packet& packet)
+  void Send(const NetPacket& packet)
   {
     Common::ENet::SendPacket(m_peer, packet, NetPlay::DEFAULT_CHANNEL);
     enet_host_flush(m_host);
   }
 
   // Skips to the next message with this id. Empty if it doesn't arrive in time.
-  std::optional<sf::Packet> WaitFor(MessageID id, std::chrono::milliseconds timeout = TIMEOUT)
+  std::optional<NetPacket> WaitFor(MessageID id, std::chrono::milliseconds timeout = TIMEOUT)
   {
     Receive(
-        [id](sf::Packet& packet) {
+        [id](NetPacket& packet) {
           MessageID received{};
           packet >> received;
           return received == id;
@@ -228,7 +227,7 @@ public:
   // Everything this client sent before has been handled once the server answers this
   void WaitForServer()
   {
-    sf::Packet packet;
+    NetPacket packet;
     packet << MessageID::CoinFlip << 77;
     Send(packet);
     for (int coin = 0; coin != 77;)
@@ -242,12 +241,12 @@ public:
   // Whether a message with this id came in before the server had handled everything sent so far
   bool GotBeforeServerAnswered(MessageID id)
   {
-    sf::Packet packet;
+    NetPacket packet;
     packet << MessageID::CoinFlip << 78;
     Send(packet);
 
     bool got = false;
-    Receive([&](sf::Packet& received_packet) {
+    Receive([&](NetPacket& received_packet) {
       MessageID received{};
       received_packet >> received;
       if (received == id)
@@ -264,7 +263,7 @@ public:
   NetPlay::PlayerId pid{};
 
 private:
-  void Receive(const std::function<bool(sf::Packet&)>& accept,
+  void Receive(const std::function<bool(NetPacket&)>& accept,
                std::chrono::milliseconds timeout = TIMEOUT)
   {
     m_last.reset();
@@ -275,8 +274,8 @@ private:
       if (enet_host_service(m_host, &event, 10) <= 0 || event.type != ENET_EVENT_TYPE_RECEIVE)
         continue;
 
-      sf::Packet packet;
-      packet.append(event.packet->data, event.packet->dataLength);
+      NetPacket packet;
+      packet.append({event.packet->data, event.packet->dataLength});
       enet_packet_destroy(event.packet);
       if (accept(packet))
       {
@@ -289,13 +288,13 @@ private:
   ENetHost* m_host = nullptr;
   ENetPeer* m_peer = nullptr;
   std::optional<NetPlay::ConnectionError> m_error;
-  std::optional<sf::Packet> m_last;
+  std::optional<NetPacket> m_last;
 };
 
-sf::Packet HUDReport(bool valid, const std::string& game_id, u32 event_order,
+NetPacket HUDReport(bool valid, const std::string& game_id, u32 event_order,
                      const std::string& event_num, const std::string& json)
 {
-  sf::Packet packet;
+  NetPacket packet;
   packet << MessageID::FastResetHUDReport << valid << game_id << event_order << event_num << json;
   return packet;
 }
@@ -522,19 +521,19 @@ TEST_F(RioNetPlayTest, OnlyTheHostSetsOptions)
   guest.WaitForServer();
   host_ui.Clear();
 
-  sf::Packet night;
+  NetPacket night;
   night << MessageID::NightStadium << true;
   guest.Send(night);
-  sf::Packet replays;
+  NetPacket replays;
   replays << MessageID::DisableReplays << true;
   guest.Send(replays);
-  sf::Packet codes;
+  NetPacket codes;
   codes << MessageID::SendCodes << std::string("Fake Code");
   guest.Send(codes);
-  sf::Packet reset;
+  NetPacket reset;
   reset << MessageID::FastResetFromHUD << true;
   guest.Send(reset);
-  sf::Packet game_id;
+  NetPacket game_id;
   game_id << MessageID::GameID << u64{0x1234};
   guest.Send(game_id);
   EXPECT_FALSE(guest.GotBeforeServerAnswered(MessageID::GameID));
@@ -560,7 +559,7 @@ TEST_F(RioNetPlayTest, CutOffMessagesAreIgnored)
                              MessageID::DisableReplays, MessageID::FastResetFromHUD,
                              MessageID::FastResetHUDReport, MessageID::Course, MessageID::Checksum})
   {
-    sf::Packet packet;
+    NetPacket packet;
     packet << id;
     guest.Send(packet);
   }
@@ -591,7 +590,7 @@ TEST_F(RioNetPlayTest, DifferentChecksumsAreADesync)
   EXPECT_EQ(id, 4);
 
   const auto send = [&guest](u32 value, u8 slot) {
-    sf::Packet report;
+    NetPacket report;
     report << MessageID::Checksum << value << slot;
     guest.Send(report);
     guest.WaitForServer();
@@ -693,7 +692,7 @@ TEST_F(RioNetPlayTest, FastResetDoesNotWaitForSpectatorsOrPlayersWhoLeft)
   RawClient host(m_server->GetPort(), "Host");
   auto guest = std::make_unique<RawClient>(m_server->GetPort(), "Guest");
   RawClient spectator(m_server->GetPort(), "Spectator");
-  sf::Packet spectate;
+  NetPacket spectate;
   spectate << MessageID::PadSpectator << true;
   spectator.Send(spectate);
   spectator.WaitForServer();
