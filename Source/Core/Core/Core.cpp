@@ -1794,6 +1794,14 @@ std::optional<std::vector<std::string>> GetTagSetGeckoString()
   return tagset_active.value().gecko_codes_string();
 }
 
+std::vector<int> GetTagSetGeckoVersionIds()
+{
+  if (!isTagSetActive())
+    return {};
+
+  return GetActiveTagSet(NetPlay::IsNetPlayRunning()).value().gecko_code_version_ids();
+}
+
 bool GameSupportsTagSets()
 {
   if (mGameBeingPlayed == GameName::MarioBaseball)

@@ -280,6 +280,7 @@ void SetTagSet(std::optional<TagSet> tagset, bool netplay);
 bool isTagSetActive(std::optional<bool> netplay = std::nullopt);
 bool isNetplay();
 std::optional<std::vector<std::string>> GetTagSetGeckoString();
+std::vector<int> GetTagSetGeckoVersionIds();
 bool GameSupportsTagSets();
 
 static const u32 aRelState = 0x800E877C;

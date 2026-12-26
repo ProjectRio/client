@@ -1638,7 +1638,7 @@ void NetPlayClient::OnGameModeMsg(sf::Packet& packet)
   std::string mode = exists ? current_tagset.value().name : "none";
   std::string description = exists ? current_tagset.value().description() : "No Description";
   std::vector<std::string> tags =
-      exists ? current_tagset.value().tag_names_vector() :
+      exists ? current_tagset.value().rule_names_vector() :
           std::vector<std::string>{"none"};
 
   Core::SetTagSet(std::move(current_tagset), true);
