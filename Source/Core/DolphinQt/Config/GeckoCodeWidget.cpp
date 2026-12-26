@@ -415,23 +415,22 @@ void GeckoCodeWidget::DownloadCodes()
 
   for (const auto& code : codes)
   {
-    auto it = std::find(m_gecko_codes.begin(), m_gecko_codes.end(), code);
-    bool add_anyway = false; // i'm tired and will use this lazy fix
-
-    for (const auto& tcode : m_gecko_codes)
+    // By name first, because a code someone tried as a beta has the same text under another name
+    const auto same_name = std::find_if(m_gecko_codes.begin(), m_gecko_codes.end(),
+                                        [&](const auto& c) { return c.name == code.name; });
+    if (same_name != m_gecko_codes.end())
     {
-      if (tcode.name == code.name && it == m_gecko_codes.end())
+      if (*same_name != code)
       {
-        m_gecko_codes.erase(std::find(m_gecko_codes.begin(), m_gecko_codes.end(), tcode));
+        m_gecko_codes.erase(same_name);
+        m_gecko_codes.push_back(code);
         updated_count++;
-        add_anyway = true;
       }
     }
-
-    if (it == m_gecko_codes.end() || add_anyway)
+    else if (std::find(m_gecko_codes.begin(), m_gecko_codes.end(), code) == m_gecko_codes.end())
     {
       m_gecko_codes.push_back(code);
-      if (!add_anyway) added_count++;
+      added_count++;
     }
   }
 
