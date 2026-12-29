@@ -87,7 +87,8 @@ void SaveRioCodeRecords(Common::IniFile& local_ini, const std::vector<RioCodeRec
 // Updates the player's copies of Rio's codes, and removes the ones Rio Web says are retired. A code
 // that's just missing from the list is left alone. A code with no record counts as Rio's if it has
 // the name and text of one of Rio's versions, which covers those downloaded before Rio kept
-// records. With add_new, it also adds the codes offered for download that the player doesn't have.
+// records. So does one with the name and text it had on the pastebin that older clients used. With
+// add_new, it also adds the codes offered for download that the player doesn't have.
 RioCodeChanges UpdateRioCodes(const std::vector<RioCode>& rio_codes, bool add_new,
                               std::vector<GeckoCode>* codes, std::vector<RioCodeRecord>* records);
 }  // namespace Gecko

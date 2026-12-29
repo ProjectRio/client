@@ -207,6 +207,25 @@ TEST(RioGeckoCodes, CopiesFromBeforeRioKeptRecords)
   EXPECT_EQ(same.Codes(), Names{"Clock 1"});
 }
 
+TEST(RioGeckoCodes, CopiesFromThePastebin)
+{
+  // The pastebin had another name for this one
+  GeckoCode monty = Custom("Monty 70 Speed", 0x46);
+  monty.codes[0].address = 0x0034F50F;
+  monty.enabled = true;
+  Player player;
+  player.codes = {monty, Custom("Monty 70 Speed", 9)};
+  player.codes[1].name = "Pitch Clock v2.1";  // Not the text it had there, so it's the player's
+
+  std::string json = CodeJson(5, "Monty Mole 70 Speed", {{1, 0, 0x46}, {1, 1, 0x47}});
+  json.replace(json.find("04000000"), 8, "0034F50F");
+  const auto list = List({json, CodeJson(6, "Pitch Clock", {{1, 0, 9}})});
+  const RioCodeChanges changes = player.Launch(list);
+  EXPECT_EQ(changes.updated, Names{"Monty Mole 70 Speed"});
+  EXPECT_EQ(player.Codes(), (Names{"+Monty Mole 70 Speed 47", "Pitch Clock v2.1 9"}));
+  ExpectNoChanges(player.Launch(list));
+}
+
 TEST(RioGeckoCodes, Retired)
 {
   const auto list = List({CodeJson(5, "Clock", {{1, 0, 1}}), CodeJson(6, "Reach", {{1, 0, 6}})});
