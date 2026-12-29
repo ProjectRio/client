@@ -71,6 +71,7 @@
 #include "Core/SyncIdentifier.h"
 #include "Core/System.h"
 #include "DiscIO/Blob.h"
+#include "DiscIO/RioGameHash.h"
 
 #include "InputCommon/ControllerEmu/ControlGroup/Attachments.h"
 #include "InputCommon/GCAdapter.h"
@@ -371,6 +372,9 @@ static void ReceiveSyncIdentifier(sf::Packet& spac, SyncIdentifier& sync_identif
 
   for (u8& x : sync_identifier.sync_hash)
     spac >> x;
+  for (u8& x : sync_identifier.rio_game_hash)
+    spac >> x;
+  spac >> sync_identifier.rio_game_is_checking;
 }
 
 // called from ---NETPLAY--- thread
@@ -1621,6 +1625,7 @@ void NetPlayClient::OnGameModeMsg(sf::Packet& packet)
   packet >> tagset_id;
 
   m_game_mode_active = exists;
+  m_received_game_mode = true;
   // Joining by room code can land in a game mode we don't have.
   m_missing_game_mode = exists && (!TagSetMap || !TagSetMap->count(tagset_id));
   SendGameStatus();
@@ -2027,6 +2032,9 @@ void NetPlayClient::ThreadFunc()
       m_traversal_client->HandleResends();
     net = enet_host_service(m_client, &netEvent, 250);
 
+    if (m_game_status_requested.exchange(false))
+      SendGameStatus();
+
     // run auto golf mode stuff here
     if (Core::IsRunning() && m_is_running.IsSet())  // redundancy
       AutoGolfMode();
@@ -2298,7 +2306,9 @@ bool NetPlayClient::StartGame(const std::string& path)
 
   m_dialog->BootGame(path, std::move(boot_session_data));
 
-  m_dialog->StartingMsg(Core::isTagSetActive(true));
+  // The game doesn't boot if it was stopped or isn't allowed
+  if (Core::GetState() != Core::State::Uninitialized)
+    m_dialog->StartingMsg(Core::isTagSetActive(true));
 
   UpdateDevices();
 
@@ -3073,6 +3083,14 @@ const PlayerId& NetPlayClient::GetLocalPlayerId() const
   return m_local_player->pid;
 }
 
+// called from ---GUI--- thread
+void NetPlayClient::RequestGameStatusUpdate()
+{
+  m_game_status_requested = true;
+  Common::ENet::WakeupThread(m_client);
+}
+
+// called from ---NETPLAY--- thread
 void NetPlayClient::SendGameStatus()
 {
   sf::Packet packet;
@@ -3093,6 +3111,30 @@ void NetPlayClient::SendGameStatus()
 
   packet << result;
   Send(packet);
+
+  // When joining, the selected game arrives before the game mode, which changes the message
+  if (!m_received_game_mode)
+    return;
+
+  // Tell this player, because only the host sees why the game can't start
+  const bool is_different_copy = result == SyncIdentifierComparison::DifferentHash &&
+                                 DiscIO::IsMarioSuperstarBaseball(m_selected_game.game_id);
+  const std::optional<bool> message =
+      is_different_copy ? std::optional<bool>(m_game_mode_active.load()) : std::nullopt;
+  if (message != m_different_copy_message)
+  {
+    m_different_copy_message = message;
+    if (message)
+    {
+      m_dialog->AppendChat(
+          *message ?
+              Common::GetStringT("Your copy of Mario Superstar Baseball is modified, so it can't "
+                                 "be used with a game mode. Add an original copy to your games "
+                                 "list, or ask the host to turn off the game mode.") :
+              Common::GetStringT("Your copy of Mario Superstar Baseball is different from the "
+                                 "host's. You can still play, but the game may desync."));
+    }
+  }
 }
 
 void NetPlayClient::SendChecksum(u8 checksumId, u64 frame, u32 checksum)
@@ -3242,7 +3284,7 @@ void NetPlayClient::SetWiiSyncData(std::unique_ptr<IOS::HLE::FS::FileSystem> fs,
 
 SyncIdentifier NetPlayClient::GetSDCardIdentifier()
 {
-  return SyncIdentifier{{}, "sd", {}, {}, {}, {}};
+  return SyncIdentifier{{}, "sd", {}, {}, {}, {}, {}, {}};
 }
 
 std::string GetPlayerMappingString(PlayerId pid, const PadMappingArray& pad_map,

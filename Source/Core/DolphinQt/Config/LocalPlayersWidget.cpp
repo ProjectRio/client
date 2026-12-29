@@ -14,6 +14,7 @@
 #include <QListWidget>
 #include <QTextEdit>
 #include <QScrollBar>
+#include <QTimer>
 
 #include <utility>
 #include <vector>
@@ -25,6 +26,8 @@
 #include "Common/IniFile.h"
 
 #include "Core/LocalPlayersConfig.h"
+#include "DiscIO/RioGameHash.h"
+
 #include "DolphinQt/Config/AddLocalPlayers.h"
 
 #include "Core/ConfigManager.h"
@@ -38,12 +41,14 @@
 #include "Core/MSB_HUDStateLoader.h"
 #include "Core/NetPlayProto.h"
 
+#include "DolphinQt/GameList/GameListModel.h"
 #include "DolphinQt/Settings.h"
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
 
 std::map<int, std::optional<Tag::TagSet>> m_tagset_combobox_map;  // maps combobox index to tagset
 
-LocalPlayersWidget::LocalPlayersWidget(QWidget* parent) : QWidget(parent)
+LocalPlayersWidget::LocalPlayersWidget(const GameListModel& game_list_model, QWidget* parent)
+    : QWidget(parent), m_game_list_model(game_list_model)
 {
   LocalPlayers::LoadLocalPorts();
   CreateLayout();
@@ -51,6 +56,7 @@ LocalPlayersWidget::LocalPlayersWidget(QWidget* parent) : QWidget(parent)
   PopulateTagsetCombobox();
   ConnectWidgets();
   SetTagSet();
+  CheckGameModesAreAllowed();
   LoadLocalGameOptions();
 }
 
@@ -62,6 +68,9 @@ void LocalPlayersWidget::CreateLayout()
   m_player_layout = new QGridLayout();
   m_player_list = new QListWidget;
   m_local_tagset = new QComboBox();
+  m_game_mode_warning = new QLabel;
+  m_game_mode_warning->setWordWrap(true);
+  m_game_mode_warning->hide();
 
   const auto line_height = QFontMetrics(font()).lineSpacing();
   m_game_mode_description = new QTextEdit;
@@ -139,10 +148,11 @@ void LocalPlayersWidget::CreateLayout()
   options_layout->setAlignment(Qt::AlignTop);
   options_layout->addWidget(new QLabel(tr("Game Mode:")), 0, 0);
   options_layout->addWidget(m_local_tagset, 0, 1, 1, -1, Qt::AlignLeft);
-  options_layout->addWidget(tagset_description, 1, 0, 1, -1);
-  options_layout->addWidget(m_game_mode_description, 2, 0, 1, -1);
-  options_layout->addWidget(m_night_stadium, 3, 0, 1, -1);
-  options_layout->addWidget(m_disable_replays, 4, 0, 1, -1);
+  options_layout->addWidget(m_game_mode_warning, 1, 0, 1, -1);
+  options_layout->addWidget(tagset_description, 2, 0, 1, -1);
+  options_layout->addWidget(m_game_mode_description, 3, 0, 1, -1);
+  options_layout->addWidget(m_night_stadium, 4, 0, 1, -1);
+  options_layout->addWidget(m_disable_replays, 5, 0, 1, -1);
   m_options_box->setLayout(options_layout);
 
   m_fast_reset_box = new QGroupBox(tr("Local Fast Reset"));
@@ -392,6 +402,83 @@ void LocalPlayersWidget::SetTagSet()
   ValidateAndApplyFastReset();
 }
 
+void LocalPlayersWidget::OnRioGamesChanged()
+{
+  // A file that changes is removed from the games list and added again. Wait for that to settle, so
+  // that it doesn't clear the game mode.
+  if (m_game_list_model.GetBestRioGameState() == UICommon::RioGameHashCache::State::Original)
+    CheckGameModesAreAllowed();
+  else
+    m_rio_games_timer->start();
+}
+
+void LocalPlayersWidget::CheckGameModesAreAllowed()
+{
+  using State = UICommon::RioGameHashCache::State;
+
+  m_rio_games_timer->stop();
+
+  // Never change the game mode of a game that's running. This is called again when it stops.
+  if (Core::GetState() != Core::State::Uninitialized)
+  {
+    const bool not_uploaded =
+        !Settings::Instance().GetNetPlayClient() && m_local_tagset->currentIndex() > 0 &&
+        DiscIO::IsMarioSuperstarBaseball(SConfig::GetInstance().GetGameID()) &&
+        !Core::IsRunningOriginalGame();
+    if (not_uploaded)
+    {
+      const auto hash = Core::GetRunningGameHash();
+      if (!hash)
+      {
+        m_game_mode_warning->setText(tr("This game wasn't fully checked, so it won't be uploaded. "
+                                        "Start an original copy to use this game mode."));
+      }
+      else if (hash->IsVanilla())
+      {
+        m_game_mode_warning->setText(tr("This game was started without a game mode, so it won't be "
+                                        "uploaded. Start it again to use this game mode."));
+      }
+      else
+      {
+        m_game_mode_warning->setText(tr("This copy of the game is modified, so it won't be "
+                                        "uploaded. Start an original copy to use this game mode."));
+      }
+    }
+    // Otherwise, keep saying why the menu is off
+    m_game_mode_warning->setVisible(not_uploaded || !m_local_tagset->isEnabled());
+    return;
+  }
+
+  const State state = m_game_list_model.GetBestRioGameState();
+  // The check when booting still protects a game mode, so it can stay on while a copy can't be
+  // read, and has to be possible to turn off
+  m_local_tagset->setEnabled(state == State::Original || state == State::Unreadable);
+  m_game_mode_warning->setVisible(state != State::Original);
+
+  if (state == State::Unknown)
+  {
+    // This keeps the game mode, which the check when booting still protects
+    m_game_mode_warning->setText(tr("Checking your copies of Mario Superstar Baseball..."));
+  }
+  else if (state == State::Unreadable)
+  {
+    m_game_mode_warning->setText(
+        tr("Game modes need an original copy of Mario Superstar Baseball, "
+           "but a copy in your games list can't be read. Make sure that no "
+           "other program is using it."));
+  }
+  else if (state == State::Modified)
+  {
+    m_game_mode_warning->setText(tr("Game modes need an original copy of Mario Superstar Baseball, "
+                                    "and none was found in your games list."));
+    if (m_local_tagset->currentIndex() != 0)
+    {
+      m_local_tagset->setCurrentIndex(0);
+      SetTagSet();
+    }
+  }
+}
+
 void LocalPlayersWidget::ValidateAndApplyFastReset()
 {
   // Netplay sets the flag from the lobby's HUD. Check for a lobby, not a running game:
@@ -502,6 +589,8 @@ void LocalPlayersWidget::OnEmulationStateChanged(Core::State state)
 {
   if (state == Core::State::Uninitialized)
   {
+    CheckGameModesAreAllowed();
+
     m_fast_reset_checkbox->setChecked(false);
     Gecko::setFastResetFromHUD(false);
     m_fast_reset_status->setText(tr("Fast Reset was cleared after emulation stopped."));
@@ -582,6 +671,8 @@ void LocalPlayersWidget::ConnectWidgets()
 
   connect(m_local_tagset, qOverload<int>(&QComboBox::activated), this,
           &LocalPlayersWidget::SetTagSet);
+  connect(m_local_tagset, qOverload<int>(&QComboBox::activated), this,
+          &LocalPlayersWidget::CheckGameModesAreAllowed);
 
   connect(m_add_button, &QPushButton::clicked, this, &LocalPlayersWidget::OnAddPlayers);
   connect(m_remove_button, &QPushButton::clicked, this, &LocalPlayersWidget::OnRemovePlayers);
@@ -601,4 +692,11 @@ void LocalPlayersWidget::ConnectWidgets()
 
   connect(&Settings::Instance(), &Settings::EmulationStateChanged, this,
           &LocalPlayersWidget::OnEmulationStateChanged);
+
+  m_rio_games_timer = new QTimer(this);
+  m_rio_games_timer->setSingleShot(true);
+  m_rio_games_timer->setInterval(1000);
+  connect(m_rio_games_timer, &QTimer::timeout, this, &LocalPlayersWidget::CheckGameModesAreAllowed);
+  connect(&m_game_list_model, &GameListModel::RioGamesChanged, this,
+          &LocalPlayersWidget::OnRioGamesChanged);
 }

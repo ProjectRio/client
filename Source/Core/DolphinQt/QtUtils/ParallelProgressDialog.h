@@ -5,6 +5,7 @@
 
 #include <utility>
 
+#include <QCloseEvent>
 #include <QObject>
 #include <QProgressDialog>
 #include <QString>
@@ -32,6 +33,10 @@ public:
 
   // Only use this from the main thread
   QProgressDialog* GetRaw() { return &m_dialog; }
+
+  // Whether the user can close the dialog, including with Escape. Only use this from the main
+  // thread
+  void SetClosable(bool closable) { m_dialog.m_closable = closable; }
 
   // All of the following can be called from any thread
   void Cancel() { emit CancelSignal(); }
@@ -90,6 +95,29 @@ private slots:
   }
 
 private:
+  class Dialog final : public QProgressDialog
+  {
+  public:
+    using QProgressDialog::QProgressDialog;
+
+    void reject() override
+    {
+      if (m_closable)
+        QProgressDialog::reject();
+    }
+
+    bool m_closable = true;
+
+  protected:
+    void closeEvent(QCloseEvent* event) override
+    {
+      if (m_closable)
+        QProgressDialog::closeEvent(event);
+      else
+        event->ignore();
+    }
+  };
+
   template <typename Func1, typename Func2>
   void ConnectSignal(Func1 signal, Func2 slot)
   {
@@ -124,7 +152,7 @@ private:
     ConnectSlot(&QProgressDialog::finished, &ParallelProgressDialog::Finished);
   }
 
-  QProgressDialog m_dialog;
+  Dialog m_dialog;
   Common::Flag m_was_cancelled;
   int m_last_received_progress = 0;
   bool m_is_setting_value = false;

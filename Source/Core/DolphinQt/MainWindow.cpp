@@ -20,6 +20,7 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <future>
 #include <optional>
 #include <variant>
@@ -34,6 +35,7 @@
 #include <qpa/qplatformnativeinterface.h>
 #endif
 
+#include "Common/MsgHandler.h"
 #include "Common/ScopeGuard.h"
 #include "Common/Version.h"
 #include "Common/WindowSystemInfo.h"
@@ -71,6 +73,7 @@
 #include "DiscIO/DirectoryBlob.h"
 #include "DiscIO/NANDImporter.h"
 #include "DiscIO/RiivolutionPatcher.h"
+#include "DiscIO/RioGameHash.h"
 
 #include "DolphinQt/AboutDialog.h"
 #include "DolphinQt/Achievements/AchievementsWindow.h"
@@ -1142,11 +1145,39 @@ void MainWindow::StartGame(std::unique_ptr<BootParameters>&& parameters)
     return;
   }
 
+  // Checking the game runs an event loop, which could change what the parameter refers to
+  std::unique_ptr<BootParameters> boot = std::move(parameters);
+
+  // Lasts until the game is booting, unless this is a second game that was started during the check
+  Common::ScopeGuard resume_background_checks([this, is_nested = m_checking_rio_game] {
+    if (!is_nested)
+      m_game_list->GetGameListModel().SetRioBootCheckRunning(false);
+  });
+
+  std::string error;
+  if (boot && !CheckRioGame(boot.get(), &error))
+  {
+    // This is queued because NetPlayClient::StartGame is still running. The other players are
+    // starting the game too, so stop it before showing the error, which waits for the user.
+    QueueOnObject(this, [this, error] {
+      if (const auto client = Settings::Instance().GetNetPlayClient())
+      {
+        client->Stop();
+        // The emulator didn't run, so nothing else lets the host start again
+        m_netplay_dialog->OnGameStartAborted();
+      }
+      // Critical, because players can turn off panic alerts
+      if (!error.empty())
+        CriticalAlertFmt("{}", error);
+    });
+    return;
+  }
+
   // We need the render widget before booting.
   ShowRenderWidget();
 
   // Boot up, show an error if it fails to load the game.
-  if (!BootManager::BootCore(std::move(parameters),
+  if (!BootManager::BootCore(std::move(boot),
                              ::GetWindowSystemInfo(m_render_widget->windowHandle())))
   {
     ModalMessageBox::critical(this, tr("Error"), tr("Failed to init core"), QMessageBox::Ok);
@@ -1161,6 +1192,84 @@ void MainWindow::StartGame(std::unique_ptr<BootParameters>&& parameters)
 
   if (Config::Get(Config::MAIN_FULLSCREEN))
     m_fullscreen_requested = true;
+}
+
+bool MainWindow::CheckRioGame(BootParameters* parameters, std::string* error)
+{
+  auto* disc = std::get_if<BootParameters::Disc>(&parameters->parameters);
+  if (!disc || !disc->volume || !DiscIO::IsMarioSuperstarBaseball(disc->volume->GetGameID()))
+    return true;
+
+  // The dialog blocks input, but a game can also be started from outside the window
+  if (m_checking_rio_game)
+    return false;
+  m_checking_rio_game = true;
+  GameListModel& game_list_model = m_game_list->GetGameListModel();
+  game_list_model.SetRioBootCheckRunning(true);
+  Common::ScopeGuard guard([this] { m_checking_rio_game = false; });
+
+  const auto is_allowed = [&] {
+    *error = BootManager::GetRioGameBootError(parameters).value_or("");
+    return error->empty();
+  };
+
+  // The other players are starting the game too, so netplay can't be cancelled
+  const bool is_netplay = parameters->boot_session_data.GetNetplaySettings() != nullptr;
+
+  // Without a game mode nothing is blocked or uploaded, so a saved result will do
+  if (!Core::GetActiveTagSet(is_netplay).has_value())
+  {
+    if (const auto saved_hash = game_list_model.GetSavedRioGameHash(disc->path))
+    {
+      disc->rio_game_hash = saved_hash;
+      disc->rio_game_hash_is_saved = true;
+      return is_allowed();
+    }
+  }
+
+  constexpr int PROGRESS_STEPS = 1000;
+  ParallelProgressDialog progress(
+      tr("Checking that your copy of Mario Superstar Baseball is original..."),
+      is_netplay ? QString{} : tr("Cancel"), 0, PROGRESS_STEPS, this);
+  progress.GetRaw()->setWindowTitle(tr("Checking game"));
+  progress.GetRaw()->setMinimumDuration(0);
+  progress.GetRaw()->setWindowModality(Qt::ApplicationModal);
+  if (is_netplay)
+  {
+    progress.GetRaw()->setWindowFlag(Qt::WindowCloseButtonHint, false);
+    progress.SetClosable(false);
+  }
+
+  std::optional<UICommon::RioGameHashCache::FileStamp> stamp;
+  auto future = std::async(std::launch::async, [&] {
+    stamp = UICommon::RioGameHashCache::GetFileStamp(disc->path);
+    const DiscIO::RioGameHash hash =
+        DiscIO::CalculateRioGameHash(*disc->volume, [&](u64 bytes_done, u64 bytes_total) {
+          progress.SetValue(
+              static_cast<int>(bytes_done * PROGRESS_STEPS / std::max<u64>(bytes_total, 1)));
+          // NetPlayClient::StartGame holds a lock that the netplay thread needs for the next game,
+          // so don't keep it waiting when this one is stopped
+          return is_netplay ? NetPlay::IsNetPlayRunning() : !progress.WasCanceled();
+        });
+    progress.Reset();
+    return hash;
+  });
+  SetQWidgetWindowDecorations(progress.GetRaw());
+  progress.GetRaw()->exec();
+
+  disc->rio_game_hash = future.get();
+  if (disc->rio_game_hash->status == DiscIO::RioGameHash::HashStatus::Cancelled)
+    return false;
+
+  // With Riivolution patches, the hash isn't only of the file
+  if (parameters->riivolution_patches.empty())
+    game_list_model.StoreRioGameHash(disc->path, stamp, *disc->rio_game_hash);
+
+  // The netplay game can be stopped during the check. Booting now would start it as a local game.
+  if (is_netplay && !NetPlay::IsNetPlayRunning())
+    return false;
+
+  return is_allowed();
 }
 
 void MainWindow::SetFullScreenResolution(bool fullscreen)
@@ -1279,7 +1388,7 @@ void MainWindow::ShowLocalPlayersWindow()
 {
   if (!m_local_players_window)
   {
-    m_local_players_window = new LocalPlayersWindow(this);
+    m_local_players_window = new LocalPlayersWindow(m_game_list->GetGameListModel(), this);
     InstallHotkeyFilter(m_local_players_window);
   }
 
@@ -1743,8 +1852,12 @@ bool MainWindow::NetPlayHost(const UICommon::GameFile& game)
     return false;
   }
 
-  Settings::Instance().GetNetPlayServer()->ChangeGame(game.GetSyncIdentifier(),
-                                                      m_game_list->GetNetPlayName(game));
+  GameListModel& game_list_model = m_game_list->GetGameListModel();
+  game_list_model.RecheckRioGameIfChanged(game);
+  const auto sync_identifier = game_list_model.GetSyncIdentifier(game);
+  const std::string netplay_name = m_game_list->GetNetPlayName(game);
+  m_netplay_dialog->SetHostedGame(game.GetFilePath(), netplay_name, sync_identifier);
+  Settings::Instance().GetNetPlayServer()->ChangeGame(sync_identifier, netplay_name);
 
   // Join our local server
   return NetPlayJoin();

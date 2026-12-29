@@ -11,6 +11,7 @@
 #include "Core/Core.h"
 #include "Core/LocalPlayers.h"
 
+class GameListModel;
 class QCheckBox;
 class QComboBox;
 class QHBoxLayout;
@@ -20,12 +21,13 @@ class QLabel;
 class QPushButton;
 class QListWidget;
 class QTextEdit;
+class QTimer;
 
 class LocalPlayersWidget final : public QWidget
 {
   Q_OBJECT
 public:
-  explicit LocalPlayersWidget(QWidget* parent);
+  explicit LocalPlayersWidget(const GameListModel& game_list_model, QWidget* parent);
 
 private:
   void SetPlayers();
@@ -38,6 +40,9 @@ private:
   void SetPortInfo();
   void PopulateTagsetCombobox();
   void SetTagSet();
+  void OnRioGamesChanged();
+  // Game modes need an original copy of the game
+  void CheckGameModesAreAllowed();
 
   bool IsValidUser(LocalPlayers::LocalPlayers::Player player);
 
@@ -60,7 +65,11 @@ private:
   QComboBox* m_player_list_4;
   std::array<QComboBox*, 5> m_port_array;
 
+  const GameListModel& m_game_list_model;
+  QTimer* m_rio_games_timer;
+
   QComboBox* m_local_tagset;
+  QLabel* m_game_mode_warning;
   QTextEdit* m_game_mode_description;
   Common::HttpRequest m_http{std::chrono::minutes{3}};
 

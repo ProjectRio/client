@@ -447,6 +447,9 @@ static void SendSyncIdentifier(sf::Packet& spac, const SyncIdentifier& sync_iden
 
   for (const u8& x : sync_identifier.sync_hash)
     spac << x;
+  for (const u8& x : sync_identifier.rio_game_hash)
+    spac << x;
+  spac << sync_identifier.rio_game_is_checking;
 }
 
 // called from ---NETPLAY--- thread
@@ -1966,6 +1969,17 @@ bool NetPlayServer::StartGame()
   m_timebase_by_frame.clear();
   m_desync_detected = false;
   std::lock_guard lkg(m_crit.game);
+
+  // The host's copy can change or disappear after the lobby's own check
+  const auto game = m_dialog->FindGameFile(m_selected_game_identifier);
+  if (!game)
+  {
+    m_dialog->AppendChat(Common::GetStringT("Selected game doesn't exist in game list!"));
+    m_dialog->OnGameStartAborted();
+    m_start_pending = false;
+    return false;
+  }
+
   // only used as an identifier, not time value, so truncation is fine
   m_current_game = static_cast<u32>(Common::Timer::NowMs());
 
@@ -1978,8 +1992,8 @@ bool NetPlayServer::StartGame()
 
   const sf::Uint64 initial_rtc = GetInitialNetPlayRTC();
 
-  const std::string region = Config::GetDirectoryForRegion(
-      Config::ToGameCubeRegion(m_dialog->FindGameFile(m_selected_game_identifier)->GetRegion()));
+  const std::string region =
+      Config::GetDirectoryForRegion(Config::ToGameCubeRegion(game->GetRegion()));
 
   // load host's GC SRAM
   SConfig::GetInstance().m_strSRAM = File::GetUserPath(F_GCSRAM_IDX);

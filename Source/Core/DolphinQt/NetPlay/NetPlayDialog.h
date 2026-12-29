@@ -112,6 +112,10 @@ public:
 
   void SetHostWiiSyncData(std::vector<u64> titles, std::string redirect_folder) override;
 
+  // Call this before hosting
+  void SetHostedGame(const std::string& path, const std::string& netplay_name,
+                     const NetPlay::SyncIdentifier& sync_identifier);
+
 signals:
   void Stop();
 
@@ -127,6 +131,9 @@ private:
   void OnRandomCourse(bool rand9);
 
   void OnStart();
+  // Returns false if the game shouldn't start. The host has been told why, if they need to be.
+  bool CheckPlayersHaveGame();
+  void OnRioGamesChanged();
   void DisplayMessage(const QString& msg, const std::string& color,
                       int duration = OSD::Duration::NORMAL);
   void ResetExternalIP();
@@ -200,6 +207,10 @@ private:
   PadMappingDialog* m_pad_mapping;
   NetPlay::SyncIdentifier m_current_game_identifier;
   std::string m_current_game_name;
+  // The game that this player is hosting, and what the other players were sent
+  std::string m_hosted_game_path;
+  std::string m_hosted_game_name;
+  NetPlay::SyncIdentifier m_hosted_game_identifier;
   Common::Lazy<std::string> m_external_ip_address;
   std::string m_nickname;
   const GameListModel& m_game_list_model;
