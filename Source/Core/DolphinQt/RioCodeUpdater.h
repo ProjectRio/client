@@ -24,6 +24,7 @@ signals:
   void Fetched(const std::vector<Gecko::RioCode>& rio_codes);
 };
 
-// Updates the player's copies of Rio's codes in the background at launch, and tells them what
-// changed. Does nothing for players with no codes.
+// Updates the player's copies of Rio's codes in the background at launch. The first time, it tells
+// them what changed. If a game, a lobby or a code list is open, it waits until that's closed. Does
+// nothing for players with no codes.
 void UpdateRioCodesAtLaunch(Announcements* announcements);

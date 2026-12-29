@@ -4,10 +4,12 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <fmt/format.h>
 
+#include "Common/FileUtil.h"
 #include "Common/IniFile.h"
 #include "Core/GeckoCodeConfig.h"
 #include "Core/RioGeckoCodes.h"
@@ -90,11 +92,21 @@ public:
   std::vector<RioCodeRecord> records;
 };
 
+Names NewNames(const RioCodeChanges& changes)
+{
+  Names result;
+  for (const auto& [old_name, new_name] : changes.new_names)
+    result.push_back(old_name + " > " + new_name);
+  return result;
+}
+
 void ExpectNoChanges(const RioCodeChanges& changes)
 {
   EXPECT_EQ(changes.added, Names{});
   EXPECT_EQ(changes.updated, Names{});
   EXPECT_EQ(changes.removed, Names{});
+  EXPECT_EQ(changes.renamed, Names{});
+  EXPECT_EQ(NewNames(changes), Names{});
 }
 }  // namespace
 
@@ -154,13 +166,21 @@ TEST(RioGeckoCodes, DownloadAndUpdate)
 TEST(RioGeckoCodes, LeavesCustomCodesAlone)
 {
   const auto list = List({CodeJson(5, "Clock", {{1, 0, 1}, {1, 1, 2}})});
-  // One with the same name is never replaced
+  // One with the same name stays, under another name
   Player player;
   player.codes.push_back(Custom("Clock", 9));
+  player.codes[0].enabled = true;
+  ExpectNoChanges(player.Launch(list));
   const RioCodeChanges changes = player.Download(list);
-  EXPECT_EQ(changes.skipped, Names{"Clock"});
-  ExpectNoChanges(changes);
-  EXPECT_EQ(player.Codes(), Names{"Clock 9"});
+  EXPECT_EQ(changes.renamed, Names{"Clock (local)"});
+  EXPECT_EQ(changes.added, Names{"Clock"});
+  EXPECT_EQ(player.Codes(), (Names{"+Clock (local) 9", "Clock 2"}));
+  ExpectNoChanges(player.Download(list));
+
+  // Even if that name is taken too
+  player.codes[1].codes[0].data = 0x77;
+  EXPECT_EQ(player.Download(list).renamed, Names{"Clock (local 2)"});
+  EXPECT_EQ(player.Codes(), (Names{"+Clock (local) 9", "Clock (local 2) 77", "Clock 2"}));
 
   // An edited or renamed one counts as the player's own, even when Rio retires the code
   const auto retired =
@@ -180,9 +200,46 @@ TEST(RioGeckoCodes, LeavesCustomCodesAlone)
   Player built_in;
   built_in.codes.push_back(Custom("Clock", 9));
   built_in.codes[0].built_in_code = true;
-  const RioCodeChanges built_in_changes = built_in.Download(list);
-  EXPECT_EQ(built_in_changes.skipped, Names{});
-  ExpectNoChanges(built_in_changes);
+  ExpectNoChanges(built_in.Download(list));
+  EXPECT_EQ(built_in.Codes(), Names{"Clock 9"});
+}
+
+TEST(RioGeckoCodes, KeepsEditedNotes)
+{
+  Player player;
+  const auto list = List({CodeJson(5, "Clock", {{1, 0, 1}})});
+  player.Download(list);
+  player.codes[0].notes = {"Ask Sam before turning this on"};
+  player.codes[0].creator = "Me";
+  ExpectNoChanges(player.Launch(list));
+  ExpectNoChanges(player.Download(list));
+  EXPECT_EQ(player.codes[0].notes, Names{"Ask Sam before turning this on"});
+  EXPECT_EQ(player.codes[0].creator, "Me");
+
+  // It's still Rio's code, so it gets fixes, which come with their own notes
+  EXPECT_EQ(player.Launch(List({CodeJson(5, "Clock", {{1, 0, 1}, {1, 1, 2}})})).updated,
+            Names{"Clock"});
+  EXPECT_EQ(player.codes[0].notes, (Names{"Version 1.1", "What it does", "More"}));
+}
+
+TEST(RioGeckoCodes, IsRioCode)
+{
+  Player player;
+  player.codes = {Custom("Mine", 9)};
+  player.Download(List({CodeJson(5, "Clock", {{1, 0, 1}})}));
+  ASSERT_EQ(player.Codes(), (Names{"Mine 9", "Clock 1"}));
+  EXPECT_FALSE(Gecko::IsRioCode(player.codes[0], player.records));
+  EXPECT_TRUE(Gecko::IsRioCode(player.codes[1], player.records));
+
+  Gecko::GeckoCode edited = player.codes[1];
+  edited.notes = {"My note"};
+  edited.creator = "Me";
+  EXPECT_TRUE(Gecko::IsRioCode(edited, player.records));
+  edited.name = "My clock";
+  EXPECT_FALSE(Gecko::IsRioCode(edited, player.records));
+  edited = player.codes[1];
+  edited.codes[0].data ^= 1;
+  EXPECT_FALSE(Gecko::IsRioCode(edited, player.records));
 }
 
 TEST(RioGeckoCodes, CopiesFromBeforeRioKeptRecords)
@@ -207,6 +264,96 @@ TEST(RioGeckoCodes, CopiesFromBeforeRioKeptRecords)
   EXPECT_EQ(same.Codes(), Names{"Clock 1"});
 }
 
+// These are their real texts, because older versions are recognized by that
+TEST(RioGeckoCodes, OlderVersions)
+{
+  const auto code = [](const std::string& name, const Names& lines) {
+    GeckoCode result = Custom(name, 0);
+    result.codes.clear();
+    for (const std::string& line : lines)
+      result.codes.push_back(*DeserializeLine(line));
+    return result;
+  };
+  const auto json = [](u32 id, const std::string& name, const std::string& text) {
+    std::string result = CodeJson(id, name, {{1, 0, 1}});
+    return result.replace(result.find("04000000 00000001"), 17, text);
+  };
+  const auto list =
+      List({json(5, "Disable Music", R"(04062AB0 38000000\n046CCCB0 38000000)"),
+            json(6, "No Captain Required", R"(046527E0 380000FF\n0464FDAC 7F40D378)")});
+  const GeckoCode old_music =
+      code("Disable Music", {"280E877D 00000000", "C263F970 00000003", "38000001 3DC0800E",
+                             "61CEFBA0 99EE0000", "39C00000 00000000", "E2000001 00000000"});
+  const GeckoCode music = code("Disable Music", {"04062AB0 38000000", "046CCCB0 38000000"});
+  const GeckoCode old_captain =
+      code("No Captain", {"046527E0 380000FF", "C264FDAC 00000001", "7F40D378 00000000"});
+
+  Player player;
+  player.codes = {old_music, old_captain};
+  player.codes[1].enabled = true;
+  const RioCodeChanges changes = player.Launch(list);
+  EXPECT_EQ(changes.updated, Names{"Disable Music"});
+  EXPECT_EQ(NewNames(changes), Names{"No Captain > No Captain Required"});
+  EXPECT_EQ(player.codes[0].codes.size(), 2u);
+  EXPECT_FALSE(player.codes[0].enabled);
+  EXPECT_EQ(player.codes[1].codes.size(), 2u);
+  EXPECT_TRUE(player.codes[1].enabled);
+  ExpectNoChanges(player.Launch(list));
+
+  // Next to the current version, in either order, only that one stays, with its notes
+  for (const bool old_first : {true, false})
+  {
+    Player both;
+    both.codes = {old_music, music};
+    both.codes[1].notes = {"My note"};
+    if (!old_first)
+      std::swap(both.codes[0], both.codes[1]);
+    ExpectNoChanges(both.Launch(list));
+    ASSERT_EQ(both.codes.size(), 1u);
+    EXPECT_EQ(both.codes[0].name, "Disable Music");
+    EXPECT_EQ(both.codes[0].notes, Names{"My note"});
+    EXPECT_TRUE(IsRioCode(both.codes[0], both.records));
+  }
+
+  // One that was on under its old name turns the current one on
+  Player renamed;
+  renamed.Download(list);
+  renamed.codes.push_back(old_captain);
+  renamed.codes.back().enabled = true;
+  const RioCodeChanges merged = renamed.Launch(list);
+  EXPECT_EQ(NewNames(merged), Names{"No Captain > No Captain Required"});
+  EXPECT_EQ(merged.removed, Names{});
+  ASSERT_EQ(renamed.codes.size(), 2u);
+  EXPECT_EQ(renamed.codes[1].name, "No Captain Required");
+  EXPECT_TRUE(renamed.codes[1].enabled);
+
+  // A changed one is the player's
+  Player edited;
+  edited.codes = {old_captain};
+  edited.codes[0].codes[0].data ^= 1;
+  ExpectNoChanges(edited.Launch(list));
+}
+
+// Older clients could leave two versions of a code in the list under one name
+TEST(RioGeckoCodes, SameNameAsRiosCopy)
+{
+  Player player;
+  player.codes = {Custom("Clock", 9), Custom("Clock", 1), Custom("Clock", 8)};
+  player.codes[0].enabled = player.codes[1].enabled = player.codes[2].enabled = true;
+  const auto list = List({CodeJson(5, "Clock", {{1, 0, 1}})});
+  EXPECT_EQ(player.Launch(list).renamed, (Names{"Clock (local)", "Clock (local 2)"}));
+  EXPECT_EQ(player.Codes(), (Names{"+Clock (local) 9", "+Clock 1", "+Clock (local 2) 8"}));
+  ExpectNoChanges(player.Launch(list));
+
+  // With Rio's under a new name, the player's can keep the old one
+  Player renamed;
+  renamed.codes = {Custom("Clock", 1)};
+  renamed.Launch(list);
+  renamed.codes.push_back(Custom("Clock", 9));
+  EXPECT_EQ(renamed.Launch(List({CodeJson(5, "Timer", {{1, 0, 1}})})).renamed, Names{});
+  EXPECT_EQ(renamed.Codes(), (Names{"Timer 1", "Clock 9"}));
+}
+
 TEST(RioGeckoCodes, CopiesFromThePastebin)
 {
   // The pastebin had another name for this one
@@ -221,7 +368,8 @@ TEST(RioGeckoCodes, CopiesFromThePastebin)
   json.replace(json.find("04000000"), 8, "0034F50F");
   const auto list = List({json, CodeJson(6, "Pitch Clock", {{1, 0, 9}})});
   const RioCodeChanges changes = player.Launch(list);
-  EXPECT_EQ(changes.updated, Names{"Monty Mole 70 Speed"});
+  EXPECT_EQ(NewNames(changes), Names{"Monty 70 Speed > Monty Mole 70 Speed"});
+  EXPECT_EQ(changes.updated, Names{});
   EXPECT_EQ(player.Codes(), (Names{"+Monty Mole 70 Speed 47", "Pitch Clock v2.1 9"}));
   ExpectNoChanges(player.Launch(list));
 }
@@ -262,13 +410,14 @@ TEST(RioGeckoCodes, Betas)
   const auto released = List({CodeJson(5, "Clock", {{1, 0, 1}, {2, 1, 3}})});
   RioCodeChanges changes = player.Launch(released);
   EXPECT_EQ(changes.updated, Names{"Clock"});
-  EXPECT_EQ(changes.removed, Names{"Clock v2 (Beta)"});
+  EXPECT_EQ(NewNames(changes), Names{"Clock v2 (Beta) > Clock"});
+  EXPECT_EQ(changes.removed, Names{});
   EXPECT_EQ(player.Codes(), Names{"+Clock 3"});
 
   // Someone with only the beta keeps it, as the normal code
   Player only_beta = before;
   only_beta.codes.erase(only_beta.codes.begin());
-  EXPECT_EQ(only_beta.Launch(released).updated, Names{"Clock"});
+  EXPECT_EQ(NewNames(only_beta.Launch(released)), Names{"Clock v2 (Beta) > Clock"});
   EXPECT_EQ(only_beta.Codes(), Names{"+Clock 3"});
 
   // A beta that didn't work out goes, and the next one is a separate code
@@ -285,13 +434,69 @@ TEST(RioGeckoCodes, Renamed)
   Player player;
   player.Download(List({CodeJson(5, "Clock", {{1, 0, 1}})}));
   const auto renamed = List({CodeJson(5, "Pitch = Clock", {{1, 0, 1}})});
-  EXPECT_EQ(player.Launch(renamed).updated, Names{"Pitch = Clock"});
+  EXPECT_EQ(NewNames(player.Launch(renamed)), Names{"Clock > Pitch = Clock"});
   EXPECT_EQ(player.Codes(), Names{"Pitch = Clock 1"});
 
-  // Unless the player already uses that name
+  // A code of the player's own gives up its name, and stays on
   player.codes.push_back(Custom("Timer", 9));
-  ExpectNoChanges(player.Launch(List({CodeJson(5, "Timer", {{1, 0, 1}, {1, 1, 2}})})));
-  EXPECT_EQ(player.Codes(), (Names{"Pitch = Clock 1", "Timer 9"}));
+  player.codes[1].enabled = true;
+  const auto timer = List({CodeJson(5, "Timer", {{1, 0, 1}, {1, 1, 2}})});
+  const RioCodeChanges changes = player.Launch(timer);
+  EXPECT_EQ(NewNames(changes), Names{"Pitch = Clock > Timer"});
+  EXPECT_EQ(changes.updated, Names{});
+  EXPECT_EQ(changes.renamed, Names{"Timer (local)"});
+  EXPECT_EQ(player.Codes(), (Names{"Timer 2", "+Timer (local) 9"}));
+  ExpectNoChanges(player.Launch(timer));
+
+  // A built-in one can't, so the fix goes in under the old name
+  Player built_in;
+  built_in.Download(List({CodeJson(5, "Clock", {{1, 0, 1}})}));
+  built_in.codes.push_back(Custom("Timer", 9));
+  built_in.codes[1].built_in_code = true;
+  EXPECT_EQ(built_in.Launch(timer).updated, Names{"Clock"});
+  EXPECT_EQ(built_in.Codes(), (Names{"Clock 2", "Timer 9"}));
+  ExpectNoChanges(built_in.Launch(timer));
+
+  // When one of Rio's takes the name of another, neither counts as the player's
+  Player both;
+  both.Download(List({CodeJson(5, "A", {{1, 0, 1}}), CodeJson(6, "B", {{1, 0, 6}})}));
+  const auto moved =
+      List({CodeJson(5, "B", {{1, 0, 1}, {1, 1, 2}}), CodeJson(6, "C", {{1, 0, 6}})});
+  EXPECT_EQ(both.Launch(moved).renamed, Names{});
+  EXPECT_EQ(both.Codes(), (Names{"A 2", "C 6"}));
+  EXPECT_EQ(NewNames(both.Launch(moved)), Names{"A > B"});
+  EXPECT_EQ(both.Codes(), (Names{"B 2", "C 6"}));
+}
+
+TEST(RioGeckoCodes, UpdateAndSave)
+{
+  const std::string dir = File::CreateTempDir();
+  ASSERT_FALSE(dir.empty());
+  const auto list = List({CodeJson(5, "Clock", {{1, 0, 1}})});
+  const auto fixed = List({CodeJson(5, "Clock", {{1, 0, 1}, {1, 1, 2}})});
+
+  // The first download makes the file, and later updates go by the records in it
+  const std::string path = dir + "/codes.ini";
+  std::vector<GeckoCode> codes{Custom("Clock", 9)};
+  ASSERT_TRUE(UpdateAndSaveRioCodes(list, true, path, &codes));
+  const auto changes = UpdateAndSaveRioCodes(fixed, false, path, &codes);
+  ASSERT_TRUE(changes);
+  EXPECT_EQ(changes->updated, Names{"Clock"});
+  Common::IniFile saved;
+  ASSERT_TRUE(saved.Load(path));
+  Player player;
+  player.codes = LoadCodes(Common::IniFile{}, saved, "", false);
+  player.records = LoadRioCodeRecords(saved);
+  EXPECT_EQ(player.Codes(), (Names{"Clock (local) 9", "Clock 2"}));
+  ExpectNoChanges(player.Launch(fixed));
+
+  // Nothing changes if the file can't be written
+  codes = {Custom("Clock", 1)};
+  EXPECT_FALSE(UpdateAndSaveRioCodes(fixed, true, dir + "/missing/codes.ini", &codes));
+  ASSERT_EQ(codes.size(), 1u);
+  EXPECT_EQ(codes[0].codes[0].data, 1u);
+
+  File::DeleteDirRecursively(dir);
 }
 
 TEST(RioGeckoCodes, RecordsSurviveTheIniFile)

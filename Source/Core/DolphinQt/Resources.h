@@ -21,6 +21,7 @@ public:
   {
     BannerMissing,
     Logo,
+    RioIcon,
   };
 
   static void Init();

@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <sstream>
 
 #include <fmt/format.h>
@@ -32,15 +33,16 @@ constexpr s64 MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 constexpr char RECORDS_SECTION[] = "Rio_Gecko";
 
 // Clients before 2.3.1 downloaded codes from a pastebin. These are the ones that have a different
-// name or text on Rio Web, so that players' copies of them are recognized too.
-struct PastebinCode
+// name or text on Rio Web, and some older versions that players still have, so that their copies of
+// them are recognized too.
+struct OldCode
 {
   std::string_view name;
   std::string_view hash;
   // Of the text on Rio Web that takes its place, if that's different
   std::string_view replacement_hash = {};
 };
-constexpr PastebinCode PASTEBIN_CODES[] = {
+constexpr OldCode OLD_CODES[] = {
     {"Batter Lag Reduction + Positional Correction v1.2",
      "ed2d8f0dc0d02822d64a932bc6761c752f55e44b"},
     {"Monty 70 Speed", "b8e913e5fc13c05393b6c3bc135c3685a2eac06c"},
@@ -53,6 +55,29 @@ constexpr PastebinCode PASTEBIN_CODES[] = {
      "1bbd82c3620f30ac2c7004f6faa3241bb27c819c"},
     {"Manual Fielder Select",
      "83c474a722d8d2bf9f2687aa4c0048f897c1dc99",
+     "75166f3ee7b5509085d0d568b9f020824b2bb95f"},
+    // Older versions
+    {"Ban Slice", "4890a120a12e7cb85c86dfab6156be676d9d5f14"},
+    {"No Captain",
+     "e2649ae5642f31291be9423ace032b127af5f06b",
+     "48efdab49780f46457bc933f19540c153a2db957"},
+    {"Batter Lag Reduction + Positional Correction v1.1",
+     "a9e452bd5808c398da0db338d804037e36f3cf1d",
+     "ed2d8f0dc0d02822d64a932bc6761c752f55e44b"},
+    {"Unlock Everything",
+     "0827d6f8c97c43121320f9136079748cb7dc3fa1",
+     "fce415fbf5b73b1ec72ec8cd688602ad056c74bb"},
+    {"Toy Field Exhibition Game",
+     "4aa361fdb4261b4b49ce0ae7ac42fa562f7e50d8",
+     "4eeb1ec29b066ab844a3891a4726e02371d79361"},
+    {"Disable Music",
+     "c3a1aec258a54922002b5d22887fa2649ae6f774",
+     "9311d29d1a1f6143d7d64e7989b762672a659152"},
+    {"Dictionary Mode replaces Records",
+     "4c513ded8a070f46cc75a8585f83b7afc29881c1",
+     "f6531a2c3732be7c0bab30165f285b81739ac8cd"},
+    {"Manual Fielder Select 4.0",
+     "4f2a6213cbf57f78595def591cc493d9f16bf49e",
      "75166f3ee7b5509085d0d568b9f020824b2bb95f"},
 };
 
@@ -72,6 +97,32 @@ std::optional<u32> GetU32(const picojson::object& object, const std::string& key
     return std::nullopt;
   }
   return static_cast<u32>(*value);
+}
+
+std::optional<std::string> Fetch(const std::string& url)
+{
+  // A server that trickles bytes would never hit the request's own timeouts.
+  const auto deadline = std::chrono::steady_clock::now() + FETCH_DEADLINE;
+  Common::HttpRequest request{std::chrono::seconds{5}, [=](s64, s64 dlnow, s64, s64) {
+                                return std::chrono::steady_clock::now() < deadline &&
+                                       dlnow <= MAX_RESPONSE_BYTES;
+                              }};
+  const Common::HttpRequest::Response response = request.Get(url);
+  if (!response)
+  {
+    WARN_LOG_FMT(COMMON, "Rio's Gecko codes: no reply from Rio Web (status {})",
+                 request.GetLastResponseCode());
+    return std::nullopt;
+  }
+  return std::string(response->begin(), response->end());
+}
+
+// Returns null if it isn't a usable response.
+const picojson::array* GetCodeList(const picojson::value& root)
+{
+  return root.is<picojson::object>() ?
+             Get<picojson::array>(root.get<picojson::object>(), "Gecko Codes") :
+             nullptr;
 }
 
 std::vector<std::string> NonEmptyLines(const std::string& text)
@@ -186,6 +237,12 @@ std::optional<RioCode> ParseCode(const picojson::object& object)
   return result;
 }
 
+bool IsCopy(const GeckoCode& code, const RioCodeRecord& record)
+{
+  return code.user_defined && !code.built_in_code && code.name == record.name &&
+         HashCode(code) == record.hash;
+}
+
 RioCodeRecord MakeRecord(u32 id, const RioCodeMajor& version)
 {
   return {id, version.major, version.beta, version.hashes.back(), version.code.name};
@@ -196,19 +253,19 @@ std::optional<RioCodeRecord> RecognizeCopy(const GeckoCode& code,
                                            const std::vector<RioCode>& rio_codes)
 {
   const std::string hash = HashCode(code);
-  const auto pastebin_code = std::ranges::find_if(PASTEBIN_CODES, [&](const PastebinCode& p) {
-    return p.name == code.name && p.hash == hash;
+  const auto old_code = std::ranges::find_if(OLD_CODES, [&](const OldCode& old) {
+    return old.name == code.name && old.hash == hash;
   });
-  const bool from_pastebin = pastebin_code != std::end(PASTEBIN_CODES);
-  const std::string_view rio_hash = from_pastebin && !pastebin_code->replacement_hash.empty() ?
-                                        pastebin_code->replacement_hash :
+  const bool is_old_code = old_code != std::end(OLD_CODES);
+  const std::string_view rio_hash = is_old_code && !old_code->replacement_hash.empty() ?
+                                        old_code->replacement_hash :
                                         std::string_view(hash);
   for (const RioCode& rio_code : rio_codes)
   {
     // Newest first, because an old major version can have the same text as a newer one
     for (auto it = rio_code.majors.rbegin(); it != rio_code.majors.rend(); ++it)
     {
-      if ((from_pastebin || it->code.name == code.name) &&
+      if ((is_old_code || it->code.name == code.name) &&
           std::find(it->hashes.begin(), it->hashes.end(), rio_hash) != it->hashes.end())
       {
         return RioCodeRecord{rio_code.id, it->major, it->beta, hash, code.name};
@@ -242,31 +299,15 @@ const RioCodeMajor* RioCode::Beta() const
 
 std::optional<std::vector<RioCode>> FetchRioCodes()
 {
-  // A server that trickles bytes would never hit the request's own timeouts.
-  const auto deadline = std::chrono::steady_clock::now() + FETCH_DEADLINE;
-  Common::HttpRequest request{std::chrono::seconds{5}, [deadline](s64, s64 dlnow, s64, s64) {
-                                return std::chrono::steady_clock::now() < deadline &&
-                                       dlnow <= MAX_RESPONSE_BYTES;
-                              }};
-  const Common::HttpRequest::Response response = request.Get(RIO_CODES_URL);
-  if (!response)
-  {
-    WARN_LOG_FMT(COMMON, "Rio's Gecko codes: no reply from Rio Web (status {})",
-                 request.GetLastResponseCode());
-    return std::nullopt;
-  }
-  return ParseRioCodes(
-      std::string_view(reinterpret_cast<const char*>(response->data()), response->size()));
+  const std::optional<std::string> json = Fetch(RIO_CODES_URL);
+  return json ? ParseRioCodes(*json) : std::nullopt;
 }
 
 std::optional<std::vector<RioCode>> ParseRioCodes(std::string_view json)
 {
   picojson::value root;
   const std::string error = picojson::parse(root, std::string(json));
-  if (!error.empty() || !root.is<picojson::object>())
-    return std::nullopt;
-  const picojson::array* const list =
-      Get<picojson::array>(root.get<picojson::object>(), "Gecko Codes");
+  const picojson::array* const list = error.empty() ? GetCodeList(root) : nullptr;
   if (!list)
     return std::nullopt;
 
@@ -321,15 +362,50 @@ void SaveRioCodeRecords(Common::IniFile& local_ini, const std::vector<RioCodeRec
   local_ini.SetLines(RECORDS_SECTION, lines);
 }
 
+bool IsRioCode(const GeckoCode& code, const std::vector<RioCodeRecord>& records)
+{
+  return std::any_of(records.begin(), records.end(),
+                     [&code](const RioCodeRecord& record) { return IsCopy(code, record); });
+}
+
 RioCodeChanges UpdateRioCodes(const std::vector<RioCode>& rio_codes, bool add_new,
                               std::vector<GeckoCode>* codes, std::vector<RioCodeRecord>* records)
 {
   RioCodeChanges changes;
   const auto find_copy = [codes](const RioCodeRecord& record) {
-    return std::find_if(codes->begin(), codes->end(), [&record](const GeckoCode& code) {
-      return code.user_defined && !code.built_in_code && code.name == record.name &&
-             HashCode(code) == record.hash;
-    });
+    return std::find_if(codes->begin(), codes->end(),
+                        [&record](const GeckoCode& code) { return IsCopy(code, record); });
+  };
+  // Adds (local) to the names of the player's own codes that have this name
+  const auto rename_own = [&](const std::string& name, const GeckoCode* rio_copy) {
+    const auto has_name = [codes](const std::string& wanted) {
+      return std::any_of(codes->begin(), codes->end(),
+                         [&wanted](const GeckoCode& code) { return code.name == wanted; });
+    };
+    for (GeckoCode& code : *codes)
+    {
+      if (code.name != name || &code == rio_copy || !code.user_defined || code.built_in_code)
+        continue;
+      std::string local_name = name + " (local)";
+      for (int i = 2; has_name(local_name); ++i)
+        local_name = fmt::format("{} (local {})", name, i);
+      code.name = local_name;
+      changes.renamed.push_back(std::move(local_name));
+    }
+  };
+  // Makes a name available for one of Rio's codes. Returns false if a code that isn't the player's
+  // has it.
+  const auto free_name = [&](const std::string& name) {
+    if (std::any_of(records->begin(), records->end(),
+                    [&name](const RioCodeRecord& record) { return record.name == name; }) ||
+        std::any_of(codes->begin(), codes->end(), [&name](const GeckoCode& code) {
+          return code.name == name && (!code.user_defined || code.built_in_code);
+        }))
+    {
+      return false;
+    }
+    rename_own(name, nullptr);
+    return true;
   };
 
   // Forget the ones the player has deleted or changed
@@ -338,12 +414,8 @@ RioCodeChanges UpdateRioCodes(const std::vector<RioCode>& rio_codes, bool add_ne
 
   for (const GeckoCode& code : *codes)
   {
-    if (!code.user_defined || code.built_in_code ||
-        std::any_of(records->begin(), records->end(),
-                    [&](const RioCodeRecord& record) { return record.name == code.name; }))
-    {
+    if (!code.user_defined || code.built_in_code || IsRioCode(code, *records))
       continue;
-    }
     if (std::optional<RioCodeRecord> record = RecognizeCopy(code, rio_codes))
       records->push_back(std::move(*record));
   }
@@ -380,39 +452,48 @@ RioCodeChanges UpdateRioCodes(const std::vector<RioCode>& rio_codes, bool add_ne
       continue;
     }
 
-    const RioCodeRecord new_record = MakeRecord(record.id, *target);
-    if (new_record.name != record.name)
+    RioCodeRecord new_record = MakeRecord(record.id, *target);
+    // A released beta or an older version, next to the player's copy of the normal code
+    const auto same_code =
+        std::find_if(records->begin(), records->end(), [&](const RioCodeRecord& other) {
+          return &other != &record && other.id == record.id && other.name == new_record.name;
+        });
+    const bool is_current = record.name == new_record.name && record.hash == new_record.hash;
+    if (same_code != records->end() && !is_current)
     {
-      const auto same_name = std::find_if(codes->begin(), codes->end(), [&](const GeckoCode& c) {
-        return c.name == new_record.name;
-      });
-      if (same_name != codes->end())
-      {
-        // Usually a released beta, next to the player's copy of the normal code
-        const bool is_same_code =
-            std::any_of(records->begin(), records->end(), [&](const RioCodeRecord& other) {
-              return other.id == record.id && other.name == new_record.name;
-            });
-        if (!is_same_code)
-        {
-          ++i;
-          continue;
-        }
-        same_name->enabled |= copy->enabled;
-        changes.removed.push_back(record.name);
-        remove();
-        continue;
-      }
+      find_copy(*same_code)->enabled |= copy->enabled;
+      if (record.name != new_record.name)
+        changes.new_names.push_back({record.name, new_record.name});
+      remove();
+      continue;
     }
+    // It still gets its fixes if it can't have its new name yet
+    if (new_record.name != record.name && !free_name(new_record.name))
+      new_record.name = record.name;
 
-    if (new_record.name != record.name || new_record.hash != record.hash)
+    if (new_record.name != record.name)
+      changes.new_names.push_back({record.name, new_record.name});
+    else if (new_record.hash != record.hash)
       changes.updated.push_back(new_record.name);
-    GeckoCode updated = target->code;
-    updated.enabled = copy->enabled;
-    updated.default_enabled = copy->default_enabled;
-    *copy = std::move(updated);
-    record = new_record;
+    // Otherwise the player's copy keeps its notes and creator, which they may have edited
+    if (new_record.hash != record.hash)
+    {
+      GeckoCode updated = target->code;
+      updated.enabled = copy->enabled;
+      updated.default_enabled = copy->default_enabled;
+      *copy = std::move(updated);
+    }
+    copy->name = new_record.name;
+    record = std::move(new_record);
     ++i;
+  }
+
+  // The ini file turns codes on and off by name, so a code of the player's with the same name as
+  // one of Rio's would go on and off with it. Often it's an older copy of the same code.
+  for (const RioCodeRecord& record : *records)
+  {
+    if (const auto copy = find_copy(record); copy != codes->end())
+      rename_own(record.name, &*copy);
   }
 
   if (!add_new)
@@ -435,21 +516,33 @@ RioCodeChanges UpdateRioCodes(const std::vector<RioCode>& rio_codes, bool add_ne
         continue;
       }
 
-      const auto same_name = std::find_if(codes->begin(), codes->end(), [&](const GeckoCode& c) {
-        return c.name == record.name;
-      });
-      if (same_name == codes->end())
-      {
-        codes->push_back(offered->code);
-        records->push_back(record);
-        changes.added.push_back(record.name);
-      }
-      else if (!same_name->built_in_code)
-      {
-        changes.skipped.push_back(record.name);
-      }
+      if (!free_name(record.name))
+        continue;
+      codes->push_back(offered->code);
+      records->push_back(record);
+      changes.added.push_back(record.name);
     }
   }
+  return changes;
+}
+
+std::optional<RioCodeChanges> UpdateAndSaveRioCodes(const std::vector<RioCode>& rio_codes,
+                                                    bool add_new, const std::string& ini_path,
+                                                    std::vector<GeckoCode>* codes)
+{
+  Common::IniFile local_ini;
+  local_ini.Load(ini_path);
+  std::vector<GeckoCode> new_codes = *codes;
+  std::vector<RioCodeRecord> records = LoadRioCodeRecords(local_ini);
+  RioCodeChanges changes = UpdateRioCodes(rio_codes, add_new, &new_codes, &records);
+  SaveCodes(local_ini, new_codes);
+  SaveRioCodeRecords(local_ini, records);
+  if (!local_ini.Save(ini_path))
+  {
+    ERROR_LOG_FMT(COMMON, "Rio's Gecko codes: couldn't save {}", ini_path);
+    return std::nullopt;
+  }
+  *codes = std::move(new_codes);
   return changes;
 }
 }  // namespace Gecko
