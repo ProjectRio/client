@@ -526,8 +526,11 @@ RioCodeChanges UpdateRioCodes(const std::vector<RioCode>& rio_codes, bool add_ne
       continue;
     }
 
-    // A beta only gets its own fixes, until it's released and becomes the normal code
-    const RioCodeMajor* const target = record.beta && now->beta ? now : rio_code->Current();
+    // A beta only gets its own fixes, until it's released and becomes the normal code. If the
+    // normal code goes back to beta with nothing to take its place, the player's copy does too.
+    const RioCodeMajor* const current = rio_code->Current();
+    const bool stays_beta = now->beta && (record.beta || (!current && !now->retired));
+    const RioCodeMajor* const target = stays_beta ? now : current;
     const auto remove = [&] {
       codes->erase(copy);
       records->erase(records->begin() + i);

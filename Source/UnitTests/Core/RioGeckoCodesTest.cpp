@@ -480,6 +480,37 @@ TEST(RioGeckoCodes, Betas)
   EXPECT_EQ(tester.Codes(), (Names{"Clock 1", "Clock v3 (Beta) 4"}));
 }
 
+TEST(RioGeckoCodes, BackToBeta)
+{
+  Player player;
+  player.Download(List({CodeJson(5, "Clock", {{1, 0, 1}})}));
+  player.codes[0].enabled = true;
+  const Player before = player;
+
+  // The player's copy becomes the beta, still on, instead of getting a second one next to it
+  const auto beta = List({CodeJson(5, "Clock", {{1, 0, 1, true}})});
+  EXPECT_EQ(NewNames(player.Launch(beta)), Names{"Clock > Clock v1 (Beta)"});
+  EXPECT_EQ(player.Codes(), Names{"+Clock v1 (Beta) 1"});
+  ExpectNoChanges(player.Download(beta));
+
+  // It gets the beta's fixes, and becomes the normal code again
+  const auto fixed = List({CodeJson(5, "Clock", {{1, 0, 1, true}, {1, 1, 2, true}})});
+  EXPECT_EQ(player.Launch(fixed).updated, Names{"Clock v1 (Beta)"});
+  const auto released = List({CodeJson(5, "Clock", {{1, 0, 1}, {1, 1, 2}})});
+  EXPECT_EQ(NewNames(player.Launch(released)), Names{"Clock v1 (Beta) > Clock"});
+  EXPECT_EQ(player.Codes(), Names{"+Clock 2"});
+
+  // Retired as well, it goes
+  Player retired = before;
+  retired.Launch(List({CodeJson(5, "Clock", {{1, 0, 1, true, true}})}));
+  EXPECT_EQ(retired.Codes(), Names{});
+
+  // With another version out, that takes its place
+  Player other = before;
+  other.Launch(List({CodeJson(5, "Clock", {{1, 0, 1, true}, {2, 0, 3}})}));
+  EXPECT_EQ(other.Codes(), Names{"+Clock 3"});
+}
+
 TEST(RioGeckoCodes, Renamed)
 {
   Player player;
