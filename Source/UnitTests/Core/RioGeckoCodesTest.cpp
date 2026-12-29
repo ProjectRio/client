@@ -137,6 +137,57 @@ TEST(RioGeckoCodes, Parse)
   EXPECT_EQ(List({broken, CodeJson(5, "Clock", {{1, 0, 1}})}).size(), 1u);
 }
 
+// What a netplay host checks for newer codes
+TEST(RioGeckoCodes, GameModeVersions)
+{
+  const auto parse = [](const std::string& codes) {
+    return ParseGameModeVersions(R"({"Tag Set": [{"id": 1, "gecko_codes": )" + codes + "}]}");
+  };
+  EXPECT_EQ(parse(R"([{"gecko_code_version_id": 80}, {"gecko_code_version_id": 50}])"),
+            (std::vector<int>{80, 50}));
+  // The game mode's codes can all be taken out
+  EXPECT_EQ(parse("[]"), std::vector<int>{});
+
+  // The host keeps the codes it has if it can't read every one of the new ones
+  EXPECT_FALSE(parse(R"([{"gecko_code_version_id": 80}, {"name": "Clock"}])"));
+  EXPECT_FALSE(parse("[80]"));
+  EXPECT_FALSE(parse("null"));
+  for (const char* const bad : {"", "<html>404</html>", "[]", "{}", R"({"Tag Set": []})",
+                                R"({"Tag Set": [3]})", R"({"Tag Set": [{"id": 1}]})"})
+    EXPECT_FALSE(ParseGameModeVersions(bad)) << bad;
+}
+
+// A netplay host's versions, which can be older or newer than the player's
+TEST(RioGeckoCodes, ExactVersions)
+{
+  const std::string json = R"({"Gecko Codes": [
+      {"id": 5, "name": "Clock", "versions": [
+          {"id": 50, "version": "1.0", "code": "04000000 00000001"},
+          {"id": 51, "version": "1.1", "code": "04000000 00000002\n04000004 00000003"}]},
+      {"id": 6, "name": "Broken", "versions": [{"id": 60, "version": "1.0"}, 3]}, 7,
+      {"id": 8, "name": "Reach", "versions": [
+          {"id": 80, "version": "2.0", "code": "04000000 00000009"}]}]})";
+  const auto describe = [&](const std::vector<int>& ids) {
+    Names result;
+    const auto codes = ParseGeckoCodeVersions(json, ids);
+    for (const Tag::GeckoCode& c : codes.value_or(std::vector<Tag::GeckoCode>{}))
+      result.push_back(fmt::format("{} {} {} {}", c.version_id, c.name, c.version, c.code));
+    return result;
+  };
+
+  // In the host's order, because that's the order they're loaded in
+  EXPECT_EQ(describe({80, 50}),
+            (Names{"80 Reach 2.0 04000000 00000009", "50 Clock 1.0 04000000 00000001"}));
+  EXPECT_EQ(describe({51}), Names{"51 Clock 1.1 04000000 00000002\n04000004 00000003"});
+
+  // Playing with only some of them would desync
+  EXPECT_FALSE(ParseGeckoCodeVersions(json, {50, 60}));
+  EXPECT_FALSE(ParseGeckoCodeVersions(json, {50, 99}));
+  EXPECT_TRUE(ParseGeckoCodeVersions(json, {}));
+  for (const char* const bad : {"", "<html>404</html>", "[]", "{}", R"({"Gecko Codes": {}})"})
+    EXPECT_FALSE(ParseGeckoCodeVersions(bad, {50})) << bad;
+}
+
 TEST(RioGeckoCodes, DownloadAndUpdate)
 {
   Player player;

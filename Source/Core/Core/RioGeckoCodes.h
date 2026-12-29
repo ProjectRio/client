@@ -3,12 +3,14 @@
 
 #pragma once
 
+#include <atomic>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "Common/CommonTypes.h"
+#include "Common/TagSet.h"
 #include "Core/GeckoCode.h"
 
 namespace Common
@@ -23,7 +25,8 @@ class IniFile;
 // own from then on. If one of Rio's codes has or needs the same name as a player's own code, the
 // player's is renamed to end in (local).
 //
-// This is only about the codes in a player's own list. Game modes get theirs from Rio Web directly.
+// This is mostly about the codes in a player's own list. Game modes come from Rio Web with theirs.
+// Netplay uses this to keep them current, and the same for everyone in the lobby.
 namespace Gecko
 {
 constexpr char RIO_CODES_GAME_ID[] = "GYQE01";
@@ -90,6 +93,21 @@ std::optional<std::vector<RioCode>> FetchRioCodes();
 // Parses Rio Web's /gecko_codes/ response. Codes with anything missing or malformed are left out,
 // which leaves the player's copies of them alone. Returns nothing if no codes could be read.
 std::optional<std::vector<RioCode>> ParseRioCodes(std::string_view json);
+
+// Fetches the ids of the code versions that a game mode uses now. Blocks, and stops early once
+// cancelled is set. Returns nothing if there's no usable reply.
+std::optional<std::vector<int>> FetchGameModeVersions(int tagset_id,
+                                                      const std::atomic<bool>& cancelled);
+// Reads them from Rio Web's /tag_set/<id> response.
+std::optional<std::vector<int>> ParseGameModeVersions(std::string_view json);
+
+// Fetches exact versions of codes for a game mode, in the order of the ids. Blocks, and stops early
+// once cancelled is set. Returns nothing unless it has all of them.
+std::optional<std::vector<Tag::GeckoCode>>
+FetchGeckoCodeVersions(const std::vector<int>& version_ids, const std::atomic<bool>& cancelled);
+// Finds them in Rio Web's /gecko_codes/ response.
+std::optional<std::vector<Tag::GeckoCode>>
+ParseGeckoCodeVersions(std::string_view json, const std::vector<int>& version_ids);
 
 std::vector<RioCodeRecord> LoadRioCodeRecords(const Common::IniFile& local_ini);
 void SaveRioCodeRecords(Common::IniFile& local_ini, const std::vector<RioCodeRecord>& records);

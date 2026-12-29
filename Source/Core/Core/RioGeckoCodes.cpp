@@ -27,6 +27,10 @@ namespace
 constexpr char RIO_CODES_URL[] =
     "https://api.projectrio.app/gecko_codes/"
     "?game=GYQE01&community_name=ProjectRio&history=true&text=true";
+// Game modes can use any community's codes
+constexpr char ALL_CODES_URL[] =
+    "https://api.projectrio.app/gecko_codes/?game=GYQE01&history=true&text=true";
+constexpr char GAME_MODE_URL[] = "https://api.projectrio.app/tag_set/";
 constexpr std::chrono::seconds FETCH_DEADLINE{15};
 constexpr s64 MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 
@@ -99,13 +103,14 @@ std::optional<u32> GetU32(const picojson::object& object, const std::string& key
   return static_cast<u32>(*value);
 }
 
-std::optional<std::string> Fetch(const std::string& url)
+std::optional<std::string> Fetch(const std::string& url,
+                                 const std::atomic<bool>* cancelled = nullptr)
 {
   // A server that trickles bytes would never hit the request's own timeouts.
   const auto deadline = std::chrono::steady_clock::now() + FETCH_DEADLINE;
   Common::HttpRequest request{std::chrono::seconds{5}, [=](s64, s64 dlnow, s64, s64) {
                                 return std::chrono::steady_clock::now() < deadline &&
-                                       dlnow <= MAX_RESPONSE_BYTES;
+                                       dlnow <= MAX_RESPONSE_BYTES && !(cancelled && *cancelled);
                               }};
   const Common::HttpRequest::Response response = request.Get(url);
   if (!response)
@@ -301,6 +306,93 @@ std::optional<std::vector<RioCode>> FetchRioCodes()
 {
   const std::optional<std::string> json = Fetch(RIO_CODES_URL);
   return json ? ParseRioCodes(*json) : std::nullopt;
+}
+
+std::optional<std::vector<int>> FetchGameModeVersions(int tagset_id,
+                                                      const std::atomic<bool>& cancelled)
+{
+  const std::optional<std::string> json =
+      Fetch(GAME_MODE_URL + std::to_string(tagset_id), &cancelled);
+  return json ? ParseGameModeVersions(*json) : std::nullopt;
+}
+
+std::optional<std::vector<int>> ParseGameModeVersions(std::string_view json)
+{
+  picojson::value root;
+  if (!picojson::parse(root, std::string(json)).empty() || !root.is<picojson::object>())
+    return std::nullopt;
+  // A list with just the one game mode
+  const picojson::array* const modes =
+      Get<picojson::array>(root.get<picojson::object>(), "Tag Set");
+  if (!modes || modes->size() != 1 || !modes->front().is<picojson::object>())
+    return std::nullopt;
+  const picojson::array* const codes =
+      Get<picojson::array>(modes->front().get<picojson::object>(), "gecko_codes");
+  if (!codes)
+    return std::nullopt;
+
+  std::vector<int> result;
+  for (const picojson::value& code : *codes)
+  {
+    const std::optional<u32> id =
+        code.is<picojson::object>() ?
+            GetU32(code.get<picojson::object>(), "gecko_code_version_id") :
+            std::nullopt;
+    if (!id)
+      return std::nullopt;
+    result.push_back(static_cast<int>(*id));
+  }
+  return result;
+}
+
+std::optional<std::vector<Tag::GeckoCode>>
+FetchGeckoCodeVersions(const std::vector<int>& version_ids, const std::atomic<bool>& cancelled)
+{
+  const std::optional<std::string> json = Fetch(ALL_CODES_URL, &cancelled);
+  return json ? ParseGeckoCodeVersions(*json, version_ids) : std::nullopt;
+}
+
+std::optional<std::vector<Tag::GeckoCode>>
+ParseGeckoCodeVersions(std::string_view json, const std::vector<int>& version_ids)
+{
+  picojson::value root;
+  const std::string error = picojson::parse(root, std::string(json));
+  const picojson::array* const list = error.empty() ? GetCodeList(root) : nullptr;
+  if (!list)
+    return std::nullopt;
+
+  std::map<int, Tag::GeckoCode> found;
+  for (const picojson::value& code : *list)
+  {
+    if (!code.is<picojson::object>())
+      continue;
+    const std::string* const name = Get<std::string>(code.get<picojson::object>(), "name");
+    const picojson::array* const versions =
+        Get<picojson::array>(code.get<picojson::object>(), "versions");
+    if (!name || !versions)
+      continue;
+    for (const picojson::value& value : *versions)
+    {
+      if (!value.is<picojson::object>())
+        continue;
+      const picojson::object& object = value.get<picojson::object>();
+      const std::optional<u32> id = GetU32(object, "id");
+      const std::string* const version = Get<std::string>(object, "version");
+      const std::string* const text = Get<std::string>(object, "code");
+      if (id && version && text)
+        found[static_cast<int>(*id)] = {static_cast<int>(*id), *name, *version, *text};
+    }
+  }
+
+  std::vector<Tag::GeckoCode> result;
+  for (const int id : version_ids)
+  {
+    const auto it = found.find(id);
+    if (it == found.end())
+      return std::nullopt;
+    result.push_back(it->second);
+  }
+  return result;
 }
 
 std::optional<std::vector<RioCode>> ParseRioCodes(std::string_view json)
