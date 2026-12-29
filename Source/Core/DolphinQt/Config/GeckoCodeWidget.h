@@ -58,6 +58,7 @@ private:
   void EditCode();
   void RemoveCode();
   void DownloadCodes();
+  void DownloadRioCodes();
   void SaveCodes();
   void SortAlphabetically();
   void SortEnabledCodesFirst();

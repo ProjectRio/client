@@ -25,6 +25,7 @@
 #include "Core/ConfigManager.h"
 #include "Core/GeckoCode.h"
 #include "Core/GeckoCodeConfig.h"
+#include "Core/RioGeckoCodes.h"
 
 #include "DolphinQt/Config/CheatCodeEditor.h"
 #include "DolphinQt/Config/CheatWarningWidget.h"
@@ -392,8 +393,49 @@ void GeckoCodeWidget::FilterList(const QString& text)
   }
 }
 
+void GeckoCodeWidget::DownloadRioCodes()
+{
+  const auto rio_codes = Gecko::FetchRioCodes();
+  if (!rio_codes)
+  {
+    ModalMessageBox::critical(this, tr("Error"), tr("Failed to download codes."));
+    return;
+  }
+
+  const std::string ini_path = File::GetUserPath(D_GAMESETTINGS_IDX) + m_game_id + ".ini";
+  Common::IniFile local_ini;
+  local_ini.Load(ini_path);
+  std::vector<Gecko::RioCodeRecord> records = Gecko::LoadRioCodeRecords(local_ini);
+  const Gecko::RioCodeChanges changes =
+      Gecko::UpdateRioCodes(*rio_codes, true, &m_gecko_codes, &records);
+  Gecko::SaveCodes(local_ini, m_gecko_codes);
+  Gecko::SaveRioCodeRecords(local_ini, records);
+  local_ini.Save(ini_path);
+  UpdateList();
+
+  QString message = tr("Added %1, updated %2 and removed %3 codes.")
+                        .arg(changes.added.size())
+                        .arg(changes.updated.size())
+                        .arg(changes.removed.size());
+  if (!changes.skipped.empty())
+  {
+    message += QStringLiteral("\n\n") +
+               tr("These weren't downloaded, because you have your own version of them. To get "
+                  "Project Rio's, rename or remove yours and download again:");
+    for (const std::string& name : changes.skipped)
+      message += QStringLiteral("\n") + QString::fromStdString(name);
+  }
+  ModalMessageBox::information(this, tr("Download complete"), message);
+}
+
 void GeckoCodeWidget::DownloadCodes()
 {
+  if (m_gametdb_id == Gecko::RIO_CODES_GAME_ID)
+  {
+    DownloadRioCodes();
+    return;
+  }
+
   bool success;
 
   std::vector<Gecko::GeckoCode> codes = Gecko::DownloadCodes(m_gametdb_id, &success);

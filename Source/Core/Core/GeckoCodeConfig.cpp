@@ -25,12 +25,8 @@ std::vector<GeckoCode> DownloadCodes(std::string gametdb_id, bool* succeeded, bo
   const std::string protocol = use_https ? "https://" : "http://";
 
   std::string endpoint;
-  // Rio Web serves the current version of each Mario Baseball code, in the same layout as
-  // geckocodes.org.
-  if (gametdb_id == "GYQE01")
-    endpoint = "https://api.projectrio.app/gecko_codes/download/GYQE01/";
-  // Mario Golf has no game modes, so Rio Web doesn't keep its codes.
-  else if (gametdb_id == "GFTE01")
+  // Mario Baseball's codes come from Rio Web instead. See RioGeckoCodes.h.
+  if (gametdb_id == "GFTE01")
     endpoint = "https://pastebin.com/raw/N1aupMyU";
   // codes.rc24.xyz is a mirror of the now defunct geckocodes.org.
   else
