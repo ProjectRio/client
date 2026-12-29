@@ -1,0 +1,84 @@
+{
+  "about": "every character, logo and stadium, part 13 of 27",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          -30,
+          110
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          -30,
+          110
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          400,
+          250
+        ]
+      },
+      "field": {
+        "inputs": []
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "event": {
+        "Half Inning": 0,
+        "Result of AB": "Out",
+        "Pitch/Pitcher Char Id": "Noki(B)",
+        "Pitch/Contact/First Fielder/Fielder Character": "Noki(B)",
+        "Runner Batter/Runner Char Id": "Magikoopa(Y)",
+        "Runner 1B/Runner Char Id": "Dry Bones(Gy)",
+        "Runner 2B/Runner Char Id": "Dry Bones(G)"
+      }
+    },
+    {
+      "event": {
+        "Half Inning": 1,
+        "Result of AB": "Out",
+        "Pitch/Pitcher Char Id": "Noki(R)",
+        "Pitch/Contact/First Fielder/Fielder Character": "Noki(R)",
+        "Runner Batter/Runner Char Id": "King Boo"
+      }
+    },
+    {
+      "check": "walk_off"
+    }
+  ],
+  "categories": [
+    "roster"
+  ],
+  "made_by": {
+    "rosters.py": 12
+  }
+}

@@ -19,7 +19,8 @@ A plan is a list of steps, one per pitch, for the batter on controller 1 (port 0
 A swing step with "star": true holds R as it swings, for a star swing.
 Any step can add "middle": true, so the CPU pitcher throws straight down the middle (the game's
 batting-practice pitch: no curve, no charge, no pickoff), which makes swing timing repeatable,
-and "pause": true, to open and close the pause menu before the pitch ("pause_frames" long).
+and "pause": true, to open and close the pause menu before the pitch ("pause_frames" long), and
+"swap": "UP", for a human fielding team's pitcher to trade places there with the fielder in that direction.
 
 When the human's team is in the field the step pitches instead: A on controller 1, aimed with
 "pitch_stick" if given, or "pitch": one of batting.PITCH_KINDS ("curve", "change-up", "slider",
@@ -30,18 +31,13 @@ set moments of the pitch, so each wait gives it other ones (tas.py searches them
 {"throw_to": "FIRST"} fields the ball with a GoodFielder.
 
 Because the emulator is deterministic (single core, fixed clock), the same HUD and plan replay the
-same game. find_step() uses save states to try candidates for one pitch in a throwaway emulator, then
-checks the one it found from a fresh boot, since a pitch from a save state can play out
-differently; the plan it returns replays from a fresh boot for a clean stat file.
+same game. find_step() tries candidates for one pitch, each from a snapshot of the same moment.
 """
 
 from __future__ import annotations
 
-import os
-import tempfile
-import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Callable
 
@@ -85,14 +81,146 @@ def game_over(pen: Bullpen) -> bool:
     return state in (msb.END_OF_GAME, msb.MVP) or (pen.read(A.EndOfGameFlag) == 1 and state == msb.TRANSITION)
 
 
-def pause(pen: Bullpen, port: int = 0, frames: int = 60) -> None:
-    """Open the pause menu before the pitch, stay in it, and close it (START both times)."""
+def left_game(pen: Bullpen) -> bool:
+    """The match isn't loaded: it was quit, or the console was reset."""
+    return pen.read(A.LoadedRel, 2) != 5
+
+
+def _leave(pen: Bullpen, step: dict) -> dict:
+    """The steps that aren't a pitch: quitting, resetting the console, and what the menus start."""
+    from . import menus
+    do = step["do"]
+    if do == "quit":
+        files = menus.quit_to_main_menu(pen, int(step.get("port", 0)))
+        return {"do": do, "files": [p.name for p in files]}
+    if do == "reset":
+        when = step.get("when", "ready")
+        if when in ("pitch", "play", "replay"):
+            msb.wait_for_pitch_ready(pen)
+            bat = pen.read(A.BattingTeam, 4)
+            batting.pitch(pen, 1 - bat, "change-up")
+            if when != "pitch":
+                batting.swing(pen, port=bat, aim=100, hit=[0x400, 200, 150] if when == "play" else [0x400, 330, 250])
+                if not pen.run(until=[cond(A.GameControlStateCurr, msb.LIVE_BALL)], frames=300).get("matched"):
+                    raise BullpenError("the ball was never in play")
+                pen.run(frames=20)
+            if when == "replay":
+                pen.pad_clear()
+                if not pen.run(until=[cond(REPLAY, 0, "!=")], frames=2400).get("matched"):
+                    raise BullpenError("the home run had no replay to reset in; are replays off?")
+                pen.run(frames=30)
+        elif when == "now":     # right after the last play, before the next at bat is up
+            pass
+        elif when == "ready":
+            msb.wait_for_pitch_ready(pen)
+        else:
+            raise BullpenError(f"unknown time for a reset: {when}")
+        # The game only listens to the button once its title screens have run (enableReset,
+        # boot_scenes.c), and Rio boots past those
+        pen.write(RESET_ENABLED, 1, size=4)
+        pen.write(RESET_READY, 1)
+        pen.reset()
+        if not pen.run(until=[cond(A.LoadedRel, 5, "!=", size=2)], frames=600).get("matched"):
+            raise BullpenError("the reset didn't end the game")
+        pen.run(frames=60)
+        return {"do": do, "when": when}
+    if do == "stop":
+        return {"do": do}
+    if do == "desync":
+        # A star more on the guest's side alone: in the checksum the two clients compare, and nothing
+        # a plain play depends on, so the games still take the same frames
+        stars = batting.TEAM_STARS + pen.read(A.BattingTeam, 4)
+        pen.guest.write(stars, pen.read(stars) + 1)
+        pen.run(frames=int(step.get("frames", 480)))   # the clients compare sums five seconds old
+        return {"do": do}
+    if do == "menu_game":
+        menus.wait_for_main_menu(pen)
+        menus.start_exhibition(pen, players=int(step.get("players", 1)))
+        msb.wait_for_game_start(pen)
+        return {"do": do}
+    if do == "mode":
+        menus.wait_for_main_menu(pen)
+        menus.enter_mode(pen, step["mode"])
+        for _ in range(int(step.get("presses", 60))):
+            pen.press(0, ["A"], frames=3)
+            pen.run(frames=20)
+        return {"do": do, "mode": step["mode"]}
+    raise BullpenError(f"unknown step {step}")
+
+
+# Steps that aren't a pitch:
+#   {"do": "quit", "port": 0}        that controller's player pauses and returns to the main menu
+#   {"do": "reset", "when": "ready"} the console's reset button: before a pitch ("ready"), with the
+#                                    pitch in the air ("pitch"), with the ball in play ("play"), or
+#                                    during a home run's replay ("replay"), or straight after the
+#                                    last play ("now")
+#   {"do": "stop"}                   last: close the emulator with the game unfinished (crash.* files)
+#   {"do": "desync"}                 in a netplay game: make the two sides differ, and wait for the
+#                                    client to notice
+#   {"do": "menu_game"}              start a fresh exhibition game from the main menu, against the CPU
+#                                    or with "players": 2
+#   {"do": "mode", "mode": "practice"}   last: play some of a mode that isn't recorded
+NOT_PITCHES = ("quit", "reset", "stop", "desync", "menu_game", "mode")
+REPLAY = 0x8088A81A             # g_Stats.replayInd
+RESET_ENABLED, RESET_READY = 0x803CBBAC, 0x80366178    # resetEnabled; lbl_80366158[0x20], main.c
+
+
+def ends_early(plan: list[dict]) -> bool:
+    """The plan leaves no game to finish."""
+    return bool(plan) and plan[-1].get("do") in ("stop", "mode")
+
+
+def _open_pause(pen: Bullpen, port: int) -> None:
     for _ in range(10):
         pen.press(port, ["START"], frames=3)
         if pen.run(until=[cond(A.IsPaused, 0, "!=")], frames=30).get("matched"):
-            break
-    else:
-        raise BullpenError("START didn't pause the game")
+            return
+    raise BullpenError("START didn't pause the game")
+
+
+PAUSE = msb.REL_BSS + 0x34C90   # pauseControl (pause_menu.h)
+PAUSE_SCREEN, PAUSE_STATE, PAUSE_CURSOR, PAUSE_POSITIONS = PAUSE + 0x1D1, PAUSE + 0x1D2, PAUSE + 0x1DA, PAUSE + 0x242
+
+
+def swap_pitcher(pen: Bullpen, toward: str) -> None:
+    """The fielding team pauses, and its pitcher trades places with the fielder toward UP, LEFT or
+    RIGHT of them on the pause menu's fielding screen."""
+    port = 1 - pen.read(A.BattingTeam, 4)
+
+    def positions() -> list[int]:
+        return [pen.read(PAUSE_POSITIONS + 2 * i, type="s16") for i in range(9)]
+
+    def on(screen: int, state: int, what: str) -> None:
+        if not pen.run(until=[cond(PAUSE_SCREEN, screen), cond(PAUSE_STATE, state)], mode="all",
+                       frames=300).get("matched"):
+            raise BullpenError(f"the pause menu didn't get to {what}")
+        pen.run(frames=20)
+
+    _open_pause(pen, port)
+    on(2, 2, "its first screen")
+    before = positions()
+    for button in ("DOWN", "A"):    # from Resume to the fielders
+        pen.press(port, [button], frames=3)
+        pen.run(frames=20)
+    on(4, 4, "the fielders")
+    # The buttons the game presses itself when it changes a tired pitcher (positionSwapScreenInputs)
+    for button in ("DOWN", "DOWN", "DOWN", "A", toward, "A", "B", "B"):
+        pen.press(port, [button], frames=3)
+        pen.run(frames=40)
+    on(2, 2, "its first screen again")
+    if positions() == before:
+        raise BullpenError(f"nobody traded places with the pitcher going {toward}")
+    for button in ("B", "A"):       # B goes to Resume
+        pen.press(port, [button], frames=3)
+        pen.run(frames=20)
+    if not pen.run(until=[cond(A.IsPaused, 0)], frames=900).get("matched"):
+        raise BullpenError("the game didn't go on after the swap")
+    msb.wait_for_pitch_ready(pen)
+
+
+def pause(pen: Bullpen, port: int = 0, frames: int = 60) -> None:
+    """Open the pause menu before the pitch, stay in it, and close it (START both times)."""
+    _open_pause(pen, port)
     pen.run(frames=frames)
     for _ in range(10):
         pen.press(port, ["START"], frames=3)
@@ -139,10 +267,13 @@ def play_step(pen: Bullpen, step: dict, port: int = 0) -> dict:
         pause(pen, port, frames=int(step.get("pause_frames", 60)))
         if not msb.wait_for_pitch_ready(pen)["matched"]:
             raise BullpenError("the pitcher never got ready after the pause")
+    if step.get("swap"):
+        swap_pitcher(pen, step["swap"])
     human_pitches = pen.read(A.PitcherAIInd_Current) == 0
     if human_pitches and do != "at_bat":
         if do not in ("take", "swing"):
             raise BullpenError(f"{do} needs the human batting, but the human's team is in the field")
+        port = 1 - pen.read(A.BattingTeam, 4)   # with two humans, whoever is in the field
         if any(step.get(k) for k in ("pitch", "wait", "mound", "curve")):
             throw(pen, step, port)
         else:
@@ -220,7 +351,8 @@ def play_step(pen: Bullpen, step: dict, port: int = 0) -> dict:
         r = pen.run(until=[cond(A.LiveBallReason, 0)], frames=6000, watch=_WATCH)
         trace += r.get("trace", [])
     elif do == "at_bat":
-        r = pen.run(until=[cond(A.PitchThrown, 0)], frames=6000, watch=_WATCH)
+        r = pen.run(until=[cond(A.PitchThrown, 0), cond(A.PitcherActionState, msb.PRE_PITCH)],
+                    frames=6000, watch=_WATCH)
         trace += r.get("trace", [])
     else:
         # Until the pitch (or steal) is over, then until the next pitch is ready or the game ends
@@ -265,11 +397,26 @@ def _at_bat(pen: Bullpen, step: dict) -> tuple[list[dict], dict]:
 
     step: {"do": "at_bat", "pitch": "curve" (a batting.pitch kind),
            "swing": {"contact_frame": 6, "kind": "slap", "direction": "pull", "aim": 100}
-                    (batting.swing's arguments; "kind": "charge" holds A from the windup),
+                    (batting.swing's arguments; "kind": "charge" holds A from the windup, and
+                    "hit": [direction, launch angle, power] places the hit exactly),
                     or "bunt": {"aim": ...} (batting.bunt's);
                     leave both out to take,
            "field": {"throw_to": "FIRST", "hold": "runner 3 home"} (GoodFielder's; "hold" waits
-                    for that runner to touch home before throwing),
+                    for that runner to touch home, or "runner 0 first" for the batter to touch first,
+                    before throwing), or
+                    {"inputs": [[20, ["A"], [255, 128]], ...]}: only these inputs, each held from
+                    that frame after contact until the next ([] lets go),
+           "run": [[30, ["Y"]], [33, []]] (the batting team's inputs, the same way: Y sends the
+                    runners and X brings them back, all of them or the one the stick points at),
+           "before": {"pitcher": [["RIGHT"], 30], "batter": [["LEFT"], 30]} (held before the pitch:
+                    the pitcher along the mound, the batter in the box),
+           "steal": true (the runners go as the windup starts, or that many frames into it: a
+                    perfect steal is 1 to 14 frames before its 15th; "steal_stick" picks one),
+           "pickoff": "FIRST" (no pitch: the pitcher throws over; "steal" sends the runners then,
+                    and "run" and "field"'s inputs count from the throw),
+           "curve": "left" or "right" (bends the pitch),
+           "bobble": true (the first fielder to reach the ball drops it: the game's own chance of
+                    it, BobbleArray, made certain for this play),
            "wait": 200 (frames to wait before pitching)}
 
     Boot To Match from ProjectRio-Modding e2d0cf6 on writes the HUD's outs during the load, so the
@@ -281,10 +428,27 @@ def _at_bat(pen: Bullpen, step: dict) -> tuple[list[dict], dict]:
     bat = pen.read(A.BattingTeam, 4)   # u32; 0 player 1's team: controller 1 (port 0)
     if step.get("wait"):
         pen.run(frames=int(step["wait"]))
+    before = step.get("before", {})
+    for port, who in ((1 - bat, "pitcher"), (bat, "batter")):
+        if before.get(who):
+            buttons, frames = before[who]
+            pen.press(port, buttons, frames=frames)
+    if before:
+        pen.run(frames=max(frames for _, frames in before.values()) + 2)
+    if "pickoff" in step:
+        return _human_pickoff(pen, step, bat), {}
     # A charge holds A from the windup, before pitch() returns at the release
     charge = step.get("swing", {}).get("kind") == "charge"
-    on_windup = (lambda: pen.pad(bat, buttons=["A"])) if charge else None
-    batting.pitch(pen, 1 - bat, step.get("pitch", "curve"), on_windup=on_windup)
+
+    def on_windup() -> None:
+        if step.get("steal"):
+            if step["steal"] is not True:
+                pen.run(frames=int(step["steal"]))
+            pen.press(bat, ["Y"], frames=2, stick=step.get("steal_stick"))
+            pen.run(frames=3)
+        if charge:
+            pen.pad(bat, buttons=["A"])
+    batting.pitch(pen, 1 - bat, step.get("pitch", "curve"), curve=step.get("curve"), on_windup=on_windup)
     if "bunt" in step:
         batting.bunt(pen, port=bat, **step["bunt"])
     elif "swing" in step:
@@ -296,21 +460,93 @@ def _at_bat(pen: Bullpen, step: dict) -> tuple[list[dict], dict]:
     field = dict(step.get("field", {}))
     hold = field.pop("hold", None)
     if hold is not None:
-        runner = int(hold.split()[1])   # "runner 3 home"
-        field["hold_until"] = fielding.runner_touched(runner, 4)
-    driver = fielding.GoodFielder(1 - bat, **field)
-    played = fielding.trace_play(pen, driver=driver, fielders=True, watch=_WATCH)
-    fielded = {"selected": driver.log.selected, "held": driver.log.held,
+        _, runner, base = hold.split()   # "runner 3 home"
+        field["hold_until"] = fielding.runner_touched(int(runner), ("first", "second", "third", "home").index(base) + 1)
+    with fielding.certain_bobble(pen) if step.get("bobble") else nullcontext():
+        if "inputs" in field:   # nothing to decide along the way, so nothing to stop for
+            fielding.script(pen, 1 - bat, field["inputs"])
+            fielding.script(pen, bat, step.get("run", []))
+            over = [cond(A.PitchThrown, 0), cond(A.GameControlStateCurr, msb.LIVE_BALL, "!=")]
+            last = max([s[0] for s in field["inputs"] + step.get("run", [])], default=0)
+            r = pen.run(until=over, frames=max(last + 60, 300), watch=_WATCH)
+            pen.pad_clear()
+            trace = r.get("trace", [])
+            if not r.get("matched"):   # nobody has picked the ball up, and nobody will: end the play
+                trace += fielding.trace_play(pen, driver=fielding.GoodFielder(1 - bat, throw_to="SECOND"),
+                                             max_frames=900, watch=_WATCH).watched
+                trace += _check_over(pen, bat)
+            return trace, {"inputs": True}
+        drivers = [fielding.GoodFielder(1 - bat, **field)]
+        if step.get("run"):
+            drivers.append(fielding.Inputs(bat, step["run"]))
+        played = fielding.trace_play(pen, driver=fielding.Both(drivers), fielders=True, watch=_WATCH)
+        played.watched += _check_over(pen, bat)
+    log = getattr(drivers[0], "log", fielding.FieldingLog())
+    fielded = {"selected": log.selected, "held": log.held,
                "throws": [(t.frame, t.thrower.position, t.receiver.position if t.receiver else None)
                           for t in played.throws],
                "max_height": max((f.ball.pos[1] for f in played.frames), default=0.0)}
     return played.watched, fielded
 
 
+def _check_over(pen: Bullpen, bat: int) -> list[dict]:
+    """See that the play is over. A standoff, a fielder holding the ball while a runner waits off
+    base, lasts until someone moves: send the runners on. Returns the changes watched meanwhile."""
+    if pen.read(A.GameControlStateCurr) != msb.LIVE_BALL or not pen.read(A.PitchThrown):
+        return []
+    return _send_runners(pen, bat, [cond(A.PitchThrown, 0), cond(A.GameControlStateCurr, msb.LIVE_BALL, "!=")])
+
+
+def _send_runners(pen: Bullpen, bat: int, over: list[dict]) -> list[dict]:
+    trace: list = []
+    for _ in range(40):
+        pen.pad(bat, buttons=["Y"])
+        trace += pen.run(frames=4, watch=_WATCH).get("trace", [])
+        pen.pad_clear(bat)
+        r = pen.run(until=over, frames=40, watch=_WATCH)
+        trace += r.get("trace", [])
+        if r.get("matched"):
+            return trace
+    raise BullpenError("the play never ended")
+
+
+def _human_pickoff(pen: Bullpen, step: dict, bat: int) -> list[dict]:
+    """The fielding team's controller throws over: B with the D-pad toward the base."""
+    way = {"FIRST": "RIGHT", "SECOND": "UP", "THIRD": "LEFT"}[step["pickoff"]]
+    if step.get("steal"):   # the runners break as the pitcher throws over
+        pen.press(bat, ["Y"], frames=2, stick=step.get("steal_stick"))
+    trace: list = []
+    for _ in range(40):   # not in the first 90 frames of the scene
+        pen.press(1 - bat, ["B", way], frames=2)
+        r = pen.run(until=[cond(A.LiveBallReason, 0, "!=")], frames=10, watch=_WATCH)
+        trace += r.get("trace", [])
+        if r.get("matched"):
+            break
+    else:
+        raise BullpenError("no pickoff: is there a runner on?")
+    from . import fielding
+    fielding.script(pen, 1 - bat, step.get("field", {}).get("inputs", []))
+    fielding.script(pen, bat, step.get("run", []))
+    # A run that wins the game ends it with the pickoff's reason still set
+    over = [cond(A.LiveBallReason, 0), cond(A.GameControlStateCurr, msb.END_OF_GAME),
+            cond(A.GameControlStateCurr, msb.MVP)]
+    r = pen.run(until=over, frames=1500, watch=_WATCH)
+    trace += r.get("trace", [])
+    pen.pad_clear()
+    if not r.get("matched"):
+        trace += _send_runners(pen, bat, over)
+    return trace
+
+
 def play_plan(pen: Bullpen, plan: list[dict], port: int = 0) -> list[dict]:
-    msb.wait_for_game_start(pen)
+    from_menu = bool(plan) and plan[0].get("do") in ("menu_game", "mode")
+    if not from_menu and pen.read(A.GameHasStarted) != 1:   # already started when it's played from a snapshot
+        msb.wait_for_game_start(pen)
     outcomes = []
     for step in plan:
+        if step.get("do") in NOT_PITCHES:
+            outcomes.append(_leave(pen, step))
+            continue
         if game_over(pen):
             break
         outcomes.append(play_step(pen, step, port))
@@ -323,7 +559,7 @@ def finish_game(pen: Bullpen, max_pitches: int = 300, timeout_frames: int = 2000
     the stat file. The CPU pitches down the middle unless middle=False, so the human's at bats end
     in three strikes. Extra innings need many pitches."""
     for _ in range(max_pitches):
-        if game_over(pen):
+        if left_game(pen) or game_over(pen):
             break
         play_step(pen, {"do": "take", "middle": middle})
     else:
@@ -340,83 +576,28 @@ def finish_game(pen: Bullpen, max_pitches: int = 300, timeout_frames: int = 2000
 
 def find_step(hud: str, prefix: list[dict], candidates: list[dict],
               want: Callable[[dict], bool], log_dir: Path | None = None,
-              binary: Path | None = None, workers: int | None = None) -> tuple[dict, dict]:
-    """Try candidates for the pitch after `prefix`, from a save state, until `want(outcome)`.
+              binary: Path | None = None, workers: int | None = None, **pen_args) -> tuple[dict, dict]:
+    """Try candidates for the pitch after `prefix`, in parallel and all from the same moment (fork.py),
+    until `want(outcome)`. The earliest candidate in the list that works wins among those tried.
+    Returns (step, outcome). pen_args go to Bullpen, e.g. no_replays=True."""
+    from .fork import Fork, default_workers
 
-    Runs in throwaway emulators, since loading states confuses the stat tracker: `workers` of
-    them (default: half the CPU cores), each trying every workers-th candidate; the earliest
-    candidate in the list that works wins among those tried. A fresh boot always plays out the
-    same, and so should a pitch tried from a save state, but a step is only returned once a fresh
-    boot, playing prefix and step the way a recording does, gives the play too.
-    Returns (step, outcome).
-    """
-    left = list(candidates)
-    while left:
-        step, outcome = _find_from_state(hud, prefix, left, want, log_dir, binary, workers)
-        fresh = _replay_fresh(hud, prefix + [step], log_dir, binary)
-        if fresh and want(fresh):
-            return step, fresh
-        left.remove(step)
-    raise BullpenError("no candidate gave the play from a fresh boot")
+    def ready(pen: Bullpen) -> None:
+        # Not Fork's own wait for the pitch: play_step waits too, and a wait runs a frame even when the
+        # pitcher is ready, so a try would be a frame off from the replay and get other luck
+        if game_over(pen):
+            raise BullpenError("no pitch to search from")
 
-
-def _replay_fresh(hud: str, plan: list[dict], log_dir: Path | None, binary: Path | None) -> dict | None:
-    """The last step's outcome, playing plan from a fresh boot."""
-    pen = Bullpen(hud=hud, log_dir=Path(log_dir) / "search-verify" if log_dir else None)
-    if binary:
-        pen.binary = Path(binary)
-    with pen:
-        outcomes = play_plan(pen, plan)
-    return outcomes[-1] if len(outcomes) == len(plan) else None
-
-
-def _find_from_state(hud: str, prefix: list[dict], candidates: list[dict],
-                     want: Callable[[dict], bool], log_dir: Path | None,
-                     binary: Path | None, workers: int | None) -> tuple[dict, dict]:
     workers = max(1, min(workers or default_workers(), len(candidates)))
-    found: dict[int, tuple[dict, dict]] = {}
-    tried: list = []
-    stop = threading.Event()
-    lock = threading.Lock()
-
-    def work(w: int) -> None:
-        mine = list(range(w, len(candidates), workers))
-        with tempfile.TemporaryDirectory(prefix="bullpen-search-") as tmp:
-            pen = Bullpen(hud=hud, log_dir=Path(log_dir) / f"search-{w}" if log_dir else None)
-            if binary:
-                pen.binary = Path(binary)
-            with pen:
-                play_plan(pen, prefix)
-                # Saved before the wait for the pitch, which play_step does: it runs a frame even
-                # when the pitcher is ready, and a try has to run the same frames as the replay
-                if game_over(pen):
-                    raise BullpenError("no pitch to search from")
-                state_path = Path(tmp) / "search.sav"
-                pen.save_state(state_path)
-                for i in mine:
-                    if stop.is_set():
-                        return
-                    pen.load_state(state_path)
-                    outcome = play_step(pen, candidates[i])
-                    with lock:
-                        tried.append((candidates[i], outcome["after"], outcome["contact"],
-                                      outcome["at_bat_results"]))
-                    if want(outcome):
-                        with lock:
-                            found[i] = (candidates[i], outcome)
-                        stop.set()
-                        return
-
-    with ThreadPoolExecutor(workers) as pool:
-        for f in [pool.submit(work, w) for w in range(workers)]:
-            f.result()
-    if found:
-        return found[min(found)]
-    raise BullpenError("no candidate gave the play:\n" + "\n".join(map(str, tried)))
-
-
-def default_workers() -> int:
-    return int(os.environ.get("BULLPEN_WORKERS", max(1, (os.cpu_count() or 2) // 2)))
+    with Fork(hud, prefix, workers=workers, binary=binary, log_dir=log_dir, until=ready,
+              **pen_args) as fork:
+        outcomes = fork.map(play_step, candidates, stop=want)
+    for step, o in zip(candidates, outcomes):
+        if isinstance(o, dict) and want(o):
+            return step, o
+    raise BullpenError("no candidate gave the play:\n" + "\n".join(
+        f"{c}: {o}" if isinstance(o, BullpenError) else str((c, o["after"], o["contact"], o["at_bat_results"]))
+        for c, o in zip(candidates, outcomes)))
 
 
 def record(hud: str, plan: list[dict], log_dir: Path | None = None, keep_user_dir: Path | None = None,

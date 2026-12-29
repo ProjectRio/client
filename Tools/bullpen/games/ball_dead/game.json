@@ -1,0 +1,40 @@
+{
+  "about": "a throw goes into the stands once the batter is on first, and everyone gets two bases",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          704,
+          60,
+          150
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND",
+        "hold": "runner 0 first",
+        "wild": [
+          1.2,
+          0.5,
+          -0.2
+        ]
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Dead Ball Reason": "Ball Dead",
+        "Runner Batter/Runner Result Base": 3
+      }
+    }
+  ],
+  "categories": [
+    "fielding",
+    "baserunning"
+  ],
+  "made_by": {}
+}

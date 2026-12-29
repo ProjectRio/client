@@ -1,0 +1,69 @@
+{
+  "about": "a runner tags up on a fly to center and scores from third",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          512,
+          140
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      },
+      "run": [
+        [
+          32,
+          [
+            "X"
+          ]
+        ],
+        [
+          36,
+          []
+        ],
+        [
+          70,
+          [
+            "X"
+          ]
+        ],
+        [
+          74,
+          []
+        ],
+        [
+          222,
+          [
+            "Y"
+          ]
+        ],
+        [
+          600,
+          []
+        ]
+      ]
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "SacFly",
+        "RBI": 1
+      }
+    },
+    {
+      "target": "path.logFinalResults.sac_fly_stays_caught"
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "baserunning"
+  ],
+  "made_by": {}
+}

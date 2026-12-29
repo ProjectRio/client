@@ -38,10 +38,17 @@ struct Options
   bool start_paused = false;
   // Turn on the client's Disable Replays option (its built-in gecko code), as players can
   bool no_replays = false;
+  // Do everything a player's client does to draw the game, even with nothing to show it on
+  bool draw = false;
   // Keep a copy of everything the stat tracker outputs in this folder, in the order it's
   // written: each stat file and HUD write, and each payload it would send to Rio Web (see
   // CaptureOutput). index.jsonl lists them, one line per write.
   std::string capture_dir;
+  // A Rio Web server on this machine to send games to. Empty: nothing is sent anywhere
+  std::string rio_web;
+  // Players 1 and 2's Rio Keys, and the id of the game mode to play, both from that server
+  std::vector<std::string> rio_keys;
+  int tag_set = 0;
 };
 
 // Host thread, before boot. Returns false (with a message on stderr) if the HUD can't be loaded
@@ -65,4 +72,16 @@ bool IsCapturing();
 // populate_db, ongoing_post or ongoing_update). Does nothing unless capturing. Stat files and
 // HUDs need no call: Bullpen sees them through File::WriteStringToFile.
 void CaptureOutput(const char* kind, std::string_view payload);
+
+// A line in the output for a branch of the stat tracker that shows nowhere else, so that a game can
+// be seen to have reached it. Printed once however many frames in a row say it. Only with Bullpen.
+void Trace(std::string_view what);
+
+// For BullpenRecording.cpp, which runs the tracker without booting a game
+u64 CurrentFrame();
+void SetCurrentFrame(u64 frame);
+// Makes the folders the tracker writes to, loads the HUD's players and starts a capture; either
+// path may be empty. Returns false with a message on stderr if it can't
+bool PrepareOutputs(const std::string& hud_path, const std::string& capture_dir);
+void FinishOutputs();
 }  // namespace Bullpen

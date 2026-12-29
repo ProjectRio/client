@@ -2,9 +2,9 @@
   "about": "a runner on first steals second safely",
   "plan": [
     {
-      "do": "steal",
-      "when": "pre",
-      "middle": true
+      "do": "at_bat",
+      "pitch": "change-up",
+      "steal": true
     }
   ],
   "pen": {},

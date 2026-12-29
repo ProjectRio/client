@@ -1,0 +1,32 @@
+{
+  "about": "Steal 'Perfect'",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "steal": 20
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "target": "value.Steal.Perfect"
+    }
+  ],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "lead": 6,
+      "home_player": "Bullpen 2",
+      "outs": 0,
+      "runners": "1"
+    }
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "about": "AtBatResult 'Batter safe, throw elsewhere'; SecondaryContactResult 'Batter safe, throw elsewhere'; A bunt that misses is still a bunt; A star swing pressed without enough stars isn't a star swing",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "curve": "right",
+      "swing": {
+        "kind": "slap",
+        "contact_frame": 8,
+        "direction": "push",
+        "aim": 100,
+        "star": true,
+        "hit": [
+          1237,
+          242,
+          69
+        ]
+      },
+      "bobble": false,
+      "field": {
+        "throw_to": "SECOND"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "bunt": {
+        "aim": 160,
+        "pull_back": false
+      },
+      "bobble": false,
+      "field": {
+        "throw_to": "SECOND"
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "target": "value.AtBatResult.Batter safe, throw elsewhere"
+    },
+    {
+      "target": "value.SecondaryContactResult.Batter safe, throw elsewhere"
+    },
+    {
+      "target": "path.logPitch.bunt_miss"
+    },
+    {
+      "target": "path.logPitch.star_swing_without_stars"
+    }
+  ],
+  "categories": [
+    "at-bat"
+  ],
+  "made_by": {
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "outs": 2,
+      "balls": 0,
+      "strikes": 0,
+      "runners": "2",
+      "lead": 6,
+      "batter": 1,
+      "stars": [
+        0,
+        0
+      ],
+      "stadium": 4,
+      "seed": 665973,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

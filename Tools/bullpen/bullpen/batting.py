@@ -28,6 +28,7 @@ you ask for.
 from __future__ import annotations
 
 import struct
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from typing import Callable
 
@@ -65,6 +66,15 @@ PITCH_KIND = {0: "curve", 1: "charge", 2: "change-up"}
 # g_Pitcher.ChargePitchType: 0 none, 1 charging (over-charged if still 1 at the release), 2 slider,
 # 3 perfect
 CHARGE_KIND = {0: "none", 1: "over-charged", 2: "slider", 3: "perfect"}
+# The game's guided practice sets what a hit does (g_Practice.practice_hit..., batter.c), whatever
+# the contact was. Practice is a match loop of its own, so instead of its mode, a placed hit skips
+# the two branches (practice mode? an instruction showing?) where each of these three is worked out
+PRACTICE_HIT = msb.REL_BSS + 0x34EF4 + 0x180  # s16 power, launch angle, direction
+_IF_NOT_PRACTICE = {0x80650464: 0x4082002C, 0x80650478: 0x41800018,  # calculateHorizontalPower
+                    0x80650B5C: 0x4082002C, 0x80650B70: 0x41800018,  # calculateVerticalAngle
+                    0x80650EF4: 0x4082002C, 0x80650F08: 0x41800018}  # calculateBallHorizontalAngleHit
+_NOP = 0x60000000
+
 # The pitches pitch() throws, by the game's pitch type and charge type
 PITCH_KINDS = ("curve", "change-up", "slider", "perfect", "over-charged", "star", "charged star")
 BUNT_STATUS = {0: "NONE", 1: "STARTING", 2: "SHOWING", 3: "STRIKE", 4: "LATE", 5: "RETREATING",
@@ -361,14 +371,59 @@ def aim_offset(char_id: int, contact_absolute: float) -> float:
     return (100 - contact_absolute) / 100 * a.horizontal_range_near
 
 
+def box_spot(b: Batter, pitch: Pitch, aim: float) -> float:
+    """Where to stand (boxPosition.x) for this contactQualityAbsolute on this pitch. The box is in the batter's
+    own frame (mirrored for a left-handed batter), as is hitContactPos.x; calculateContactAndHitType flips a
+    left-hander's offset once more."""
+    sign = 1 if b.right_handed else -1
+    return sign * pitch.predicted_x - sign * aim_offset(b.char, aim)
+
+
+def box_step(b: Batter, pitch: Pitch, aim: float) -> list[str]:
+    """The D-pad press that walks the batter toward box_spot; none once there."""
+    return step_toward(b, box_spot(b, pitch, aim))
+
+
+def step_toward(b: Batter, want: float) -> list[str]:
+    """The D-pad press that walks the batter toward this boxPosition.x; none once there."""
+    half_step = Character(b.char).attributes.box_move_speed / 2
+    if want > b.box[0] + half_step:
+        return ["RIGHT"] if b.right_handed else ["LEFT"]
+    if want < b.box[0] - half_step:
+        return ["LEFT"] if b.right_handed else ["RIGHT"]
+    return []
+
+
+def frame_if_now(pitch: Pitch, input_delay: int = 0) -> int:
+    """The swing frame contact would come on, for a swing pressed now."""
+    return pitch.frames_to_batter + 1 - (PRESS_LATENCY + input_delay)
+
+
+@contextmanager
+def _practice_hit(pen: Bullpen, hit: tuple[int, int, int]):
+    direction, launch, power = hit
+    for addr, instruction in _IF_NOT_PRACTICE.items():
+        if pen.read(addr, 4) != instruction:
+            raise BullpenError(f"the game's hit code isn't where it should be ({addr:#x})")
+    for i, value in enumerate((power, launch, direction)):
+        pen.write(PRACTICE_HIT + 2 * i, value & 0xFFFF, 2)
+    for addr in _IF_NOT_PRACTICE:
+        pen.write_code(addr, _NOP)
+    try:
+        yield
+    finally:
+        for addr, instruction in _IF_NOT_PRACTICE.items():
+            pen.write_code(addr, instruction)
+
+
 def _hold(pen: Bullpen, port: int, buttons: list[str], stick=None) -> None:
     pen.pad(port, buttons=buttons, stick=stick)
 
 
 def swing(pen: Bullpen, contact_frame: int = CPU_CONTACT_FRAME, *, kind: str = "slap",
           direction: str = "none", stick: str = "none", aim: float | None = None,
-          box_x: float | None = None, middle: bool = False, port: int = 0,
-          star: bool = False) -> Swing:
+          box_x: float | None = None, middle: bool = False, port: int = 0, star: bool = False,
+          hit: tuple[int, int, int] | None = None) -> Swing:
     """Swing so the bat meets the ball on swing frame `contact_frame`.
 
     Call it while the human bats, before the pitch is released (from PRE_PITCH, say). A slap can
@@ -386,6 +441,11 @@ def swing(pen: Bullpen, contact_frame: int = CPU_CONTACT_FRAME, *, kind: str = "
     middle: make the CPU throw its batting-practice pitch, straight down the middle.
     star: hold R as the swing starts, which makes it a star swing (batter.c) if star skills are on;
     the stars are spent at contact. Swing.star says whether the game made it one.
+    hit: (direction, launch angle, power) to give the ball instead of what the contact would. The
+    game does it itself, as in guided practice, on the contact frame alone: everything else about
+    the pitch, the contact and the play is as usual. Angles are the game's, 0x1000 to a turn:
+    direction 0x200 is the first base line, 0x400 centre field and 0x600 the third base line; a
+    launch angle under 0 goes into the ground. Power runs from about 40 (a dribbler) to 250.
 
     Returns what happened, with the game's own record of the contact frame and contact quality.
     Raises if the frame can't make contact (slap 2-10, charge 3-9) or the pitch is already too
@@ -425,13 +485,12 @@ def swing(pen: Bullpen, contact_frame: int = CPU_CONTACT_FRAME, *, kind: str = "
     aimed = None
     for _ in range(200):
         pitch = read_pitch(pen)
-        # Swinging now (the press lands PRESS_LATENCY frames on) puts contact on this swing frame
-        frame_if_now = pitch.frames_to_batter + 1 - PRESS_LATENCY
-        if frame_if_now < contact_frame:
+        would_be = frame_if_now(pitch, pen.input_delay)
+        if would_be < contact_frame:
             raise BullpenError(f"too late for swing frame {contact_frame}: the ball crosses in "
                                f"{pitch.frames_to_batter} frames")
         held = ["A"] if kind == "charge" else []
-        if frame_if_now == contact_frame:
+        if would_be == contact_frame:
             # The box still moves on the frame the swing starts, so the direction comes in on the
             # next one (swing frame 2 at the earliest is the first contact frame).
             pressed_at = pitch.hang_frames
@@ -440,33 +499,28 @@ def swing(pen: Bullpen, contact_frame: int = CPU_CONTACT_FRAME, *, kind: str = "
             break
         if aim is not None or box_x is not None:
             b = read_batter(pen)
-            # boxPosition.x is in the batter's own frame (mirrored for a left-handed batter), as
-            # is hitContactPos.x; calculateContactAndHitType flips a left-hander's offset once more.
-            sign = 1 if b.right_handed else -1
-            want = (box_x if box_x is not None else
-                    sign * pitch.predicted_x - sign * aim_offset(b.char, aim))
-            here = b.box[0]
-            aimed = want
-            step = []
-            half_step = Character(b.char).attributes.box_move_speed / 2
-            if want > here + half_step:
-                step = ["RIGHT"] if b.right_handed else ["LEFT"]
-            elif want < here - half_step:
-                step = ["LEFT"] if b.right_handed else ["RIGHT"]
-            _hold(pen, port, held + step)
+            aimed = box_x if box_x is not None else box_spot(b, pitch, aim)
+            _hold(pen, port, held + step_toward(b, aimed))
         pen.run(frames=1)
     if pressed_at is None:
         raise BullpenError("the pitch never came in range")
 
     # Through the swing: keep the direction held until contact or the swing's hittable frames end
     star_swing = False
+    if pen.input_delay:     # the press is still on its way
+        _hold(pen, port, side)
+        pen.run(frames=pen.input_delay)
     for _ in range(20):
         _hold(pen, port, side)
         b = read_batter(pen)
         star_swing = star_swing or b.star_swing
         if b.contact or b.swing_frame > 14 or not b.swinging:
             break
-        pen.run(frames=1)
+        if hit is not None and b.swing_frame == contact_frame - 1:
+            with _practice_hit(pen, hit):
+                pen.run(frames=1)
+        else:
+            pen.run(frames=1)
     pen.pad_clear(port)
     b = read_batter(pen)
     pitch = read_pitch(pen)
@@ -707,13 +761,7 @@ def bunt(pen: Bullpen, *, port: int = 0, aim: float | None = None, middle: bool 
             if pull_back and not released and b.bunt_status == "SHOWING" and p.frames_until_unhittable > 18:
                 released = True
             if aim is not None and not released:
-                sign = 1 if b.right_handed else -1
-                want = sign * p.predicted_x - sign * aim_offset(b.char, aim)
-                half_step = Character(b.char).attributes.box_move_speed / 2
-                if want > b.box[0] + half_step:
-                    step = ["RIGHT"] if b.right_handed else ["LEFT"]
-                elif want < b.box[0] - half_step:
-                    step = ["LEFT"] if b.right_handed else ["RIGHT"]
+                step = box_step(b, p, aim)
         _hold(pen, port, ([] if released else ["B"]) + step)
         pen.run(frames=1)
     else:

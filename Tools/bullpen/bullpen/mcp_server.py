@@ -22,7 +22,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver.utilities.types import Image
 
 from . import hud as hudmod
-from . import batting, fielding, hits, menus, msb, play, rng, statfile, symbols, tas
+from . import (batting, env, fielding, fork, hits, menus, movie, msb, observe, play, players, rng, search,
+               statfile, symbols, tas)
 from .client import Bullpen, BullpenError
 
 INSTRUCTIONS = """\
@@ -52,6 +53,10 @@ Typical use:
    or Practice. In any game bullpen_pause opens the pause menu (only between pitches, before the
    windup), bullpen_pause_select picks an item, and bullpen_quit quits to the main menu as a player
    does, returning the stat files the quit wrote (quit.* and the normal ones).
+6. To play frame by frame: bullpen_look sees the whole game, and bullpen_act holds pads, runs and looks in one call,
+   with either side on autopilot if you like. For two human teams make the HUD with human="both".
+   bullpen_snapshot and bullpen_restore go back to a moment; bullpen_search finds inputs that reach a goal from
+   it; bullpen_luck sets the game's luck; bullpen_movie keeps every input in a file that plays back exactly.
 Runs are deterministic: the same HUD and inputs replay the same game.
 """
 
@@ -96,10 +101,12 @@ def bullpen_start(hud: str | None = None, video: str = "Null", binary: str | Non
     binary: a dolphin-emu-nogui build to use instead of the default (e.g. to compare builds).
     Stops any emulator this server already runs.
     """
-    global _pen
+    global _pen, _forced
     with _lock:
         if _pen is not None:
             _pen.close()
+        _players.clear()
+        _forced = None
         pen = Bullpen(hud=hud, video=video, paused=paused, log_dir=_work)
         if binary:
             pen.binary = Path(binary)
@@ -454,7 +461,8 @@ def bullpen_make_hud(out_dir: str, innings_selected: int = 3, inning: int = 3, h
 
     runners: "none", "loaded", bases like "1,3", or who is on them, "1=Toad(R),3=Mario". Give the
     score as away_score and home_score, or as lead (home minus away: 0 tied, -1 away up by one).
-    human: "away" or "home", the side the Bullpen player takes against the CPU. Rosters are 9
+    human: "away" or "home", the side the Bullpen player takes against the CPU, or "both": controller 1 (port 0)
+    then has the away team and controller 2 (port 1) the home team. Rosters are 9
     names in batting order. batter and pitcher put those characters at the plate and on the
     mound. tag_set_id is the game mode, whose rules (duplicate characters, superstars, bans)
     the teams follow; the lobby must be in the same mode for the client to load the file.
@@ -462,11 +470,13 @@ def bullpen_make_hud(out_dir: str, innings_selected: int = 3, inning: int = 3, h
     if (away_score is None) != (home_score is None):
         raise ValueError("give both away_score and home_score, or neither")
     score = (away_score, home_score) if away_score is not None else None
-    players = ("Bullpen", "CPU") if human == "away" else ("CPU", "Bullpen")
+    if human not in ("away", "home", "both"):
+        raise ValueError("human is away, home or both")
+    sides = {"away": ("Bullpen", "CPU"), "home": ("CPU", "Bullpen"), "both": ("Bullpen", "Bullpen 2")}[human]
     path = hudmod.make_hud(Path(out_dir), innings_selected=innings_selected, inning=inning, half=half,
                            outs=outs, balls=balls, strikes=strikes, runners=runners, score=score,
                            lead=lead, roster_away=roster_away, roster_home=roster_home,
-                           stadium=stadium, away_player=players[0], home_player=players[1],
+                           stadium=stadium, away_player=sides[0], home_player=sides[1],
                            batter=batter, pitcher=pitcher, tag_set_id=tag_set_id)
     import json
     d = json.loads((path.parent / "decoded.hud.json").read_text())
@@ -488,18 +498,6 @@ def bullpen_logs(lines: int = 60) -> dict:
     with _lock:
         pen = _need()
         return {"stdout": pen.stdout_tail(lines), "stderr": pen.stderr_tail(lines)}
-
-
-def main() -> None:
-    try:
-        server.run()
-    finally:
-        if _pen is not None:
-            _pen.close()
-
-
-if __name__ == "__main__":
-    main()
 
 
 @_tool()
@@ -547,3 +545,221 @@ def bullpen_quit(port: int = 0, already_paused: bool = False) -> dict:
     with _lock:
         files = menus.quit_to_main_menu(_need(), port, already_paused=already_paused)
         return {"stat_files": [str(f) for f in files]}
+
+
+# ---- Playing by program: one look, frame-exact inputs, movies, luck, search and autopilots
+
+_players: dict[int, Any] = {}
+_forced: Any = None
+
+
+def _pads(pads: dict[str, dict | None] | None) -> dict[int, dict | None]:
+    out: dict[int, dict | None] = {}
+    for port, pad in (pads or {}).items():
+        if port not in ("0", "1", "2", "3"):
+            raise ValueError(f"pads go by controller, 0 to 3, not {port!r}")
+        if pad is not None and set(pad) - {"buttons", "stick", "cstick", "l", "r"}:
+            raise ValueError(f"a pad has buttons, stick, cstick, l and r, not {sorted(pad)}")
+        out[int(port)] = pad
+    return out
+
+
+@_tool()
+def bullpen_look(full: bool = False) -> dict:
+    """The whole game at this frame: the phase (between: nothing to do; ready: pitch or move in the box; windup;
+    pitch: the ball is on its way; live: field and run; over), score, count, runners, and what matters in that
+    phase: the pitch and the swing frame a swing now would meet it on, or the ball and every fielder.
+    x runs toward first base's side, z from home to second. full: every field there is."""
+    with _lock:
+        now = observe.look(_need())
+        return now.to_dict() if full else now.brief()
+
+
+@_tool()
+def bullpen_act(pads: dict[str, dict | None] | None = None, frames: int = 1, autopilot: list[int] | None = None,
+                until: list[dict] | None = None, until_phase_changes: bool = False, skip: bool = False,
+                trail: int = 0) -> dict:
+    """Hold these controllers, run, and look: the whole of one decision in one call.
+
+    pads: by controller, {"0": {"buttons": ["A"], "stick": [255, 128]}, "1": null to let go}; one left out keeps what
+    it had. frames: how long at most. Buttons: A B X Y Z L R START UP DOWN LEFT RIGHT; sticks 0-255, 128 centred.
+    autopilot: controllers a rule-based player plays meanwhile (0 the away team's, 1 the home team's), so you can
+    play one side, or only batting, or watch.
+    until: stop once all of these hold, on any part of the full look: [{"see": "ball.state", "op": "==",
+    "value": "HELD"}, {"see": "state.outs", "op": ">=", "value": 1}] (== != < <= > >= in).
+    until_phase_changes: stop when the phase does. skip: then go past fades and replays to the next phase with
+    something to do. trail: also give the look every so many frames on the way."""
+    with _lock:
+        pen = _need()
+        held = _pads(pads)
+        done = observe.when(until) if until else None
+        flying = []
+        for port in autopilot or []:
+            if port in held:
+                raise ValueError(f"controller {port} is on autopilot, so it can't take a pad too")
+            flying.append(_players.setdefault(port, players.Solid(port)))
+        now = observe.look(pen)
+        phase, last, on_the_way = now.phase, now.frame + max(1, frames), []
+        first = True
+        while now.frame < last:
+            if flying and now.phase not in ("between", "over"):
+                now = env.tick(pen, now, flying, min(env.PACE.get(now.phase, 1), last - now.frame), held if first else {})
+            else:
+                n = last - now.frame
+                if flying or done or until_phase_changes or trail:
+                    n = min(n, trail or 1, 1 if done or until_phase_changes else n, 8 if flying else n)
+                if flying:
+                    held.update({p.port: None for p in flying})
+                now = observe.step(pen, n, held if first or flying else None)
+            first = False
+            if trail and (now.frame - (last - max(1, frames))) % trail == 0:
+                on_the_way.append(now.brief())
+            if done and done(now) or until_phase_changes and now.phase != phase:
+                break
+        if skip:
+            now = env.skip(pen, now)
+        out = now.brief()
+        if done:
+            out["until_held"] = done(now)
+        if trail:
+            out["trail"] = on_the_way[-200:]
+        return out
+
+
+@_tool()
+def bullpen_snapshot(name: str = "here") -> dict:
+    """Keep the whole game as it is now, stat tracker included, to come back to with bullpen_restore. Each one takes
+    about 90 MB until the emulator stops. Quicker than a save state, and safe for stat files."""
+    with _lock:
+        return _need().snapshot(name)
+
+
+@_tool()
+def bullpen_restore(name: str = "here") -> dict:
+    """Go back to a snapshot, as if nothing since had happened, and look."""
+    with _lock:
+        pen = _need()
+        pen.restore(name)
+        _players.clear()
+        return observe.look(pen).brief()
+
+
+@_tool()
+def bullpen_movie(path: str, do: str = "save", check_every: int = 0) -> dict:
+    """Every input to the game so far, frame by frame, in a text file. do="save" writes it. do="play" stops this
+    emulator, boots a fresh one the way the movie's was and plays it, checking the game goes as it did (save with
+    check_every=60, say, to know where an edited one first differs); you're left where it ends. The file's
+    format, for editing it, is at the top of bullpen/movie.py: each line is a number of frames and what's held."""
+    global _pen, _forced
+    if do not in ("save", "play"):
+        raise ValueError("do is save or play")
+    with _lock:
+        if do == "save":
+            m = movie.Movie.of(_need())
+            if check_every:
+                with m.emulator() as other:
+                    m.play(other, check_every=check_every)
+            return {"movie": str(m.save(path)), "frames": len(m)}
+        m = movie.Movie.load(path)
+        if _pen is not None:
+            _pen.close()
+        _players.clear()
+        _forced = None
+        _pen = m.emulator(log_dir=_work).start()
+        m.play(_pen)
+        return {"frames": len(m), "checked": len(m.checks), **observe.look(_pen).brief()}
+
+
+@_tool()
+def bullpen_luck(seed: int | None = None, numbers: list[int] | None = None, force: dict[str, int] | None = None,
+                 find: str | None = None) -> dict:
+    """The game's luck. It has two numbers, stepped by a fixed rule each frame, and every hit's direction, height
+    and power comes from the first on the frame of contact: the same inputs always have the same luck.
+
+    seed: give the game another luck, the same for the same seed. numbers: set the two directly (0-32767).
+    force: decide what a function's draws give until changed, such as {"calculateBobble": 0}, which drops
+    the next ball that could be;
+    {} stops. find: list the functions that draw, by part of the name. Gives the numbers now and for the next frames."""
+    global _forced
+    with _lock:
+        pen = _need()
+        out: dict = {}
+        if find is not None:
+            out["draws"] = [s.name for s in rng.sites(pen) if find.lower() in s.name.lower()]
+        if force is not None:
+            if _forced is not None:
+                _forced.__exit__(None, None, None)
+                _forced = None
+            if force:
+                forcing = rng.forced(pen, force)
+                out["forced"] = [s.name for s in forcing.__enter__()]
+                _forced = forcing
+        if seed is not None:
+            rng.seed(pen, seed)
+        if numbers is not None:
+            rng.write(pen, *numbers)
+        now = rng.read(pen)
+        return {**out, "numbers": list(now), "next": [list(rng.advance(*now, frames=n)) for n in range(1, 6)]}
+
+
+@_tool()
+def bullpen_search(goal: list[dict], ports: list[int], frames: int = 240, closer: dict | None = None,
+                   seconds: float = 40, tries: int = 2000, enough: int | None = None, seed: int = 0,
+                   workers: int | None = None, apply: bool = False, save: str | None = None) -> dict:
+    """Look for inputs that reach a goal from this very moment, as soon as possible, trying many at once in emulators
+    of their own. The game here stays put, unless apply plays the answer in it.
+
+    goal: conditions as bullpen_act's until, e.g. [{"see": "state.outs_during_play", "op": ">", "value": 0}].
+    closer: how to tell a near miss: {"see": "runners.0.along", "toward": 4}. ports: whose inputs to look for
+    (0 the away team's controller, 1 the home team's); the others hold nothing. frames: how far ahead.
+    enough: stop once it's reached in this many frames. save: write the answer as a movie.
+    Gives the inputs as [frames, pad] for each controller, down to those that matter."""
+    if closer is not None and set(closer) != {"see", "toward"}:
+        raise ValueError('closer is {"see": ..., "toward": a number}')
+    with _lock:
+        pen = _need()
+
+        def near(now: observe.Look) -> float:
+            v = now.get(closer["see"])
+            return float("-inf") if v is None else -abs(float(v) - closer["toward"])
+        here = movie.Movie.of(pen)
+        target = search.reach(observe.when(goal), near if closer else None)
+        target([observe.look(pen)])     # say what's wrong with a condition before starting anything
+        with fork.Fork(movie=here, workers=workers) as f:
+            found = search.search(f, target, ports=ports, frames=frames, seconds=seconds, tries=tries, seed=seed,
+                                  enough=None if enough is None else (1, -enough), every=2)
+        if save:
+            found.movie.save(save)
+        out = {"reached": found.reached, "in_frames": found.frames, "tries": found.tries, "seconds": found.seconds,
+               "inputs": {str(port): [[n, None if pad == movie.NEUTRAL else
+                                       {k: v for k, v in movie.unpack(pad).items() if k in ("buttons", "stick")}]
+                                      for n, pad in line] for port, line in found.lines.items()},
+               "then": found.looks[-1].brief()}
+        if apply:
+            found.movie.after(len(here)).play(pen)
+            _players.clear()
+        return out
+
+
+@_tool()
+def bullpen_match(games: int = 4, innings: int = 1, seed: int = 0, out: str | None = None) -> dict:
+    """Play whole games between two rule-based players, in emulators of their own, with other teams, stadiums and luck
+    for each seed, and check each stat file against the game. Nine innings take minutes, one under one. out: a folder
+    for the movie and stat file of any game with a problem."""
+    from . import match
+    results = {}
+    for n, m in match.series(games, innings=innings, seed=seed, out=Path(out) if out else None):
+        results[str(n)] = str(m)
+    return results
+
+
+def main() -> None:
+    try:
+        server.run()
+    finally:
+        if _pen is not None:
+            _pen.close()
+
+
+if __name__ == "__main__":
+    main()

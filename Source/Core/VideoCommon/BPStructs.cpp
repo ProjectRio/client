@@ -372,7 +372,7 @@ static void BPWritten(PixelShaderManager& pixel_shader_manager, XFStateManager& 
     }
 
     // Clear the rectangular region after copying it.
-    if (PE_copy.clear)
+    if (PE_copy.clear && !OpcodeDecoder::g_skip_drawing)
     {
       ClearScreen(srcRect);
     }

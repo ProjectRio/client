@@ -38,6 +38,7 @@ from pyrio.sim import HitInputs, HitOverrides, HitResult, simulate_hit
 from . import batting, hits, msb, play
 from .batting import G_BALL, Forecast
 from .client import Bullpen, BullpenError
+from .fork import default_workers
 from .hits import Goal, Hit
 from .msb import A, cond
 from .rng import Rng, read_rng
@@ -161,7 +162,7 @@ class Lab:
         self.pens: list[Bullpen] = []
         self.states: list[Path] = []
         self._tmp = tempfile.TemporaryDirectory(prefix="bullpen-lab-")
-        for w in range(workers or play.default_workers()):
+        for w in range(workers or default_workers()):
             pen = Bullpen(hud=self.hud)
             if binary:
                 pen.binary = Path(binary)
@@ -186,7 +187,6 @@ class Lab:
     def close(self) -> None:
         for pen in self.pens:
             pen.close()
-            pen.remove_user_dir()
         self._tmp.cleanup()
 
     def _each(self, work: Callable[[int], Any]) -> list:
@@ -252,11 +252,8 @@ def _replay(hud: str, plan: list[dict], binary: Path | None, port: int) -> list[
     pen = Bullpen(hud=str(hud))
     if binary:
         pen.binary = Path(binary)
-    try:
-        with pen:
-            return play.play_plan(pen, plan, port)
-    finally:
-        pen.remove_user_dir()
+    with pen:
+        return play.play_plan(pen, plan, port)
 
 
 def find_hit(hud: str, goal: Goal | dict, prefix: Iterable[dict] = (), *,

@@ -23,8 +23,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import games, pr181
+from . import games, hud, pr181
 from .client import BullpenError
+
+
+CODES_DIR = Path(__file__).resolve().parents[1] / "codes"
 
 
 @dataclass
@@ -39,6 +42,8 @@ class Scenario:
     categories: list[str] = field(default_factory=list)
     pen: dict = field(default_factory=dict)
     made_by: dict = field(default_factory=dict)
+    known: list[dict] = field(default_factory=list)     # see games.known_problems
+    codes: str | None = None                            # a file in codes/ to play with
 
 
 # ---- From pr181: the PR #181 scenarios, with their searches ----
@@ -73,6 +78,19 @@ def fixed(hud_args: dict, plan: list[dict], boot: bool = False):
     return find
 
 
+def both(situation: dict, plan: list[dict]):
+    """A set plan with both teams played by controllers, so nothing hangs on what a CPU does or on the
+    game's luck: hits are placed (see batting.swing's hit), and the fielders throw where the plan says."""
+    def find(work: Path, binary: Path) -> tuple[str, list[dict]]:
+        return str(hud.boot_hud(work / "hud", home_player="Bullpen 2", **situation)), plan
+    return find
+
+
+def _placed(horizontal: int, vertical: int, power: int, **step) -> dict:
+    """A pitch hit to a set place: 0x200 is down the first base line, 0x400 to center, 0x600 to third."""
+    return {"do": "at_bat", "pitch": "curve", "swing": {"aim": 100, "hit": [horizontal, vertical, power]}, **step}
+
+
 def search(hud_args: dict, candidates: list[dict], want: Callable[[dict], bool], tries: int = 10,
            max_takes: int = 1, boot: bool = False):
     """Try candidates for one pitch (after up to max_takes takes) on HUDs from successive seeds
@@ -96,7 +114,7 @@ def whole_game(hud_args: dict, expect: list[dict], plan: list[dict] | None = Non
             game = games.Game("try", "", plan or [], pen or {}, expect)
             game.folder = Path(hud_path).parent
             run = games.record(game, binary, work / f"try-{attempt}", "try")
-            if not run.error and not games.check_expectations(game, run.writes()):
+            if not run.error and not games.check_expectations(game, run.writes(), run.log()):
                 return str(hud_path), plan or []
         raise BullpenError(f"no HUD in {tries} tries gave a game that meets {expect}")
     return find
@@ -133,7 +151,20 @@ def _stole(o: dict) -> bool:
 
 
 _RUNNER_OUT = {"Runner 1B/Out Type": {"not": "None"}}
+_ONE_OUT_EMPTY = dict(innings_selected=3, inning=3, half="top", outs=1, runners="none", lead=6)
+_WALK_OFF = dict(innings_selected=3, inning=3, half="bottom", outs=1, runners="3", lead=0)
 _TWO_OUTS_EMPTY = dict(innings_selected=3, inning=3, half="top", outs=2, balls=0, strikes=0, runners="none")
+
+
+def _pickoff_after(name: str, result: str, count: dict, first: dict, rules: tuple) -> Scenario:
+    return Scenario(
+        f"wrong_pickoff_after_{name}", f"a pickoff throw to first, right after a {name}",
+        both(dict(_ONE_OUT_EMPTY, outs=0, runners="1", **count),
+             [first, {"do": "at_bat", "pickoff": "FIRST", "field": {"inputs": []}}, {"do": "at_bat", "pitch": "curve"}]),
+        [{"event": {"Result of AB": result}}], ["baserunning"],
+        known=[{"rule": r, "about": "A pickoff right after a walk or strikeout is given that result again: runners move "
+                                    "up, or an out is added", "random": "pickoff after"} for r in rules])
+
 
 SCENARIOS: list[Scenario] = [
     _from_pr181("foul_runners_on", [{"event": {"Pitch/Contact/Contact Result - Primary": "Foul"}}],
@@ -146,7 +177,9 @@ SCENARIOS: list[Scenario] = [
     _from_pr181("game_ends_on_strikeout_no_replays", [{"event": {"Result of AB": "Strikeout"}}],
                 ["at-bat", "game-flow"]),
     _from_pr181("walk_off", [{"check": "walk_off"}], ["game-flow", "at-bat"]),
-    _from_pr181("walk_off_no_replays", [{"check": "walk_off"}], ["game-flow"]),
+    Scenario("walk_off_no_replays", "a single in the bottom of the last inning wins the game, with the client's Disable Replays on",
+             both(_WALK_OFF, [_placed(0x2C0, 200, 150, field={"throw_to": "SECOND"})]),
+             [{"check": "walk_off"}], ["game-flow"], pen={"no_replays": True}),
     _from_pr181("caught_stealing_mid_game_third_out", [{"event": _RUNNER_OUT}],
                 ["baserunning", "game-flow"]),
     _from_pr181("runner_reaches_home_on_third_out", [{"event": {"Result of AB": "Strikeout"}}],
@@ -157,8 +190,8 @@ SCENARIOS: list[Scenario] = [
 
     # Stats Level Up section 7's list
     Scenario("stolen_base", "a runner on first steals second safely",
-             search(dict(innings_selected=3, inning=3, half="top", outs=1, runners="1"),
-                    pr181._STEALS, _stole, tries=12, max_takes=1),
+             both(dict(innings_selected=3, inning=3, half="top", outs=1, runners="1", lead=4),
+                  [{"do": "at_bat", "pitch": "change-up", "steal": True}]),
              [{"event": {"Runner 1B/Steal": {"not": "None"}, "Runner 1B/Out Type": "None",
                          "Runner 1B/Runner Result Base": {">=": 2}}}],
              ["baserunning"]),
@@ -180,8 +213,75 @@ SCENARIOS: list[Scenario] = [
                         [{"check": "ended_early"}], tries=5),
              [{"check": "ended_early"}], ["game-flow"]),
 
+    # On contact a runner drifts off the base, and one who's off it when the ball is caught has to go
+    # back first. So: stop, back to third, and go once it's caught
+    Scenario("sac_fly", "a runner tags up on a fly to center and scores from third",
+             both(dict(_ONE_OUT_EMPTY, outs=0, runners="3"),
+                  [_placed(0x400, 0x200, 140, field={"throw_to": "FIRST"},
+                           run=[[32, ["X"]], [36, []], [70, ["X"]], [74, []], [222, ["Y"]], [600, []]])]),
+             [{"event": {"Result of AB": "SacFly", "RBI": 1}}, {"target": "path.logFinalResults.sac_fly_stays_caught"}],
+             ["at-bat", "baserunning"]),
+
+    # Choosing the fielder, with the Gecko code that allows it
+    *(Scenario(f"manual_select_{name}", f"a fielder picked with {button}, by Manual Fielder Select 4.0",
+               both(_ONE_OUT_EMPTY, [_placed(0x400, 60, 150, field={"throw_to": "SECOND", "select": button})]),
+               [{"event": {"Pitch/Contact/First Fielder/Fielder Manual Selected": label}}],
+               ["fielding"], codes="manual_fielder_select_4.0.txt")
+      for name, button, label in (("pitcher", "Y", "Pitcher"), ("catcher", "X", "Catcher"),
+                                  ("closest_to_ball", "R", "Closest to Ball"),
+                                  ("closest_to_drop", "L", "Closest to Drop"))),
+    Scenario("wrong_manual_select", "the fielder closest to the ball picked with R, by the code Rio gives players now",
+             both(_ONE_OUT_EMPTY, [_placed(0x400, 60, 150, field={"throw_to": "SECOND", "select": "R"})]),
+             [{"event": {"Pitch/Contact/First Fielder/Fielder Manual Selected": {"not": "No Selected Char"}}}],
+             ["fielding"], codes="manual_fielder_select.txt",
+             known=[{"rule": "event", "event": {
+                 "Pitch/Contact/First Fielder/Fielder Manual Selected": "Closest to Ball"},
+                     "about": "The Manual Fielder Select code players have now numbers its buttons differently, so "
+                              "R is recorded as Pitcher, Y as Catcher and X as Closest to Ball"}]),
+
+    # A fly ball just over reach at the wall in right, where Mario plays
+    Scenario("wall_jump", "the right fielder jumps off the wall and catches a fly ball",
+             both(dict(_ONE_OUT_EMPTY, roster_home=["Bowser", "Bowser Jr", "Wario", "Waluigi", "Boo", "Mario", "Luigi",
+                                                    "Toadette", "Magikoopa(B)"]),
+                  [_placed(0x280, 360, 160, field={"wall_jump": True})]),
+             [{"event": {"Result of AB": "Caught", "Pitch/Contact/First Fielder/Fielder Action": "Walljump"}}],
+             ["fielding"]),
+
+    # A throw that leaves the field: the game gives everyone two bases from where they were at the throw
+    Scenario("ball_dead", "a throw goes into the stands once the batter is on first, and everyone gets two bases",
+             both(dict(_ONE_OUT_EMPTY, runners="2"),
+                  [_placed(0x2C0, 60, 150, field={"throw_to": "SECOND", "hold": "runner 0 first", "wild": [1.2, 0.5, -0.2]})]),
+             [{"event": {"Dead Ball Reason": "Ball Dead", "Runner Batter/Runner Result Base": 3}}], ["fielding", "baserunning"]),
+    Scenario("wrong_ball_dead", "a throw goes into the stands before the batter is on first",
+             both(dict(_ONE_OUT_EMPTY, runners="1"),
+                  [_placed(0x2C0, 60, 150, field={"throw_to": "SECOND", "wild": [1.2, 0.5, -0.2]})]),
+             [{"event": {"Dead Ball Reason": "Ball Dead"}}], ["fielding", "baserunning"],
+             known=[{"rule": r, "about": "On a ball thrown out of play, runners are recorded two bases past where they were "
+                                         "when it went dead, and the game counts from when it was thrown",
+                     "random": ", ball dead"}
+                    for r in ("runners", "score")]),
+
+    # A pickoff thrown to the next batter: until the pitch, the game still holds the last one's result
+    _pickoff_after("walk", "Walk (BB)", dict(balls=3, strikes=0), {"do": "at_bat", "pitch": "curve", "curve": "left"},
+                   ("pickoff", "runners")),
+    _pickoff_after("strikeout", "Strikeout", dict(balls=0, strikes=2), {"do": "at_bat", "pitch": "perfect"},
+                   ("pickoff", "outs", "box/Outs Pitched")),
+
+    # Trading places in the field, on the pause menu
+    Scenario("fielder_swap", "the pitcher and third baseman trade places, and the new pitcher catches a pop-up",
+             both(_ONE_OUT_EMPTY, [_placed(0x400, 0x380, 90, field={"throw_to": "FIRST"}, swap="UP")]),
+             [{"event": {"Pitch/Contact/First Fielder/Fielder Swap": 1}}], ["fielding", "pause"]),
+    Scenario("wrong_fielder_swap_grounder", "the same swap, and the new pitcher fields a ground ball",
+             both(_ONE_OUT_EMPTY, [_placed(0x400, 30, 60, field={"throw_to": "FIRST"}, swap="UP")]),
+             [{"event": {"Pitch/Contact/First Fielder/Fielder Position": "P", "Result of AB": "Out"}}],
+             ["fielding", "pause"],
+             known=[{"rule": "event", "event": {"Pitch/Contact/First Fielder/Fielder Swap": 1},
+                     "about": "A fielder swapped in is marked only if they catch the ball in the air, not if they "
+                              "pick it up"}]),
+
     # Results of an at bat
-    Scenario("single", "a single", search(_TWO_OUTS_EMPTY, _swings(), _result("SINGLE"), tries=6, max_takes=0),
+    Scenario("single", "a single",
+             both(dict(_TWO_OUTS_EMPTY, lead=4), [_placed(0x2C0, 60, 150, field={"throw_to": "SECOND"})]),
              [{"event": {"Result of AB": "Single"}}], ["at-bat", "fielding", "hud"]),
     Scenario("double", "a double", search(_TWO_OUTS_EMPTY, _swings(), _result("DOUBLE"), tries=10, max_takes=0),
              [{"event": {"Result of AB": "Double"}}], ["at-bat"]),
@@ -235,13 +335,15 @@ def make(sc: Scenario, binary: Path, games_dir: Path = games.GAMES_DIR, work_roo
     kept = False
     try:
         hud_path, plan = sc.find(work, Path(binary))
-        game = games.Game(sc.name, sc.about, plan, sc.pen, sc.expect, sc.categories, sc.made_by)
+        game = games.Game(sc.name, sc.about, plan, sc.pen, sc.expect, sc.categories, sc.made_by, sc.known)
         game.save(work)  # work/<name>, laid out as in games/
+        if sc.codes:
+            shutil.copyfile(CODES_DIR / sc.codes, game.folder / "codes.txt")
         shutil.copyfile(hud_path, game.folder / "hud.json")
         run = games.record(game, Path(binary), work / "check", "check")
         if run.error:
             raise BullpenError(f"the game didn't play from a fresh boot: {run.error}")
-        failures = games.check_expectations(game, run.writes())
+        failures = games.check_expectations(game, run.writes(), run.log())
         if failures:
             kept = True  # left for a look at what the game did record
             raise BullpenError("the game doesn't make its play from a fresh boot: " + "; ".join(failures)

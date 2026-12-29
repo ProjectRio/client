@@ -34,6 +34,7 @@
 namespace OpcodeDecoder
 {
 bool g_record_fifo_data = false;
+bool g_skip_drawing = false;
 
 template <bool is_preprocess>
 class RunCallback final : public Callback
@@ -130,10 +131,13 @@ public:
     // load vertices
     const u32 size = vertex_size * num_vertices;
 
-    const u32 bytes =
-        VertexLoaderManager::RunVertices<is_preprocess>(vat, primitive, num_vertices, vertex_data);
+    if (!g_skip_drawing)
+    {
+      const u32 bytes = VertexLoaderManager::RunVertices<is_preprocess>(vat, primitive,
+                                                                        num_vertices, vertex_data);
 
-    ASSERT(bytes == size);
+      ASSERT(bytes == size);
+    }
 
     // 4 GPU ticks per vertex, 3 CPU ticks per GPU tick
     m_cycles += num_vertices * 4 * 3 + 6;

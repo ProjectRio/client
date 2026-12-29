@@ -2,9 +2,19 @@
   "about": "a single",
   "plan": [
     {
-      "do": "swing",
-      "delay": 36,
-      "middle": true
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          704,
+          60,
+          150
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND"
+      }
     }
   ],
   "pen": {},

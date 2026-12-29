@@ -31,5 +31,11 @@
       "runners": "1"
     },
     "boot": false
-  }
+  },
+  "known": [
+    {
+      "rule": "web",
+      "about": "Rio Web reads the pitch of an event that has none, and drops the whole game"
+    }
+  ]
 }

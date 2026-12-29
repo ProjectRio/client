@@ -457,6 +457,8 @@ add_library(core
   MSB_StatTracker.cpp
   Bullpen.cpp
   Bullpen.h
+  BullpenRecording.cpp
+  BullpenRecording.h
   MSB_StatTracker.h
   MSB_GenerateQuickMatchSetupGeckoCode.cpp
   MSB_GenerateQuickMatchSetupGeckoCode.h
@@ -652,6 +654,7 @@ PRIVATE
   LZO::LZO
   LZ4::LZ4
   ZLIB::ZLIB
+  zstd::zstd
 )
 
 if ((DEFINED CMAKE_ANDROID_ARCH_ABI AND CMAKE_ANDROID_ARCH_ABI MATCHES "x86|x86_64") OR

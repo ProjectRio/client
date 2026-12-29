@@ -93,16 +93,27 @@ def in_game(pen: Bullpen) -> bool:
     return pen.read(A.LoadedRel, 2) == REL_GAME and bool(pen.read(A.GameHasStarted))
 
 
-def start_exhibition(pen: Bullpen, port: int = 0, max_presses: int = 300) -> msb.GameState:
-    """From the main menu, start an exhibition game against the CPU with every menu's default:
-    press A until the first at bat. Returns the state at the first pitch."""
+# Static_Stats_Tables.portsActiveInMatch (main.dol 0x8034E9A0 + 0x46FC): 0 once a controller is in the game
+PORTS_IN_MATCH = 0x8034E9A0 + 0x46FC
+
+
+def start_exhibition(pen: Bullpen, port: int = 0, max_presses: int = 300, *, players: int = 1) -> msb.GameState:
+    """From the main menu, start an exhibition game with every menu's default: press A until the
+    first at bat. It's against the CPU, or against controller 2 with players=2, which joins by pressing
+    A at the captain select. Returns the state at the first pitch."""
     if pen.read(A.LoadedRel, 2) != REL_MAIN_MENU:
         raise BullpenError("not on the main menu (wait_for_main_menu first)")
     main_menu(pen, "exhibition", port)
     for _ in range(max_presses):
         if in_game(pen):
             break
+        if players == 2 and pen.read(PORTS_IN_MATCH + 1) != 0:
+            _press(pen, 1, ["A"], wait=20)      # joining comes first: player 1's next A picks a CPU team
+            if pen.read(PORTS_IN_MATCH + 1) != 0 and pen.read(PORTS_IN_MATCH) == 0:
+                continue
         _press(pen, port, ["A"], wait=20)
+        if players == 2:
+            _press(pen, 1, ["A"], wait=20)
     else:
         raise BullpenError("pressing A through the menus never reached a game")
     msb.wait_for_pitch_ready(pen)
