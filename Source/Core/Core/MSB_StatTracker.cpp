@@ -21,6 +21,7 @@
 #include "VideoCommon/OnScreenDisplay.h"
 #include <fmt/chrono.h>
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 
 #include <iostream>
 #include "Config/MainSettings.h"
@@ -1107,6 +1108,16 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
     json_stream << "  \"Lag Spikes\": " << std::to_string(m_game_info.lag_spikes) << ",\n";
     json_stream << "  \"Version\": \"" << Common::GetRioRevStr() << "\",\n";
 
+    // Empty if the hash doesn't describe the game that was played. See Core::GetRunningGameHash
+    std::string code_hash;
+    std::string game_hash;
+    if (const auto hash = Core::GetRunningGameHash()){
+        code_hash = fmt::format("{:02x}", fmt::join(hash->code_hash, ""));
+        game_hash = fmt::format("{:02x}", fmt::join(hash->game_hash, ""));
+    }
+    json_stream << "  \"Code Hash\": \"" << code_hash << "\",\n";
+    json_stream << "  \"Game Hash\": \"" << game_hash << "\",\n";
+
     json_stream << "  \"Character Game Stats\": {\n";
 
     //Defensive Stats
@@ -1894,9 +1905,11 @@ void StatTracker::clearTagSetId(bool netplay) {
 bool StatTracker::shouldSubmitGame() {
     bool cpuInGame = (m_game_info.getAwayTeamPlayer().GetUserID() == "CPU") || (m_game_info.getHomeTeamPlayer().GetUserID() == "CPU");
     bool tag_set_game = m_game_info.tag_set_id.has_value();
-    std::cout << "Checking game submission. TagSetSelected=" << tag_set_game << " cpuInGame=" << cpuInGame << "\n";
+    // A modified disc doesn't boot with a game mode on, but one can still be picked after booting
+    bool original_game = Core::IsRunningOriginalGame();
+    std::cout << "Checking game submission. TagSetSelected=" << tag_set_game << " cpuInGame=" << cpuInGame << " originalGame=" << original_game << "\n";
 
-    return (!cpuInGame && tag_set_game);
+    return (!cpuInGame && tag_set_game && original_game);
 }
 
 void StatTracker::setNetplaySession(bool netplay_session, std::string opponent_name){

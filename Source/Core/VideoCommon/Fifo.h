@@ -72,6 +72,8 @@ public:
   void GpuMaySleep();
   void RunGpuLoop();
   void ExitGpuLoop();
+  // For when RunGpuLoop is never going to be called. ExitGpuLoop could wait forever then.
+  void CancelGpuLoop();
   void EmulatorState(bool running);
   void ResetVideoBuffer();
 

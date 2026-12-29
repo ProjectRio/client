@@ -137,6 +137,11 @@ void FifoManager::ExitGpuLoop()
   m_gpu_mainloop.Stop(Common::BlockingLoop::StopMode::NonBlock);
 }
 
+void FifoManager::CancelGpuLoop()
+{
+  m_gpu_mainloop.Stop(Common::BlockingLoop::StopMode::NonBlock);
+}
+
 void FifoManager::EmulatorState(bool running)
 {
   m_emu_running_state.Set(running);

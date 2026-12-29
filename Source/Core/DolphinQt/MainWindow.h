@@ -161,6 +161,10 @@ private:
   void StartGame(const std::vector<std::string>& paths,
                  std::unique_ptr<BootSessionData> boot_session_data = nullptr);
   void StartGame(std::unique_ptr<BootParameters>&& parameters);
+  // Returns false if the game shouldn't be booted. The user has been told why, if they need to be.
+  // Returns false if the game shouldn't boot. The error is empty if the user cancelled, or the
+  // netplay game was stopped.
+  bool CheckRioGame(BootParameters* parameters, std::string* error);
   void ShowRenderWidget();
   void HideRenderWidget(bool reinit = true, bool is_exit = false);
 
@@ -247,6 +251,7 @@ private:
   bool m_stop_confirm_showing = false;
   bool m_stop_requested = false;
   bool m_exit_requested = false;
+  bool m_checking_rio_game = false;
   bool m_fullscreen_requested = false;
   bool m_is_screensaver_inhibited = false;
   u32 m_state_slot = 1;
