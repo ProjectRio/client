@@ -334,7 +334,7 @@ def play_step(pen: Bullpen, step: dict, port: int = 0) -> dict:
     elif do != "take":
         raise BullpenError(f"unknown step {step}")
 
-    if human_pitches and step.get("field") is not None:
+    if human_pitches and do != "at_bat" and step.get("field") is not None:   # _at_bat fields its own
         from . import fielding
         if fielding.wait_for_contact(pen):
             played = fielding.trace_play(pen, driver=fielding.GoodFielder(port, **step["field"]),
