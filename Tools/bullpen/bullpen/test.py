@@ -21,6 +21,7 @@ The stages, in order. A stage that fails doesn't stop the others, except that a 
   snapshots     games gone back to and played again come out the same
   control       looks, movies, luck, the search and the training environment do what they say
                 (control_check.py)
+  golf          netplay in Auto Golf Mode between two clients a ping apart (golf_check.py)
   drawing       (--all) games are right too when the emulator doesn't skip the drawing. Not the same
                 byte for byte: the game's luck depends on its timing, which drawing changes
   random        (--random) random plays against the answer key
@@ -51,7 +52,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from . import answer_key, capture, compare, control_check, games, replay, snapshot_check
+from . import answer_key, capture, compare, control_check, games, golf_check, replay, snapshot_check
 from .client import BullpenError, _default_binary, _default_iso
 from .fork import default_workers
 
@@ -329,6 +330,20 @@ class Tester:
         self.memory.save("control", None if s.problems else key)
         return s
 
+    def golf(self) -> Stage:
+        s = Stage("golf")
+        key = digest(self.build_key, *code_behind("golf_check", "lag"))
+        if self.memory.passed("golf", key):
+            s.summary = "unchanged since it passed"
+            s.known = self.memory.data["golf"]["known"][0]
+            return s
+        found = golf_check.check_all(self.binary, self.out / "golf")
+        s.problems = {name: p for name, (p, _) in found.items() if p}
+        s.known = {name: k for name, (_, k) in found.items() if k}
+        s.summary = f"{len(found) - len(s.problems)} of {len(found)} right"
+        self.memory.save("golf", None if s.problems else key, known=[s.known])
+        return s
+
     def drawing(self) -> Stage:
         s = Stage("drawing")
         some = [g for g in self.kept if g.name in DRAWN]
@@ -513,6 +528,7 @@ def main(argv=None) -> int:
             played = run(t.games)
             if not a.only:      # with the computer to itself: the search starts emulators of its own
                 run(t.control)
+                run(t.golf)
             for job in jobs:
                 job.result()
             if web:

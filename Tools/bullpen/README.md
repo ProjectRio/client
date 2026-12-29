@@ -42,7 +42,8 @@ There are two halves:
 | `explore.py` | Random play from both controllers, judged by the answer key. `aimed.py` has plays for what random play hardly ever reaches |
 | `shrink.py` | Makes a failing random play as small as it goes and keeps it as a game |
 | `cover.py` | Keeps the random plays that reach testing targets no kept game reaches |
-| `netplay.py` | Two emulators playing each other over the client's netplay, driven as one game |
+| `netplay.py` | Two emulators playing each other over the client's netplay, driven as one game, in golf mode and with a ping if asked. `lag.py` is the ping |
+| `golf_check.py` | Checks netplay in Auto Golf Mode: a pause by the fielder opens the menu once |
 | `rio_web.py` | A throwaway Rio Web server and database on this machine (`rio_web_server.py` runs in its Python) |
 | `upload.py` | Uploads games to that server and reads them back with pyrio |
 | `rosters.py`, `leaving.py` | Make the kept games for every character, logo and stadium, and for quits, resets, other modes and netplay |
@@ -170,6 +171,7 @@ Run from the repository root. It builds the client, then runs:
 | upload | A kept game's stat file isn't what Rio Web stored and pyrio reads back |
 | snapshots | A game played from a snapshot differs from the one played from a boot |
 | control | A movie plays back differently, a search isn't repeatable, or the like (`control_check.py`) |
+| golf | Something goes wrong in Auto Golf Mode between two clients a ping apart (`golf_check.py`) |
 | drawing (`--all`) | A game played with the drawing work left in is wrong |
 | random (`--random <minutes>`) | A random play breaks the answer key in a way no known bug explains |
 
@@ -216,6 +218,20 @@ They don't work in netplay.
 ### Netplay
 
 `NetPlay` in `netplay.py` starts two emulators, has one host and the other join over the client's own netplay on 127.0.0.1, and drives them as one game. A kept game does this with `"pen": {"netplay": true}`. Both stat files are checked, and they have to agree.
+
+That's Fair Input Delay with no lag. For Auto Golf Mode, the client's default, and some distance between the two:
+
+```python
+with NetPlay(hud="hud.json", golf=True, ping=40, jitter=10) as net:    # milliseconds
+```
+
+`ping` is there and back, and `jitter` adds up to that much more each way at random. A kept game takes the same options in its `pen`. In golf the game gets the golfer's pads at once and the other player's about a ping late, so inputs don't land on the same frame every run. Each emulator's log says when the golfer changes.
+
+`golf_check.py` pauses as the fielder and checks that the menu opens only once. It's how to look for bugs in what golf does with the pads:
+
+```bash
+Tools/bullpen/.venv/bin/python -m bullpen.golf_check --ping 80 --hold 10
+```
 
 ### Rio Web
 
@@ -622,7 +638,7 @@ The coverage report counts the targets some game reaches, then lists the rest by
 - **Full nine-inning games by people.** The kept games are short, and Bullpen plays both sides.
 - **Drafting.** Games start from a HUD or from an exhibition's default teams.
 - **The Qt client's own code.** Bullpen runs the NoGUI client, so nothing here clicks through the desktop app or its netplay lobby.
-- **Netplay between two machines.** Both sides run on one machine, with no lag or lost packets.
+- **Netplay between two machines.** Both sides run on one machine. They can be given a ping and jitter, but no lost packets.
 
 ## Test PR #181
 

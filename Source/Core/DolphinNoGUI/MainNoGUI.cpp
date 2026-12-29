@@ -251,6 +251,9 @@ int main(int argc, char* argv[])
   parser->add_option("--bullpen-netplay-name")
       .action("store")
       .help("Bullpen: this player's name in netplay");
+  parser->add_option("--bullpen-netplay-golf")
+      .action("store_true")
+      .help("Bullpen: host the netplay game in Auto Golf Mode");
   parser->add_option("--bullpen-replay")
       .action("store")
       .help("Bullpen: run the stat tracker over a recording of a game, instead of running a game");
@@ -406,6 +409,7 @@ int main(int argc, char* argv[])
     net.game_path = options.all("exec").front();
     net.from_hud = options.is_set("bullpen_hud");
     net.no_replays = options.is_set("bullpen_no_replays");
+    net.golf = options.is_set("bullpen_netplay_golf");
     net.on_end = [] {
       if (s_platform)
         s_platform->Stop();

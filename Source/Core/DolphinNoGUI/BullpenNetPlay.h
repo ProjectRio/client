@@ -25,6 +25,8 @@ struct Options
   // The host's: resume from the HUD in its user folder with Fast Reset, and Disable Replays
   bool from_hud = false;
   bool no_replays = false;
+  // The host's: Auto Golf Mode, as in the client's netplay window, instead of Fair Input Delay
+  bool golf = false;
   // Called from any thread when the netplay session ends
   std::function<void()> on_end;
 };

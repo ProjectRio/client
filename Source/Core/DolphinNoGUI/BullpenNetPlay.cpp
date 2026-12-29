@@ -75,7 +75,10 @@ public:
   void OnTraversalError(Common::TraversalClient::FailureReason) override {}
   void OnTraversalStateChanged(Common::TraversalClient::State) override {}
   void OnGameStartAborted() override { Say("the start was aborted"); }
-  void OnGolferChanged(bool, const std::string&) override {}
+  void OnGolferChanged(bool, const std::string& golfer) override
+  {
+    Say(golfer.empty() ? "changing golfer" : golfer + " is the golfer");
+  }
   void OnGameMode(std::string, std::string, std::vector<std::string>) override {}
   void StartingMsg(bool) override {}
   void OnCoinFlipResult(int) override {}
@@ -164,7 +167,8 @@ std::unique_ptr<BootParameters> Join(Options options)
 {
   const auto deadline = Clock::now() + std::chrono::seconds(60);
   Config::SetCurrent(Config::NETPLAY_SAVEDATA_LOAD, false);  // no memory cards to send
-  Config::SetCurrent(Config::NETPLAY_NETWORK_MODE, std::string{"fixeddelay"});
+  Config::SetCurrent(Config::NETPLAY_NETWORK_MODE,
+                     std::string{options.golf ? "golf" : "fixeddelay"});
 
   s_lobby = std::make_unique<Lobby>(std::move(options));
   const Options& o = s_lobby->m_options;
@@ -180,7 +184,7 @@ std::unique_ptr<BootParameters> Join(Options options)
       fprintf(stderr, "Bullpen: netplay can't listen on port %u\n", o.port);
       return nullptr;
     }
-    s_server->SetHostInputAuthority(false);
+    s_server->SetHostInputAuthority(o.golf);
     s_server->AdjustPadBufferSize(0);  // the least Rio allows, which is 8: four frames
     s_server->SetTagSet(false, 0);
     s_server->ChangeGame(s_lobby->m_game->GetSyncIdentifier(), "Mario Superstar Baseball");

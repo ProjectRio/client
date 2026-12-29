@@ -8,6 +8,11 @@ Every call goes to both emulators at once: they run the same number of frames, s
 on the same frame of each and the two games stay alike. A pad belongs to the port it has in the game,
 whichever emulator owns it: the host is player 1, the guest player 2. Reads come from the host.
 
+NetPlay(golf=True) plays in Auto Golf Mode, the client's default, and ping= puts the guest that many
+milliseconds away. The golfer's pads then reach the game at once and the other player's about a ping late,
+so a run isn't the same frame for frame each time. The golfer changes as it does online: the batter, the
+fielder once the ball is in play, and whoever paused. The emulators' logs say who it is.
+
 Calls to only one of them are how to test what netplay does when the games part: write something to
 net.guest alone and the client notices the desync.
 """
@@ -15,6 +20,8 @@ net.guest alone and the client notices the desync.
 from __future__ import annotations
 
 import shutil
+import subprocess
+import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -31,17 +38,23 @@ INPUT_DELAY = 4
 class NetPlay:
     def __init__(self, hud: str | None = None, log_dir: Path | None = None, no_replays: bool = True,
                  names: tuple[str, str] = ("Bullpen", "Bullpen 2"), capture: Path | None = None,
-                 user_dir: Path | None = None, paused: bool = True, **pen_args):
+                 user_dir: Path | None = None, paused: bool = True, golf: bool = False, ping: float = 0,
+                 jitter: float = 0, **pen_args):
+        """ping: milliseconds there and back between the two; jitter: up to this many more each way, at random."""
         port = _free_port()
+        self.golf, self.ping, self.jitter = golf, ping, jitter
+        # The guest joins through lag.py, when there's any
+        self._ports = (port, _free_port() if ping or jitter else port)
+        self._lag: subprocess.Popen | None = None
         self.pens: list[Bullpen] = []
-        for who, name in zip(("host", "guest"), names):
+        for who, name, at in zip(("host", "guest"), names, self._ports):
             sub = {key: Path(folder) / who for key, folder in
                    (("log_dir", log_dir), ("capture", capture), ("user_dir", user_dir)) if folder}
             # The host hands its HUD to the guest, as it does for a Fast Reset. Both start paused, on
             # the same frame
-            self.pens.append(Bullpen(hud=hud, no_replays=no_replays, paused=True, input_delay=INPUT_DELAY, **sub, **pen_args, extra_args=[
-                f"--bullpen-netplay-{'host' if who == 'host' else 'join'}", str(port),
-                "--bullpen-netplay-name", name]))
+            self.pens.append(Bullpen(hud=hud, no_replays=no_replays, paused=True, input_delay=0 if golf else INPUT_DELAY, **sub, **pen_args, extra_args=[
+                f"--bullpen-netplay-{'host' if who == 'host' else 'join'}", str(at),
+                "--bullpen-netplay-name", name, *(["--bullpen-netplay-golf"] if golf and who == "host" else [])]))
         self.host, self.guest = self.pens
         self.paused = paused
         self._pool = ThreadPoolExecutor(2)
@@ -68,6 +81,9 @@ class NetPlay:
                     time.sleep(0.02)
             pen.start(timeout=70)
         try:
+            if self._ports[0] != self._ports[1]:
+                self._lag = subprocess.Popen([sys.executable, "-m", "bullpen.lag", *map(str, reversed(self._ports)),
+                                              str(self.ping / 2), str(self.jitter)], stdin=subprocess.PIPE)
             self.both(start)
         except Exception:
             self.close()
@@ -93,6 +109,9 @@ class NetPlay:
             self.both(lambda pen: pen.close())
             self._pool.shutdown()
             self._pool = None
+        if self._lag is not None:
+            self._lag.communicate()     # it stops when its input ends
+            self._lag = None
 
     def __enter__(self) -> "NetPlay":
         return self.start()

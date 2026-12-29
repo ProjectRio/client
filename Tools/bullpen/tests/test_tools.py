@@ -1,8 +1,11 @@
 """The parts of Bullpen that decide what a run means, without an emulator."""
 
 import json
+import socket
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -139,6 +142,35 @@ class Uploads(unittest.TestCase):
         self.assertTrue(upload._same((1.0000001, 2), [1.0, 2]))
         self.assertFalse(upload._same(1.01, 1.0))
         self.assertFalse(upload._same(None, 1.0))
+
+
+class Lag(unittest.TestCase):
+    def test_datagrams_are_passed_on_late_and_it_stops_with_its_input(self):
+        with (socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as far,
+              socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as near):
+            far.bind(("127.0.0.1", 0))
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as free:
+                free.bind(("127.0.0.1", 0))
+                port = free.getsockname()[1]
+            lag = subprocess.Popen([sys.executable, "-m", "bullpen.lag", str(port), str(far.getsockname()[1]), "30"],
+                                   stdin=subprocess.PIPE, cwd=Path(__file__).resolve().parents[1])
+            try:
+                far.settimeout(0.2)
+                near.settimeout(5)
+                for _ in range(50):     # until it's listening
+                    near.sendto(b"there?", ("127.0.0.1", port))
+                    try:
+                        _, back = far.recvfrom(100)
+                        break
+                    except TimeoutError:
+                        pass
+                sent = time.perf_counter()
+                far.sendto(b"pong", back)
+                self.assertEqual(near.recvfrom(100)[0], b"pong")
+                self.assertGreaterEqual(time.perf_counter() - sent, 0.029)
+            finally:
+                lag.communicate(timeout=5)
+            self.assertEqual(lag.returncode, 0)
 
 
 if __name__ == "__main__":
