@@ -268,12 +268,15 @@ def run_game(game: games.Game, labels: list[tuple[str, Path]], out_dir: Path, op
             rep.errors[run.label] = run.error
             continue
         w = run.writes()
-        if not w:
+        missed = games.check_expectations(game, w, run.log())
+        # A mode that isn't recorded writes nothing, and its game says so. From any other game, nothing
+        # means the capture didn't work
+        if not w and (missed or not game.expect):
             rep.errors[run.label] = "nothing was captured"
             continue
         writes[run.label] = w
         rep.writes[run.label] = len(w)
-        rep.expectations[run.label] = games.check_expectations(game, w, run.log())
+        rep.expectations[run.label] = missed
         rep.run_problems[run.label] = run_problems(w) + run.disk_problems
         wrong[run.label] = [str(p) for p in answer_key.check_run(game_dir / run.label)]
     base_label = labels[0][0]
