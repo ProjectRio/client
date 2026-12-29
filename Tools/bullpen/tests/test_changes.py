@@ -10,7 +10,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bullpen import capture, changes, compare, report
+from unittest import mock
+
+from bullpen import capture, changes, compare, games, report
 from bullpen.client import BullpenError
 
 HUD = "hud/decoded.hud.json"
@@ -211,6 +213,33 @@ class Sorting(unittest.TestCase):
         new[2].text = json.dumps({"Outs": 1})
         d, _, _ = self.compare(new, base=base)
         self.assertEqual([(f.stream, f.event) for f in d], [("web/ongoing_update", 0)])
+
+
+class NothingWritten(unittest.TestCase):
+    """A game may write nothing only if that's what it's kept to show."""
+    NOTHING = [{"stream": HUD, "writes": 0}, {"stream": "web/populate_db", "writes": 0}]
+
+    def compare(self, expect: list, base: list, new: list) -> compare.GameReport:
+        kept = games.Game("mode_practice", "practice", [], expect=expect, categories=["game-flow"])
+        wrote = {"base": base, "new": new}
+        with (tempfile.TemporaryDirectory() as tmp,
+              mock.patch.object(games.Run, "writes", lambda run: wrote[run.label])):
+            return compare.run_game(kept, [("base", Path(tmp)), ("new", Path(tmp))], Path(tmp), compare.Options(),
+                                    play=False)
+
+    def test_passes_when_the_game_expects_nothing(self):
+        self.assertTrue(self.compare(self.NOTHING, [], []).ok)
+
+    def test_fails_when_the_game_expects_output(self):
+        for expect in ([], [{"event": {"Inning": 1}}], [{"stream": HUD, "writes": 1}]):
+            rep = self.compare(expect, [], [])
+            self.assertEqual(rep.errors, dict.fromkeys(("base", "new"), "nothing was captured"), expect)
+
+    def test_fails_when_one_build_starts_writing(self):
+        self.assertFalse(self.compare(self.NOTHING, [], game()).ok)
+        only_stat = writes(("stat", STAT_NAME, stat(), 50))     # nothing the expectations name
+        rep = self.compare(self.NOTHING, [], only_stat)
+        self.assertEqual([f.kind for f in rep.differences["new"]], ["stream"])
 
 
 class Verdicts(unittest.TestCase):
