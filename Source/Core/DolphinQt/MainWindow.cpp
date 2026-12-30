@@ -50,6 +50,7 @@
 #include "Core/Config/WiimoteSettings.h"
 #include "Core/Core.h"
 #include "Core/FreeLookManager.h"
+#include "Core/GeckoCodeConfig.h"
 #include "Core/HW/DVD/DVDInterface.h"
 #include "Core/HW/GBAPad.h"
 #include "Core/HW/GCKeyboard.h"
@@ -117,6 +118,7 @@
 #include "DolphinQt/QtUtils/SetWindowDecorations.h"
 #include "DolphinQt/QtUtils/WindowActivationEventFilter.h"
 #include "DolphinQt/RenderWidget.h"
+#include "DolphinQt/Config/RosterManagerDialog.h"
 #include "DolphinQt/Config/TexturePackManagerDialog.h"
 #include "DolphinQt/ResourcePackManager.h"
 #include "DolphinQt/Resources.h"
@@ -705,6 +707,7 @@ void MainWindow::ConnectToolBar()
   connect(m_tool_bar, &ToolBar::StartNetPlayPressed, this, &MainWindow::ShowNetPlaySetupDialog);
   connect(m_tool_bar, &ToolBar::ViewGeckoCodes, this, &MainWindow::ShowGeckoCodes);
   connect(m_tool_bar, &ToolBar::ViewTexturePacks, this, &MainWindow::ShowTexturePackManager);
+  connect(m_tool_bar, &ToolBar::ViewRosters, this, &MainWindow::ShowRosterManager);
   connect(m_tool_bar, &ToolBar::ViewLocalPlayers, this, &MainWindow::ShowLocalPlayersWindow);
   connect(m_tool_bar, &ToolBar::DiscordPressed, this, &MainWindow::ShowDiscordMenu);
 
@@ -921,6 +924,10 @@ void MainWindow::OnStopComplete()
   // If the current emulation prevented the booting of another, do that now
   if (m_pending_boot != nullptr)
   {
+    // Rio Config only hears that the last game stopped after this one has booted
+    if (m_local_players_window)
+      m_local_players_window->UpdateQuickMatch();
+
     StartGame(std::move(m_pending_boot));
     m_pending_boot.reset();
   }
@@ -1390,6 +1397,11 @@ void MainWindow::ShowLocalPlayersWindow()
   {
     m_local_players_window = new LocalPlayersWindow(m_game_list->GetGameListModel(), this);
     InstallHotkeyFilter(m_local_players_window);
+    connect(m_local_players_window, &LocalPlayersWindow::RosterSaved, this, [this] {
+      if (m_roster_dialog)
+        m_roster_dialog->UpdateSavedRosters();
+      m_netplay_dialog->UpdateSavedRosters();
+    });
   }
 
   m_local_players_window->show();
@@ -1568,6 +1580,68 @@ void MainWindow::ShowTexturePackManager()
   m_texture_pack_dialog->activateWindow();
 }
 
+void MainWindow::ShowRosterManager()
+{
+  if (!m_roster_dialog)
+  {
+    m_roster_dialog = new RosterManagerDialog(this);
+    InstallHotkeyFilter(m_roster_dialog);
+    connect(m_roster_dialog, &RosterManagerDialog::StartMatch, this, &MainWindow::StartMatch);
+    connect(m_roster_dialog, &RosterManagerDialog::RostersChanged, this, [this] {
+      if (m_local_players_window)
+        m_local_players_window->UpdateQuickMatch();
+      m_netplay_dialog->UpdateSavedRosters();
+    });
+  }
+
+  m_roster_dialog->show();
+  m_roster_dialog->raise();
+  m_roster_dialog->activateWindow();
+}
+
+void MainWindow::StartMatch(const MSBQuickMatchGameState& match)
+{
+  if (Core::GetState() != Core::State::Uninitialized || Settings::Instance().GetNetPlayClient())
+  {
+    ModalMessageBox::warning(this, tr("Test Game"),
+                             tr("Stop the current game and leave the netplay lobby first."));
+    return;
+  }
+
+  if (!Tag::AllowsQuickMatch(Core::GetActiveTagSet(false)))
+  {
+    ModalMessageBox::warning(this, tr("Test Game"),
+                             tr("The Game Mode in Rio Config doesn't allow Quick Match."));
+    return;
+  }
+
+  // The match can only be set up in this version of the game
+  const GameListModel& games = m_game_list->GetGameListModel();
+  for (int i = 0; i < games.rowCount(QModelIndex()); i++)
+  {
+    const std::shared_ptr<const UICommon::GameFile> game = games.GetGameFile(i);
+    if (game->GetGameID() != "GYQE01")
+      continue;
+
+    // Cleared once the match starts, or when emulation stops
+    Gecko::HUDState = match;
+    Gecko::setFastResetFromHUD(true);
+    StartGame(game->GetFilePath(), ScanForSecondDisc::Yes);
+
+    // If the game wasn't allowed to boot, don't leave this match for the next one
+    if (Core::GetState() == Core::State::Uninitialized)
+    {
+      Gecko::setFastResetFromHUD(false);
+      if (m_local_players_window)
+        m_local_players_window->UpdateQuickMatch();
+    }
+    return;
+  }
+
+  ModalMessageBox::warning(this, tr("Test Game"),
+                           tr("Mario Superstar Baseball isn't in the game list."));
+}
+
 
 
 void MainWindow::ShowFIFOPlayer()
@@ -1723,6 +1797,12 @@ void MainWindow::NetPlayInit()
 
   connect(m_netplay_dialog, &NetPlayDialog::Stop, this, &MainWindow::ForceStop);
   connect(m_netplay_dialog, &NetPlayDialog::rejected, this, &MainWindow::NetPlayQuit);
+  connect(m_netplay_dialog, &NetPlayDialog::RosterSaved, this, [this] {
+    if (m_roster_dialog)
+      m_roster_dialog->UpdateSavedRosters();
+    if (m_local_players_window)
+      m_local_players_window->UpdateQuickMatch();
+  });
   connect(m_netplay_setup_dialog, &NetPlaySetupDialog::Join, this, &MainWindow::NetPlayJoin);
   connect(m_netplay_setup_dialog, &NetPlaySetupDialog::Host, this, &MainWindow::NetPlayHost);
   connect(m_netplay_setup_dialog, &NetPlaySetupDialog::JoinBrowser, this, &MainWindow::NetPlayJoin);
@@ -1784,10 +1864,12 @@ bool MainWindow::NetPlayJoin()
   {
     server->SetHostInputAuthority(host_input_authority);
     server->AdjustPadBufferSize(Config::Get(Config::NETPLAY_BUFFER_SIZE));
-    std::optional<Tag::TagSet> tagset = m_netplay_setup_dialog->GetTagSet();
-    server->SetTagSet(tagset.has_value(), tagset ? tagset->id : 0,
-                      tagset ? tagset->gecko_code_version_ids() : std::vector<int>{});
+    server->SetTagSet(m_netplay_setup_dialog->GetTagSet());
   }
+
+  // A match or Fast Reset set up in Rio Config is only for local games. From here on, only the
+  // lobby's host can turn Fast Reset on.
+  Gecko::setFastResetFromHUD(false);
 
   // Create Client
   Settings::Instance().ResetNetPlayClient(new NetPlay::NetPlayClient(
@@ -1800,6 +1882,9 @@ bool MainWindow::NetPlayJoin()
     NetPlayQuit();
     return false;
   }
+
+  if (m_local_players_window)
+    m_local_players_window->UpdateQuickMatch();
 
   m_netplay_setup_dialog->close();
   m_netplay_dialog->show(is_traversal);
@@ -1867,6 +1952,8 @@ void MainWindow::NetPlayQuit()
 {
   Settings::Instance().ResetNetPlayClient();
   Settings::Instance().ResetNetPlayServer();
+  if (m_local_players_window)
+    m_local_players_window->UpdateQuickMatch();
 #ifdef USE_DISCORD_PRESENCE
   Discord::UpdateDiscordPresence();
 #endif
@@ -1894,6 +1981,13 @@ bool MainWindow::eventFilter(QObject* object, QEvent* event)
 {
   if (event->type() == QEvent::Close)
   {
+    // Gives the roster manager a chance to ask about unsaved changes
+    if (object == this && m_roster_dialog && !m_roster_dialog->close())
+    {
+      static_cast<QCloseEvent*>(event)->ignore();
+      return true;
+    }
+
     if (RequestStop() && object == this)
       m_exit_requested = true;
 

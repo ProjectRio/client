@@ -193,7 +193,8 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
         // isLoadingFromHUD is a one-shot intent for the game being booted; clearing it here
         // prevents the value leaking into the next game played in the same session, which
         // previously left "Loaded from HUD": 1 on subsequent normal games.
-        m_game_info.fastResetFromHUD = Gecko::isLoadingFromHUD;
+        // A new match from saved rosters boots the same way, but nothing in it comes from a HUD.
+        m_game_info.fastResetFromHUD = Gecko::isLoadingFromHUD && !Gecko::HUDState.isNewMatch;
         Gecko::setFastResetFromHUD(false);
 
         m_game_info.netplay = m_state.m_netplay_session;
@@ -1101,6 +1102,9 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
     json_stream << "  \"Away Logo\": " << decode("Logo", m_game_info.away_logo, inDecode) << ",\n";
     json_stream << "  \"Home Logo\": " << decode("Logo", m_game_info.home_logo, inDecode) << ",\n";
 
+    json_stream << "  \"Away CPU Level\": " << cpuLevelToJSON(m_game_info.away_cpu_level, inDecode) << ",\n";
+    json_stream << "  \"Home CPU Level\": " << cpuLevelToJSON(m_game_info.home_cpu_level, inDecode) << ",\n";
+
     json_stream << "  \"Away Score\": " << std::dec << m_game_info.away_score << ",\n";
     json_stream << "  \"Home Score\": " << std::dec << m_game_info.home_score << ",\n";
 
@@ -1462,6 +1466,8 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
     json_stream << "  \"Mercy On\": "            << std::to_string(m_game_info.mercy_on) << ",\n";
     json_stream << "  \"Away Logo\": "         << decode("Logo", m_game_info.away_logo, inDecode) << ",\n";
     json_stream << "  \"Home Logo\": "         << decode("Logo", m_game_info.home_logo, inDecode) << ",\n";
+    json_stream << "  \"Away CPU Level\": "    << cpuLevelToJSON(m_game_info.away_cpu_level, inDecode) << ",\n";
+    json_stream << "  \"Home CPU Level\": "    << cpuLevelToJSON(m_game_info.home_cpu_level, inDecode) << ",\n";
     json_stream << "  \"Event Num\": \""             << in_event_num << "\",\n";
     json_stream << "  \"Away Player\": \""           << m_game_info.getAwayTeamPlayer().GetUsername() << "\",\n";
     json_stream << "  \"Home Player\": \""           << m_game_info.getHomeTeamPlayer().GetUsername() << "\",\n";
@@ -2030,6 +2036,15 @@ void StatTracker::initPlayerInfo(const Core::CPUThreadGuard& guard){
             m_game_info.away_port = FieldingPort;
         }
 
+        const bool team0_is_away = m_game_info.away_port == m_game_info.team0_port;
+        for (u32 team = 0; team < cNumOfTeams; ++team){
+            const bool is_away = (team == 0) == team0_is_away;
+            std::optional<u8>& level = is_away ? m_game_info.away_cpu_level : m_game_info.home_cpu_level;
+            level = std::nullopt;
+            if (PowerPC::MMU::HostRead_U8(guard, aTeamIsCPU + team) != 0)
+                level = static_cast<u8>(PowerPC::MMU::HostRead_U32(guard, aCPULevel + (is_away ? 0 : 4)));
+        }
+
         readPlayerNames(!m_game_info.netplay);
 
         std::string away_player_name;
@@ -2174,6 +2189,11 @@ void StatTracker::logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_
     }
 }
 
+// null for a team that a person plays
+std::string StatTracker::cpuLevelToJSON(std::optional<u8> level, bool inDecode){
+    return level ? decode("CPULevel", *level, inDecode) : "null";
+}
+
 std::string StatTracker::decode(std::string type, u8 value, bool decode){
     if (!decode) { return std::to_string(value);}
 
@@ -2309,6 +2329,11 @@ std::string StatTracker::decode(std::string type, u8 value, bool decode){
     else if (type == "DeadBallReason"){
         if (cDeadBallReason.count(value)){
             retVal = cDeadBallReason.at(value);
+        }
+    }
+    else if (type == "CPULevel"){
+        if (cCPULevel.count(value)){
+            retVal = cCPULevel.at(value);
         }
     }
     else if (type == "QuitterTeam"){

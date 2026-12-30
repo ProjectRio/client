@@ -1,5 +1,6 @@
 #pragma once
 
+#include <iostream>
 #include <picojson.h>
 #include <sstream>
 #include <map>
@@ -30,6 +31,15 @@ enum ClientCode {
 
 namespace Tag
 {
+    // The "Quick Match Allowed" tag on Rio Web. A Game Mode needs it before its games can start from
+    // saved rosters, because many modes draft or randomize teams. Matched by ID so that renaming the
+    // tag doesn't break this.
+    constexpr int QUICK_MATCH_ALLOWED_TAG_ID = 428;
+
+    // The "No Captain Required" Gecko code on Rio Web, whatever its version or name. Game Modes with
+    // it let players draft a team without a captain.
+    constexpr int NO_CAPTAIN_GECKO_CODE_ID = 48;
+
     class Tag
     {
     public:
@@ -57,6 +67,7 @@ namespace Tag
     // The version of a Gecko code that a game mode uses
     struct GeckoCode
     {
+        int code_id;  // The same for every version of the code
         int version_id;
         std::string name;
         std::string version;
@@ -93,7 +104,7 @@ namespace Tag
             return names;
         }
 
-        std::vector<int> gecko_code_version_ids()
+        std::vector<int> gecko_code_version_ids() const
         {
             std::vector<int> ids;
             for (const GeckoCode& gecko_code : gecko_codes) {
@@ -109,6 +120,23 @@ namespace Tag
                 ids.push_back(tag.id);
             }
             return ids;
+        }
+
+        bool has_tag(int tag_id) const
+        {
+            for (const Tag& tag : tags) {
+                if (tag.id == tag_id) { return true; }
+            }
+            return false;
+        }
+
+        // Any version of the code counts
+        bool has_gecko_code(int code_id) const
+        {
+            for (const GeckoCode& gecko_code : gecko_codes) {
+                if (gecko_code.code_id == code_id) { return true; }
+            }
+            return false;
         }
 
         std::string tag_names_string()
@@ -193,6 +221,18 @@ namespace Tag
         }
     };
 
+
+    // Without a Game Mode, it's always allowed.
+    static inline bool AllowsQuickMatch(const std::optional<TagSet>& tag_set)
+    {
+        return !tag_set || tag_set->has_tag(QUICK_MATCH_ALLOWED_TAG_ID);
+    }
+
+    // Whether a Quick Match can have a team with no captain. Without a Game Mode, it always can.
+    static inline bool AllowsNoCaptain(const std::optional<TagSet>& tag_set)
+    {
+        return !tag_set || tag_set->has_gecko_code(NO_CAPTAIN_GECKO_CODE_ID);
+    }
 
     static std::optional<picojson::value> ParseResponse(const std::vector<u8>& response)
     {
@@ -339,12 +379,14 @@ namespace Tag
         }
         std::vector<GeckoCode> gecko_codes;
         for (const picojson::value& code : tag_set_pico_json.get("gecko_codes").get<picojson::array>()){
-            if (!code.get("gecko_code_version_id").is<double>() || !code.get("name").is<std::string>() ||
+            if (!code.get("gecko_code_id").is<double>() ||
+                !code.get("gecko_code_version_id").is<double>() || !code.get("name").is<std::string>() ||
                 !code.get("version").is<std::string>() || !code.get("code").is<std::string>()){
                 std::cout << "Invalid Gecko Code" << "\n";
                 return std::nullopt;
             }
             gecko_codes.push_back(GeckoCode{
+                int(code.get("gecko_code_id").get<double>()),
                 int(code.get("gecko_code_version_id").get<double>()),
                 code.get("name").get<std::string>(),
                 code.get("version").get<std::string>(),

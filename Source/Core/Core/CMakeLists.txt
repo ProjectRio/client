@@ -462,6 +462,11 @@ add_library(core
   MSB_GenerateQuickMatchSetupGeckoCode.h
   MSB_HUDStateLoader.cpp
   MSB_HUDStateLoader.h
+  MSB_NewMatch.cpp
+  MSB_Roster.cpp
+  MSB_NewMatch.h
+  MSB_Roster.h
+  MSB_SafeJson.h
   LocalPlayers.cpp
   LocalPlayers.h
   LocalPlayersConfig.cpp
@@ -474,6 +479,8 @@ add_library(core
   NetPlayClient.h
   NetPlayCommon.cpp
   NetPlayCommon.h
+  NetPlayQuickMatch.cpp
+  NetPlayQuickMatch.h
   NetPlayServer.cpp
   NetPlayServer.h
   NetworkCaptureLogger.cpp

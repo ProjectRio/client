@@ -29,6 +29,7 @@
 #include "Common/MsgHandler.h"
 #include "Common/SFMLHelper.h"
 #include "Common/StringUtil.h"
+#include "Common/TagSet.h"
 #include "Common/UPnP.h"
 #include "Common/Version.h"
 
@@ -581,6 +582,8 @@ ConnectionError NetPlayServer::OnConnect(ENetPeer* incoming_connection, sf::Pack
     UpdatePadMapping();
     UpdateGBAConfig();
     UpdateWiimoteMapping();
+    // the new player hasn't seen this, even if they didn't get a port
+    SendQuickMatch();
   }
 
   return ConnectionError::NoError;
@@ -604,6 +607,7 @@ unsigned int NetPlayServer::OnDisconnect(const Client& player)
         spac << MessageID::DisableGame;
         // this thread doesn't need players lock
         SendToClients(spac);
+        UnlockQuickMatch();
         break;
       }
     }
@@ -614,6 +618,7 @@ unsigned int NetPlayServer::OnDisconnect(const Client& player)
     ChunkedDataAbort();
     m_dialog->OnGameStartAborted();
     m_start_pending = false;
+    UnlockQuickMatch();
   }
 
   // don't keep a fast reset HUD sync waiting on a player who left
@@ -721,6 +726,8 @@ void NetPlayServer::UpdatePadMapping()
     spac << mapping;
   }
   SendToClients(spac);
+
+  UpdateQuickMatchPlayers();
 }
 
 // called from ---GUI--- thread and ---NETPLAY--- thread
@@ -824,6 +831,102 @@ void NetPlayServer::AdjustFastResetFromHUD(const bool load_from_hud)
   SendAsyncToClients(std::move(spac));
 }
 
+// called from ---GUI--- thread
+bool NetPlayServer::IsQuickMatchAllowed()
+{
+  std::lock_guard lkq(m_crit.quick_match);
+  return m_quick_match.IsAllowed();
+}
+
+// called from ---GUI--- thread
+void NetPlayServer::SetQuickMatchEnabled(const bool enabled)
+{
+  std::lock_guard lkq(m_crit.quick_match);
+  if (m_quick_match.SetEnabled(enabled))
+    SendQuickMatch();
+}
+
+// called from ---GUI--- thread
+void NetPlayServer::SetQuickMatchSettings(const MSBNewMatch::Settings& settings)
+{
+  std::lock_guard lkq(m_crit.quick_match);
+  if (m_quick_match.SetSettings(settings))
+    SendQuickMatch();
+}
+
+// called from ---GUI--- thread and ---NETPLAY--- thread
+void NetPlayServer::UpdateQuickMatchPlayers()
+{
+  std::lock_guard lkp(m_crit.players);
+  std::lock_guard lkq(m_crit.quick_match);
+
+  QuickMatch::Players players;
+  const auto set_player = [&](size_t side, size_t pad) {
+    const auto it = m_players.find(m_pad_map[pad]);
+    if (it == m_players.end())
+      return false;
+    players[side].pid = it->first;
+    players[side].port = static_cast<u8>(pad + 1);
+    players[side].player_name = it->second.name;
+    return true;
+  };
+  set_player(0, 0);
+  for (size_t pad = 1; pad < m_pad_map.size(); pad++)
+  {
+    if (set_player(1, pad))
+      break;
+  }
+
+  if (m_quick_match.SetPlayers(players))
+    SendQuickMatch();
+}
+
+void NetPlayServer::SendQuickMatch()
+{
+  // Always queued, so that clients get the changes in order whichever thread made them
+  std::lock_guard lkq(m_crit.quick_match);
+  sf::Packet spac;
+  spac << MessageID::QuickMatchState;
+  m_quick_match.Write(spac);
+  SendAsyncToClients(std::move(spac));
+}
+
+// called from ---GUI--- thread
+// Returns false if there's a Quick Match and it isn't ready to start.
+bool NetPlayServer::LockQuickMatch()
+{
+  std::lock_guard lkq(m_crit.quick_match);
+  if (!m_quick_match.IsEnabled() || m_selected_game_identifier.game_id != "GYQE01")
+    return true;
+
+  const std::string problem = m_quick_match.GetProblem();
+  if (!problem.empty())
+  {
+    // Everyone needs to know what the game is waiting for, not just the host
+    SendChatMessage("Start prevented: " + problem);
+    return false;
+  }
+
+  // Apply on the host directly, because the code sync reads it before the host's own client gets
+  // the message. The other clients apply it when they see the match is locked.
+  Gecko::HUDState = *m_quick_match.CreateMatch();
+  Gecko::setFastResetFromHUD(true);
+
+  m_quick_match.Lock();
+  SendQuickMatch();
+  return true;
+}
+
+// called from ---GUI--- thread and ---NETPLAY--- thread
+void NetPlayServer::UnlockQuickMatch()
+{
+  std::lock_guard lkq(m_crit.quick_match);
+  if (!m_quick_match.Unlock())
+    return;
+  Gecko::setFastResetFromHUD(false);
+  SendQuickMatch();
+}
+
 void NetPlayServer::BeginFastResetHUDSync()
 {
   std::lock_guard lkg(m_crit.game);
@@ -918,10 +1021,16 @@ void NetPlayServer::FinishFastResetHUDSyncIfReady()
   CancelFastResetHUDSync();
 }
 
-void NetPlayServer::SetTagSet(bool exists, int tagset_id, std::vector<int> gecko_code_version_ids)
+void NetPlayServer::SetTagSet(const std::optional<Tag::TagSet>& tagset)
 {
-  m_tagset_id = exists ? std::make_optional(tagset_id) : std::nullopt;
-  m_gecko_code_version_ids = std::move(gecko_code_version_ids);
+  m_tagset_id = tagset ? std::make_optional(tagset->id) : std::nullopt;
+  m_gecko_code_version_ids = tagset ? tagset->gecko_code_version_ids() : std::vector<int>{};
+  {
+    std::lock_guard lkq(m_crit.quick_match);
+    const bool allowed_changed = m_quick_match.SetAllowed(Tag::AllowsQuickMatch(tagset));
+    if (m_quick_match.SetNoCaptainAllowed(Tag::AllowsNoCaptain(tagset)) || allowed_changed)
+      SendQuickMatch();
+  }
 
   // tell clients about the new value
   SendAsyncToClients(MakeGameModePacket());
@@ -1215,6 +1324,31 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
   }
   break;
 
+  case MessageID::QuickMatchRoster:
+  {
+    u8 side = 0;
+    std::string roster_json;
+    packet >> side >> roster_json;
+
+    std::lock_guard lkq(m_crit.quick_match);
+    if (packet && m_quick_match.SetRoster(player.pid, side, roster_json))
+      SendQuickMatch();
+  }
+  break;
+
+  case MessageID::QuickMatchReady:
+  {
+    u8 side = 0;
+    u32 revision = 0;
+    bool ready = false;
+    packet >> side >> revision >> ready;
+
+    std::lock_guard lkq(m_crit.quick_match);
+    if (packet && m_quick_match.SetReady(player.pid, side, revision, ready))
+      SendQuickMatch();
+  }
+  break;
+
   case MessageID::Course:
   {
     std::string message;
@@ -1465,6 +1599,7 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
 
     std::lock_guard lkp(m_crit.players);
     SendToClients(spac);
+    UnlockQuickMatch();
   }
   break;
 
@@ -1646,6 +1781,7 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
       m_dialog->OnGameStartAborted();
       ChunkedDataAbort();
       m_start_pending = false;
+      UnlockQuickMatch();
     }
     break;
 
@@ -1703,6 +1839,7 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
       m_dialog->AppendChat(Common::FmtFormatT("{0} failed to synchronize codes.", player.name));
       m_dialog->OnGameStartAborted();
       m_start_pending = false;
+      UnlockQuickMatch();
     }
     break;
 
@@ -1977,6 +2114,19 @@ bool NetPlayServer::RequestStartGame()
     }
   }
 
+  if (!LockQuickMatch())
+    return false;
+  if (!PrepareToStartGame())
+  {
+    UnlockQuickMatch();
+    return false;
+  }
+  return true;
+}
+
+// called from ---GUI--- thread
+bool NetPlayServer::PrepareToStartGame()
+{
   if (!SetupNetSettings())
     return false;
 
@@ -2054,6 +2204,7 @@ bool NetPlayServer::StartGame()
     m_dialog->AppendChat(Common::GetStringT("Selected game doesn't exist in game list!"));
     m_dialog->OnGameStartAborted();
     m_start_pending = false;
+    UnlockQuickMatch();
     return false;
   }
 
@@ -2070,6 +2221,7 @@ bool NetPlayServer::StartGame()
           "moment."));
       m_dialog->OnGameStartAborted();
       m_start_pending = false;
+      UnlockQuickMatch();
       return false;
     }
   }
@@ -2194,6 +2346,7 @@ void NetPlayServer::AbortGameStart()
     m_dialog->OnGameStartAborted();
     ChunkedDataAbort();
     m_start_pending = false;
+    UnlockQuickMatch();
   }
   else
   {

@@ -33,6 +33,8 @@ class GameList;
 class GBATASInputWindow;
 class GCTASInputWindow;
 class GeckoDialog;
+class RosterManagerDialog;
+struct MSBQuickMatchGameState;
 class TexturePackManagerDialog;
 class GraphicsWindow;
 class HotkeyScheduler;
@@ -188,6 +190,8 @@ private:
   void ShowRiivolutionBootWidget(const UICommon::GameFile& game);
   void ShowGeckoCodes();
   void ShowTexturePackManager();
+  void ShowRosterManager();
+  void StartMatch(const MSBQuickMatchGameState& match);
   void ShowDiscordMenu();
 
 #ifdef USE_RETRO_ACHIEVEMENTS
@@ -267,6 +271,7 @@ private:
   MappingWindow* m_hotkey_window = nullptr;
   GeckoDialog* m_gecko_dialog = nullptr;
   TexturePackManagerDialog* m_texture_pack_dialog = nullptr;
+  RosterManagerDialog* m_roster_dialog = nullptr;
   LocalPlayersWindow* m_local_players_window = nullptr;
   FreeLookWindow* m_freelook_window = nullptr;
   QMenu* discord_menu = nullptr;

@@ -141,6 +141,7 @@ void ToolBar::MakeActions()
 
   m_view_gecko_codes_action = addAction(tr("Mods"), this, &ToolBar::ViewGeckoCodes);
   m_view_texture_packs_action = addAction(tr("Textures"), this, &ToolBar::ViewTexturePacks);
+  m_view_rosters_action = addAction(tr("Rosters"), this, &ToolBar::ViewRosters);
 
   addSeparator();
 
@@ -221,6 +222,7 @@ void ToolBar::UpdateIcons()
   m_start_netplay_action->setIcon(Resources::GetThemeIcon("wifi"));
   m_view_gecko_codes_action->setIcon(Resources::GetThemeIcon("debugger_add_breakpoint@2x"));
   m_view_texture_packs_action->setIcon(Resources::GetThemeIcon("brush"));
+  m_view_rosters_action->setIcon(Resources::GetThemeIcon("rosters"));
   m_local_play_action->setIcon(Resources::GetThemeIcon("rio"));
   m_discord_action->setIcon(Resources::GetThemeIcon("discord"));
 }

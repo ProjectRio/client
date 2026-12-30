@@ -23,6 +23,7 @@
 #include "Common/SPSCQueue.h"
 #include "Common/TraversalClient.h"
 #include "Core/NetPlayProto.h"
+#include "Core/NetPlayQuickMatch.h"
 #include "Core/SyncIdentifier.h"
 #include "InputCommon/GCPadStatus.h"
 #include "Core/LocalPlayers.h"
@@ -88,6 +89,7 @@ public:
   virtual void OnNightResult(bool is_night) = 0;
   virtual void OnDisableReplaysResult(bool disable) = 0;
   virtual void OnFastResetFromHUDResult(int load_from_hud_result_code) = 0;
+  virtual void OnQuickMatchChanged(const QuickMatch& match) = 0;
   virtual void OnActiveGeckoCodes(std::string codeStr) = 0;
   virtual void OnRandomStadiumResult(int stadium) = 0;
   virtual void OnCourseResult(std::string message) = 0;
@@ -164,6 +166,8 @@ public:
   void SendStadium(int stadium);
   void SendDisableReplays(bool disable);
   void SendFastResetFromHUD(bool load_from_hud);
+  void SendQuickMatchRoster(u8 side, const std::string& roster_json);
+  void SendQuickMatchReady(u8 side, u32 revision, bool ready);
   void SendCourse(std::string message);
   void RequestStopGame();
   void SendPowerButtonEvent();
@@ -383,6 +387,7 @@ private:
   void OnDisableReplaysMsg(sf::Packet& packet);
   void OnFastResetFromHUDMsg(sf::Packet& packet);
   void OnFastResetHUDSelectedMsg(sf::Packet& packet);
+  void OnQuickMatchStateMsg(sf::Packet& packet);
   std::optional<u8> GetFastResetPlayerNames(std::string& p1_username,
                                             std::string& p2_username) const;
 
@@ -390,6 +395,8 @@ private:
   // turns out to have a usable HUD.
   int m_fast_reset_local_result = 2;
   std::string m_fast_reset_local_error;
+
+  bool m_quick_match_locked = false;
 
   int framesAsGolfer = 0;
 

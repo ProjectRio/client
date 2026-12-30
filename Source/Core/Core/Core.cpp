@@ -270,8 +270,11 @@ void RunRioFunctions(const Core::CPUThreadGuard& guard)
   }
 
   DisplayPlayerNames(guard);
-  if (Gecko::isLoadingFromHUD && mGameBeingPlayed == GameName::MarioBaseball)
+  if (Gecko::isLoadingFromHUD && !Gecko::HUDState.isNewMatch &&
+      mGameBeingPlayed == GameName::MarioBaseball)
+  {
     MSBQuickMatchBattingOrderMsg(guard, Gecko::HUDState);
+  }
   AutoGolfMode(guard);
   TrainingMode(guard);
 }

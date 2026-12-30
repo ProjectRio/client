@@ -61,6 +61,7 @@
 #define STATFILES_DIR "StatFiles"
 #define MSSBFILES_DIR "MarioSuperstarBaseball"
 #define HUDFILES_DIR "HudFiles"
+#define ROSTERS_DIR "Rosters"
 #define STATELOGGERFILES_DIR "StateLoggerFiles"
 #define MAPS_DIR "Maps"
 #define CACHE_DIR "Cache"
