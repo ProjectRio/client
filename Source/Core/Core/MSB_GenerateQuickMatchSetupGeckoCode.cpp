@@ -34,10 +34,10 @@ namespace
 // paste the "$Boot To Match" block's hex here (two words per line). Building to
 // a scratch ini keeps CGecko off Rio's own inis and from launching Dolphin:
 //     python CGecko/cgecko.py "Gecko Codes/Global/Boot To Match.c" --ini <scratch.ini> --no-launch
-// The Modding repo's CI builds the same block into its all-codes artifact
-// (GYQE01.ini), which needs no local toolchain. (current template:
-// branch boot-cpu-levels, on top of superstar-fast-reset ef8ca46 (PR #34), built
-// locally with devkitPPC GCC 16.1.0, CGecko 70ae670). If the
+// The gecko repo's CI builds the same block and publishes it in its codes-latest
+// release (all.txt), which needs no local toolchain. Replace the whole block, and
+// never merge two builds of it. (current template: codes-latest from gecko main
+// 56c8d02, CGecko 70ae670). If the
 // struct layouts changed, the PAYLOAD_* offsets below must be updated to
 // match (they mirror BootMatchPayload; verify against the disassembly).
 // ============================================================================
@@ -89,15 +89,15 @@ constexpr uint32_t BOOT_TO_MATCH_TEMPLATE[] = {
     0x990A000B, 0x7D0548AE, 0x990A001D, 0x98EA0053, 0x39290001, 0x4200FFE4,
     0x3B610007, 0x7F6ADB78, 0x39200000, 0x3CE0803C, 0x60E76724, 0x39000009,
     0x7D0903A6, 0x7D074A14, 0x89080014, 0x9D0A0001, 0x39290001, 0x4200FFF0,
-    0x39200000, 0x38E10011, 0x3D00803C, 0x61086724, 0x39400009, 0x7D4903A6,
-    0x7D484A14, 0x894A001D, 0x7D4939AE, 0x39290001, 0x4200FFF0, 0x3D208064,
-    0x612979D4, 0x7D2903A6, 0x4E800421, 0x3F408006, 0x635A78CC, 0x38600000,
-    0x7F4903A6, 0x4E800421, 0x38600001, 0x7F4903A6, 0x4E800421, 0x3B5AD138,
-    0x38600000, 0x7F4903A6, 0x4E800421, 0x38600001, 0x7F4903A6, 0x4E800421,
-    0x39010008, 0x21080001, 0x3CE0803C, 0x60E76724, 0x39200009, 0x7D2903A6,
-    0x7D28DA14, 0x8D5B0001, 0x7D274A14, 0x99490014, 0x4200FFF0, 0x39200000,
-    0x3CC0803C, 0x60C66724, 0x38E10011, 0x39400009, 0x7D4903A6, 0x7D464A14,
-    0x7D0938AE, 0x990A001D, 0x39290001, 0x4200FFF0, 0x3F608006, 0x637B5DEC,
+    0x3B410011, 0x39200000, 0x3D00803C, 0x61086724, 0x39400009, 0x7D4903A6,
+    0x7D484A14, 0x894A001D, 0x7D5A49AE, 0x39290001, 0x4200FFF0, 0x3D208064,
+    0x612979D4, 0x7D2903A6, 0x4E800421, 0x3F208006, 0x633978CC, 0x38600000,
+    0x7F2903A6, 0x4E800421, 0x38600001, 0x7F2903A6, 0x4E800421, 0x3939D138,
+    0x7D394B78, 0x38600000, 0x7D2903A6, 0x4E800421, 0x38600001, 0x7F2903A6,
+    0x4E800421, 0x39210008, 0x23290001, 0x3CE0803C, 0x60E76724, 0x39200009,
+    0x7D2903A6, 0x7D39DA14, 0x8D5B0001, 0x7D274A14, 0x99490014, 0x4200FFF0,
+    0x39200000, 0x3CE0803C, 0x60E76724, 0x39400009, 0x7D4903A6, 0x7D1A48AE,
+    0x7D474A14, 0x990A001D, 0x39290001, 0x4200FFF0, 0x3F608006, 0x637B5DEC,
     0x38600000, 0x7F6903A6, 0x4E800421, 0x38600001, 0x7F6903A6, 0x4E800421,
     0x393B3A68, 0x7D2903A6, 0x4E800421, 0x893C004E, 0x552A063E, 0x2C0A0006,
     0x41820014, 0x7D495378, 0x3D40806D, 0x614A834C, 0x7D2A48AE, 0x3D40800E,
