@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "Core/GeckoCode.h"
@@ -109,6 +111,31 @@ TEST(MSBNewMatch, KeepsTheLineup)
   }
 }
 
+TEST(MSBNewMatch, StandsInForAMissingCaptain)
+{
+  const auto get_captain = [](const MSBRoster::Roster& roster) {
+    const auto state = MSBNewMatch::Create(MakeRoster(20), roster, {});
+    EXPECT_TRUE(state);
+    const std::vector<u8> payload = state ? GetPayload(*state) : std::vector<u8>(336);
+    // The character for the logo and chemistry, and the captain's place in the order
+    return std::vector<u8>{payload.at(5), payload.at(79)};
+  };
+
+  MSBRoster::Roster roster = MakeRoster(20);
+  roster.players[4].captain = false;
+  roster.no_captain = true;
+  roster.logo_and_chemistry_char_id = 9;
+  EXPECT_EQ(get_captain(roster), (std::vector<u8>{9, 0}));
+  // Skips players with captain star moves
+  roster.players[0].char_id = 1;
+  roster.players[1].char_id = 2;
+  EXPECT_EQ(get_captain(roster), (std::vector<u8>{9, 2}));
+  // Unless they all have them
+  for (MSBRoster::Player& player : roster.players)
+    player.char_id = 0;
+  EXPECT_EQ(get_captain(roster), (std::vector<u8>{9, 0}));
+}
+
 TEST(MSBNewMatch, NeedsCompleteRostersAndValidSettings)
 {
   const MSBRoster::Roster roster = MakeRoster(10);
@@ -143,6 +170,33 @@ TEST(MSBNewMatch, SetsWhoTheCpuPlaysForAndItsLevels)
 
   EXPECT_FALSE(MSBNewMatch::Create(roster, roster, {.player2_cpu_level = 4}));
   EXPECT_FALSE(MSBNewMatch::Create(roster, roster, {.player1_cpu_level = 2}));
+}
+
+// The HUD file of a team with no captain has a captain who can't be one, which the game can't load
+TEST(MSBNewMatch, ResumesATeamWithNoCaptain)
+{
+  auto state = MSBNewMatch::Create(MakeRoster(20), MakeRoster(20), {});
+  ASSERT_TRUE(state);
+  state->isNewMatch = false;
+  state->captainCharacterP1 = 20;
+  state->captainCharacterP2 = 20;
+  for (const auto& [id, name] : MSBRoster::GetLogoNames())
+  {
+    state->logoP1 = id;
+    state->logoP2 = 47 - id;
+    const std::vector<u8> payload = GetPayload(*state);
+    ASSERT_GE(payload.size(), 336u);
+    // Logo names start with their captain's name. Bowser Jr.'s is shortened.
+    for (const auto& [captain, logo] : {std::pair{payload[4], id}, std::pair{payload[5], 47 - id}})
+    {
+      const std::string captain_name = MSBRoster::GetCharacterNames().at(captain);
+      const std::string& logo_name = MSBRoster::GetLogoNames().at(logo);
+      EXPECT_TRUE(MSBRoster::CanBeCaptain(captain));
+      EXPECT_TRUE(logo_name.starts_with(captain_name + " ") ||
+                  (captain_name == "Bowser Jr" && logo_name.starts_with("Jr ")))
+          << captain_name << ", " << logo_name;
+    }
+  }
 }
 
 // A HUD file without stars or logos still resumes with 0, as before

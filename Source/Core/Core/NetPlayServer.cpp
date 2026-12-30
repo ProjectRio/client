@@ -1027,7 +1027,8 @@ void NetPlayServer::SetTagSet(const std::optional<Tag::TagSet>& tagset)
   m_gecko_code_version_ids = tagset ? tagset->gecko_code_version_ids() : std::vector<int>{};
   {
     std::lock_guard lkq(m_crit.quick_match);
-    if (m_quick_match.SetAllowed(Tag::AllowsQuickMatch(tagset)))
+    const bool allowed_changed = m_quick_match.SetAllowed(Tag::AllowsQuickMatch(tagset));
+    if (m_quick_match.SetNoCaptainAllowed(Tag::AllowsNoCaptain(tagset)) || allowed_changed)
       SendQuickMatch();
   }
 

@@ -148,11 +148,15 @@ LineupWidget::LineupWidget(QWidget* parent) : QWidget(parent)
   // The longest text
   buttons->setStretchFactor(m_save_button, 1);
 
+  m_no_captain = new QLabel;
+  m_no_captain->setTextFormat(Qt::PlainText);
+
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
   layout->addWidget(m_facing);
   layout->addWidget(m_table);
   layout->addLayout(buttons);
+  layout->addWidget(m_no_captain);
 
   // The header moves its own row. Put that back and move the player instead, once the header has
   // finished with the mouse. The table has to hear about both moves to keep its rows in place.
@@ -369,6 +373,14 @@ void LineupWidget::Update()
     row.throws->setAccessibleName(tr("%1 throws").arg(CharacterName(player)));
     row.bats->setAccessibleDescription(player.batting_hand == 1 ? tr("Left") : tr("Right"));
     row.throws->setAccessibleDescription(player.fielding_hand == 1 ? tr("Left") : tr("Right"));
+  }
+
+  m_no_captain->setVisible(m_roster.no_captain);
+  if (m_roster.no_captain && m_roster.logo_and_chemistry_char_id)
+  {
+    m_no_captain->setText(tr("No captain. Logo and chemistry: %1")
+                              .arg(QString::fromStdString(MSBRoster::GetCharacterNames().at(
+                                  *m_roster.logo_and_chemistry_char_id))));
   }
 
   const int current = m_table->currentRow();

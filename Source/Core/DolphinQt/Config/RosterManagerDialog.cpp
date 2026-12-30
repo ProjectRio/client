@@ -221,6 +221,30 @@ QWidget* RosterManagerDialog::CreateEditorPane()
   order->addWidget(m_up_button);
   order->addWidget(m_down_button);
 
+  m_no_captain = new QCheckBox(tr("No captain"));
+  m_no_captain->setToolTip(tr("For Game Modes that let you draft a team without a captain."));
+  m_logo_and_chemistry_label = new QLabel(tr("Use logo and chemistry of:"));
+  m_logo_and_chemistry = new QComboBox;
+  m_logo_and_chemistry->setPlaceholderText(tr("Choose a character"));
+  for (const auto& [id, name] : MSBRoster::GetCharacterNames())
+  {
+    if (MSBRoster::CanBeCaptain(id))
+      m_logo_and_chemistry->addItem(QString::fromStdString(name), static_cast<uint>(id));
+  }
+  m_logo_and_chemistry->model()->sort(0);
+  m_logo_and_chemistry_label->setBuddy(m_logo_and_chemistry);
+  for (QWidget* widget : std::initializer_list<QWidget*>{m_logo_and_chemistry_label,
+                                                         m_logo_and_chemistry})
+  {
+    widget->setToolTip(tr("Only sets the team's logo and starting stars, like the character picked "
+                          "on the captain screen. They aren't on the team or its captain."));
+  }
+  auto* no_captain = new QHBoxLayout;
+  no_captain->addWidget(m_no_captain);
+  no_captain->addStretch();
+  no_captain->addWidget(m_logo_and_chemistry_label);
+  no_captain->addWidget(m_logo_and_chemistry);
+
   m_diamond = new RosterDiamondWidget;
 
   m_fields = new QWidget;
@@ -229,6 +253,7 @@ QWidget* RosterManagerDialog::CreateEditorPane()
   fields_layout->addLayout(top);
   fields_layout->addWidget(m_table);
   fields_layout->addLayout(order);
+  fields_layout->addLayout(no_captain);
   fields_layout->addWidget(m_diamond, 1);
 
   m_status = new QLabel;
@@ -333,6 +358,12 @@ void RosterManagerDialog::ConnectWidgets()
   });
   connect(m_logo, &QComboBox::activated, this, [this] {
     m_roster.logo = CurrentValue(m_logo);
+    UpdateSummary();
+  });
+
+  connect(m_no_captain, &QCheckBox::clicked, this, &RosterManagerDialog::SetNoCaptain);
+  connect(m_logo_and_chemistry, &QComboBox::activated, this, [this] {
+    m_roster.logo_and_chemistry_char_id = CurrentValue(m_logo_and_chemistry);
     UpdateSummary();
   });
 
@@ -518,6 +549,11 @@ void RosterManagerDialog::UpdateEditor()
 {
   m_logo->setCurrentIndex(m_roster.logo ? m_logo->findData(static_cast<uint>(*m_roster.logo)) : 0);
 
+  m_no_captain->setChecked(m_roster.no_captain);
+  ShowValue(m_logo_and_chemistry, m_roster.logo_and_chemistry_char_id);
+  m_logo_and_chemistry_label->setEnabled(m_roster.no_captain);
+  m_logo_and_chemistry->setEnabled(m_roster.no_captain);
+
   for (size_t i = 0; i < m_rows.size(); i++)
   {
     const Row& row = m_rows[i];
@@ -605,7 +641,16 @@ QString RosterManagerDialog::DescribeProblems() const
       missing << tr("a batting or throwing hand");
       break;
     case ProblemType::NoCaptain:
-      missing << tr("a captain");
+      missing << tr("a captain (or check No captain)");
+      break;
+    case ProblemType::NoLogoAndChemistryCharacter:
+      missing << tr("a character for the logo and chemistry");
+      break;
+    case ProblemType::LogoAndChemistryCharacterOnTeam:
+      other << tr("%1 is on the team, so choose someone else for the logo and chemistry, or make "
+                  "them captain.")
+                   .arg(QString::fromStdString(
+                       MSBRoster::GetCharacterNames().at(static_cast<u8>(problem.value))));
       break;
     case ProblemType::DuplicatePosition:
       other << tr("More than one player is at %1.").arg(PositionName(problem.value));
@@ -781,6 +826,10 @@ void RosterManagerDialog::UpdateLastGameMenu()
       label += QStringLiteral(" (%1)").arg(
           QString::fromStdString(MSBRoster::GetCharacterNames().at(*captain->char_id)));
     }
+    else if (team.roster.no_captain)
+    {
+      label += QStringLiteral(" (%1)").arg(tr("No captain"));
+    }
     // A single & would mark a shortcut key
     label.replace(QLatin1Char('&'), QStringLiteral("&&"));
     connect(m_last_game_menu->addAction(label), &QAction::triggered, this,
@@ -907,6 +956,23 @@ void RosterManagerDialog::SetCaptain(int index, bool captain)
   for (MSBRoster::Player& player : m_roster.players)
     player.captain = false;
   m_roster.players[index].captain = captain;
+  if (captain)
+  {
+    m_roster.no_captain = false;
+    m_roster.logo_and_chemistry_char_id.reset();
+  }
+  UpdateEditor();
+}
+
+void RosterManagerDialog::SetNoCaptain(bool no_captain)
+{
+  m_roster.no_captain = no_captain;
+  m_roster.logo_and_chemistry_char_id.reset();
+  if (no_captain)
+  {
+    for (MSBRoster::Player& player : m_roster.players)
+      player.captain = false;
+  }
   UpdateEditor();
 }
 

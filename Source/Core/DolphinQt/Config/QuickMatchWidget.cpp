@@ -113,9 +113,16 @@ void QuickMatchWidget::UpdateOpponents()
   m_teams[1].lineup->SetOpponent(m_teams[0].lineup->GetRoster());
 }
 
+bool QuickMatchWidget::NeedsCaptain() const
+{
+  return !m_no_captain_allowed && std::ranges::any_of(m_teams, [](const Team& team) {
+    return team.lineup->GetRoster().no_captain;
+  });
+}
+
 std::optional<MSBQuickMatchGameState> QuickMatchWidget::CreateMatch() const
 {
-  if (m_rosters.empty())
+  if (m_rosters.empty() || NeedsCaptain())
     return std::nullopt;
 
   return MSBNewMatch::Create(m_teams[0].lineup->GetRoster(), m_teams[1].lineup->GetRoster(),

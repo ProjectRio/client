@@ -303,6 +303,75 @@ TEST(NetPlayQuickMatch, NeedsAGameModeThatAllowsIt)
   EXPECT_NE(match.GetProblem(), "");
 }
 
+// By the code's own ID. Its version's changes with every update, and its name can too.
+TEST(NetPlayQuickMatch, KnowsWhichGameModesNeedACaptain)
+{
+  const auto parse = [](const std::string& code) {
+    picojson::value value;
+    EXPECT_EQ(picojson::parse(value, R"({"id": 1, "name": "Mode", "tags": [], "gecko_codes": [)" +
+                                         code + "]}"),
+              "");
+    return Tag::convertPicoJsonTagSet(value);
+  };
+  const std::string rest = R"("version": "3.2", "code": "04000000 00000000"})";
+  EXPECT_TRUE(Tag::AllowsNoCaptain(std::nullopt));
+
+  auto mode = parse(R"({"gecko_code_id": 48, "gecko_code_version_id": 900, "name": "New name",)" + rest);
+  ASSERT_TRUE(mode);
+  EXPECT_TRUE(Tag::AllowsNoCaptain(mode));
+
+  mode = parse(R"({"gecko_code_id": 7, "gecko_code_version_id": 48, "name": "No Captain Required",)" +
+               rest);
+  ASSERT_TRUE(mode);
+  EXPECT_FALSE(Tag::AllowsNoCaptain(mode));
+
+  mode = parse("");
+  ASSERT_TRUE(mode);
+  EXPECT_FALSE(Tag::AllowsNoCaptain(mode));
+  EXPECT_FALSE(parse(R"({"gecko_code_version_id": 900, "name": "No ID",)" + rest));
+}
+
+TEST(NetPlayQuickMatch, RefusesNoCaptainIfTheGameModeNeedsOne)
+{
+  MSBRoster::Roster roster = MakeRoster("No captain");
+  roster.players[0].captain = false;
+  roster.players[0].char_id = 20;
+  roster.no_captain = true;
+  roster.logo_and_chemistry_char_id = 0;
+  const std::string json = NetPlay::GetQuickMatchRosterJson(roster);
+  ASSERT_FALSE(json.empty());
+
+  QuickMatch match = MakeReadyMatch();
+  EXPECT_TRUE(match.SetRoster(2, 1, json));
+  EXPECT_TRUE(match.SetReady(1, 0, match.GetRevision(), true));
+  EXPECT_TRUE(match.SetReady(2, 1, match.GetRevision(), true));
+  EXPECT_EQ(match.GetProblem(), "");
+  EXPECT_TRUE(match.CreateMatch());
+
+  // The host changes the Game Mode
+  EXPECT_TRUE(match.SetNoCaptainAllowed(false));
+  EXPECT_FALSE(match.SetNoCaptainAllowed(false));
+  EXPECT_FALSE(AnyReady(match));
+  EXPECT_FALSE(match.NeedsCaptain(0));
+  EXPECT_TRUE(match.NeedsCaptain(1));
+  EXPECT_NE(match.GetProblem().find("Guest"), std::string::npos);
+  EXPECT_TRUE(match.SetReady(1, 0, match.GetRevision(), true));
+  EXPECT_FALSE(match.SetReady(2, 1, match.GetRevision(), true));
+
+  // The players see it too
+  sf::Packet packet;
+  match.Write(packet);
+  QuickMatch read;
+  ASSERT_TRUE(read.Read(packet));
+  EXPECT_FALSE(read.IsNoCaptainAllowed());
+  EXPECT_TRUE(read.NeedsCaptain(1));
+
+  EXPECT_TRUE(match.SetRoster(2, 1, MakeJson("Captain")));
+  EXPECT_TRUE(match.SetReady(1, 0, match.GetRevision(), true));
+  EXPECT_TRUE(match.SetReady(2, 1, match.GetRevision(), true));
+  EXPECT_EQ(match.GetProblem(), "");
+}
+
 TEST(NetPlayQuickMatch, RejectsADamagedPacket)
 {
   sf::Packet full;

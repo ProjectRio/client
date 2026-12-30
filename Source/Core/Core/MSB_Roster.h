@@ -50,6 +50,11 @@ struct Roster
   std::optional<u8> logo;  // Unset leaves the choice to the game.
   std::vector<Player> players = std::vector<Player>(PLAYERS_PER_ROSTER);
 
+  // The team has no captain on purpose. The game still needs one of the captains for the team's logo
+  // and chemistry (its starting stars), but they aren't on the team.
+  bool no_captain = false;
+  std::optional<u8> logo_and_chemistry_char_id;  // Only used if no_captain is set
+
   picojson::object unknown_fields;
 
   // Where the roster was loaded from or last saved. Empty for a new one.
@@ -67,7 +72,10 @@ enum class ProblemType
   DuplicatePosition,    // value = the position
   MissingHands,         // value = how many players
   NoCaptain,
-  CharacterCantCaptain  // value = the character
+  CharacterCantCaptain,  // value = the character
+  // Only for a team with no captain
+  NoLogoAndChemistryCharacter,
+  LogoAndChemistryCharacterOnTeam  // value = the character
 };
 
 struct Problem
@@ -109,6 +117,11 @@ std::optional<std::array<GameTeam, 2>> TeamsFromHud(const std::string& json);
 std::vector<Problem> GetProblems(const Roster& roster);
 // Some game modes don't allow duplicates, so this is worth pointing out but isn't a problem.
 bool HasDuplicateCharacters(const Roster& roster);
+
+// The place in the batting order of the player that the game treats as captain. A team with no captain
+// needs one too, so like the No Captains Gecko code, this picks the first player without captain star
+// moves. The captain gets those for 1 star instead of 2, and this way nobody does.
+size_t GetCaptainIndex(const Roster& roster);
 
 // Moves a player to a position. Whoever is there takes the player's old one.
 void SetPosition(Roster* roster, size_t index, std::optional<u8> position);

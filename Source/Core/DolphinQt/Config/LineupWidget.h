@@ -79,4 +79,5 @@ private:
   QPushButton* m_down_button;
   QPushButton* m_reset_button;
   QPushButton* m_save_button;
+  QLabel* m_no_captain;
 };

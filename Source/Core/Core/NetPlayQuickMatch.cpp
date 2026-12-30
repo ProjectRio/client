@@ -60,6 +60,22 @@ bool QuickMatch::SetAllowed(bool allowed)
   return !allowed && SetEnabled(false);
 }
 
+bool QuickMatch::SetNoCaptainAllowed(bool allowed)
+{
+  if (m_no_captain_allowed == allowed)
+    return false;
+  m_no_captain_allowed = allowed;
+  // The match that's starting was already made
+  if (!m_locked)
+    OnChanged();
+  return true;
+}
+
+bool QuickMatch::NeedsCaptain(size_t side) const
+{
+  return !m_no_captain_allowed && m_sides[side].roster && m_sides[side].roster->no_captain;
+}
+
 bool QuickMatch::SetEnabled(bool enabled)
 {
   if (m_locked || m_enabled == enabled || (enabled && !m_allowed))
@@ -125,7 +141,7 @@ bool QuickMatch::SetRoster(PlayerId sender, u8 side, const std::string& roster_j
 bool QuickMatch::SetReady(PlayerId sender, u8 side, u32 revision, bool ready)
 {
   if (!CanChange(sender, side) || revision != m_revision || m_sides[side].ready == ready ||
-      (ready && !m_sides[side].roster))
+      (ready && (!m_sides[side].roster || NeedsCaptain(side))))
   {
     return false;
   }
@@ -150,6 +166,14 @@ std::string QuickMatch::GetProblem() const
   {
     return fmt::format("{} hasn't chosen a roster for the Quick Match.",
                        !m_sides[0].roster ? name1 : name2);
+  }
+  for (size_t i = 0; i < NUM_SIDES; i++)
+  {
+    if (NeedsCaptain(i))
+    {
+      return fmt::format("This Game Mode needs a captain, and {}'s roster doesn't have one.",
+                         m_sides[i].player_name);
+    }
   }
   if (!m_sides[0].ready && !m_sides[1].ready)
     return fmt::format("{} and {} aren't ready for the Quick Match.", name1, name2);
@@ -186,7 +210,7 @@ std::optional<MSBQuickMatchGameState> QuickMatch::CreateMatch() const
 
 void QuickMatch::Write(sf::Packet& packet) const
 {
-  packet << m_enabled << m_locked << m_revision;
+  packet << m_no_captain_allowed << m_enabled << m_locked << m_revision;
   packet << m_settings.stadium << m_settings.innings << m_settings.star_skills << m_settings.mercy
          << m_settings.player1_is_home;
   for (const Side& side : m_sides)
@@ -199,7 +223,7 @@ void QuickMatch::Write(sf::Packet& packet) const
 bool QuickMatch::Read(sf::Packet& packet)
 {
   QuickMatch match;
-  packet >> match.m_enabled >> match.m_locked >> match.m_revision;
+  packet >> match.m_no_captain_allowed >> match.m_enabled >> match.m_locked >> match.m_revision;
   packet >> match.m_settings.stadium >> match.m_settings.innings >> match.m_settings.star_skills >>
       match.m_settings.mercy >> match.m_settings.player1_is_home;
   for (Side& side : match.m_sides)

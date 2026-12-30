@@ -319,6 +319,55 @@ TEST(MSBRoster, ReportsProblems)
                 {ProblemType::CharacterCantCaptain, NON_CAPTAIN}}));
 }
 
+TEST(MSBRoster, CanHaveNoCaptain)
+{
+  using Problems = std::vector<MSBRoster::Problem>;
+  MSBRoster::Roster roster = CompleteRoster();
+  EXPECT_EQ(MSBRoster::ToJson(roster).find("No Captain"), std::string::npos);
+  EXPECT_EQ(MSBRoster::GetCaptainIndex(roster), 1u);
+
+  roster.players[1].captain = false;
+  roster.no_captain = true;
+  EXPECT_EQ(MSBRoster::GetProblems(roster), (Problems{{ProblemType::NoLogoAndChemistryCharacter}}));
+  roster.logo_and_chemistry_char_id = NON_CAPTAIN;
+  EXPECT_EQ(MSBRoster::GetProblems(roster),
+            (Problems{{ProblemType::CharacterCantCaptain, NON_CAPTAIN}}));
+  roster.logo_and_chemistry_char_id = YOSHI;
+  EXPECT_EQ(MSBRoster::GetProblems(roster),
+            (Problems{{ProblemType::LogoAndChemistryCharacterOnTeam, YOSHI}}));
+  roster.logo_and_chemistry_char_id = 9;
+  EXPECT_EQ(MSBRoster::GetProblems(roster), Problems{});
+  EXPECT_EQ(MSBRoster::GetCaptainIndex(roster), 7u);
+
+  std::string error;
+  const auto loaded = MSBRoster::FromJson(MSBRoster::ToJson(roster), &error);
+  ASSERT_TRUE(loaded) << error;
+  EXPECT_TRUE(loaded->no_captain);
+  EXPECT_EQ(loaded->logo_and_chemistry_char_id, 9);
+  EXPECT_TRUE(loaded->unknown_fields.empty());
+
+  // Can't be both
+  roster.players[1].captain = true;
+  EXPECT_FALSE(MSBRoster::FromJson(MSBRoster::ToJson(roster), &error));
+}
+
+// The game marks someone as captain even if the team doesn't have one
+TEST(MSBRoster, NoticesAStandInCaptainInTheHud)
+{
+  std::string hud = Hud(HUD_PLAYER);
+  const std::string captain = "\"CharID\": 1,";
+  const size_t place = hud.find(captain);
+  ASSERT_NE(place, std::string::npos);
+  hud.replace(place, captain.size(), "\"CharID\": 7,");
+  const auto teams = MSBRoster::TeamsFromHud(hud);
+  ASSERT_TRUE(teams);
+  const MSBRoster::Roster& roster = (*teams)[0].roster;
+  EXPECT_TRUE(roster.no_captain);
+  EXPECT_FALSE(roster.players[1].captain);
+  EXPECT_EQ(ProblemTypes(roster),
+            (std::vector{ProblemType::NoName, ProblemType::NoLogoAndChemistryCharacter}));
+}
+
 TEST(MSBRoster, NoticesDuplicateCharacters)
 {
   MSBRoster::Roster roster = CompleteRoster();

@@ -9,6 +9,7 @@
 
 #include "Common/Logging/Log.h"
 #include "Core/GeckoCode.h"
+#include "Core/MSB_Roster.h"
 
 bool menuInputRestrictionEnabled = true; // set by the HUD loader; see header.
 
@@ -424,6 +425,18 @@ uint8_t CaptainOrderLoc(const char* teamName, const std::optional<uint8_t>& capt
     return FALLBACK;
 }
 
+// The captain whose logo and chemistry the team uses. A HUD file from a team with no captain marks
+// another player as captain instead, and the game never finishes loading with them as one. The logo
+// tells who it was: each captain has four, in this order.
+uint8_t CaptainCharacter(uint32_t captain, const std::optional<uint32_t>& logo)
+{
+    if (captain <= 0x35 && MSBRoster::CanBeCaptain(static_cast<uint8_t>(captain)))
+        return static_cast<uint8_t>(captain);
+    constexpr uint8_t LOGO_CAPTAINS[12] = {0, 1, 4, 5, 6, 17, 10, 11, 2, 3, 9, 19};
+    const uint32_t group = logo.value_or(0) / 4;
+    return LOGO_CAPTAINS[group < 12 ? group : 0];
+}
+
 // Fill the payload from the HUD game state. Every field is written, so no
 // placeholder value from the template can leak into the generated code.
 bool BuildPayload(const MSBQuickMatchGameState& state, PayloadImage& payload)
@@ -475,8 +488,8 @@ bool BuildPayload(const MSBQuickMatchGameState& state, PayloadImage& payload)
     NaturalOrder(state.homePositionByBattingOrder, homeBatterLoc, homeNatural);
 
     // ---- BootMatchSpec ------------------------------------------------------
-    payload[SPEC_CAPTAIN + 0] = FieldOr("captainCharacterP1", state.captainCharacterP1, 0x35, 0);
-    payload[SPEC_CAPTAIN + 1] = FieldOr("captainCharacterP2", state.captainCharacterP2, 0x35, 0);
+    payload[SPEC_CAPTAIN + 0] = CaptainCharacter(*state.captainCharacterP1, state.logoP1);
+    payload[SPEC_CAPTAIN + 1] = CaptainCharacter(*state.captainCharacterP2, state.logoP2);
 
     // The roster (rosterCharID) and positionSwapMapping are staged in the game's
     // native DRAFT-slot order so the on-field defense is built correctly. If the

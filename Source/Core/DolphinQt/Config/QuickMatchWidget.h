@@ -29,7 +29,12 @@ public:
   void ReloadRosters();
   bool HasRosters() const { return !m_rosters.empty(); }
 
-  // Returns nullopt if there's no roster to play with.
+  // Whether the Game Mode lets a team have no captain
+  void SetNoCaptainAllowed(bool allowed) { m_no_captain_allowed = allowed; }
+  // Whether a team has no captain and the Game Mode doesn't allow it
+  bool NeedsCaptain() const;
+
+  // Returns nullopt if there's no roster to play with, or if NeedsCaptain().
   std::optional<MSBQuickMatchGameState> CreateMatch() const;
 
 signals:
@@ -48,6 +53,7 @@ private:
   void UpdateOpponents();
 
   std::vector<MSBRoster::Roster> m_rosters;
+  bool m_no_captain_allowed = true;
 
   std::array<Team, 2> m_teams;  // Player 1 and player 2
   MatchSettingsWidget* m_settings;

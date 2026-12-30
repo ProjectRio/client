@@ -47,12 +47,12 @@ void FillTeam(const MSBRoster::Roster& roster, const TeamFields& team)
     team.batting_hands[position] = player.batting_hand;
     team.fielding_hands[position] = player.fielding_hand;
     team.superstars[position] = player.superstar ? 1 : 0;
-    if (player.captain)
-    {
-      team.captain_character = *player.char_id;
-      team.captain_position = position;
-    }
   }
+
+  const MSBRoster::Player& captain = roster.players[MSBRoster::GetCaptainIndex(roster)];
+  team.captain_character =
+      roster.no_captain ? *roster.logo_and_chemistry_char_id : *captain.char_id;
+  team.captain_position = *captain.fielding_position;
 
   if (roster.logo)
     team.logo = *roster.logo;
