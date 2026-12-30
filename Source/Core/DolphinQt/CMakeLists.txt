@@ -358,6 +358,8 @@ add_executable(dolphin-emu
   Resources.h
   RiivolutionBootWidget.cpp
   RiivolutionBootWidget.h
+  RioCodeUpdater.cpp
+  RioCodeUpdater.h
   SearchBar.cpp
   SearchBar.h
   Settings.cpp

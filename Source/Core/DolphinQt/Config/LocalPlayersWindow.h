@@ -6,13 +6,14 @@
 #include <QDialog>
 
 class QDialogButtonBox;
+class GameListModel;
 class LocalPlayersWidget;
 
 class LocalPlayersWindow final : public QDialog
 {
   Q_OBJECT
 public:
-  explicit LocalPlayersWindow(QWidget* parent);
+  explicit LocalPlayersWindow(const GameListModel& game_list_model, QWidget* parent);
 
   // Call when the saved rosters changed, or when a netplay lobby closed
   void UpdateQuickMatch();

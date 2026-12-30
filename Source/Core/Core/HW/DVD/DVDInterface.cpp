@@ -23,6 +23,7 @@
 #include "Core/AchievementManager.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/SessionSettings.h"
+#include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/DolphinAnalytics.h"
 #include "Core/HW/AudioInterface.h"
@@ -431,6 +432,9 @@ void DVDInterface::InsertDiscCallback(Core::System& system, u64 userdata, s64 cy
 {
   auto& di = system.GetDVDInterface();
   std::unique_ptr<DiscIO::VolumeDisc> new_disc = DiscIO::CreateDisc(di.m_disc_path_to_insert);
+
+  // Only the disc that was booted has been checked. Hashing this one would freeze the game.
+  Core::SetRunningGameHash(std::nullopt);
 
   if (new_disc)
     di.SetDisc(std::move(new_disc), {});

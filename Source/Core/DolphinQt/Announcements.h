@@ -44,6 +44,10 @@ public:
   // on top of the update prompt.
   void OnUpdateCheckFinished();
 
+  // Shows a message from this client in the same popup, waiting its turn like the others. The body
+  // is Markdown.
+  void ShowNotice(const QString& title, const QString& body);
+
 private:
   void OnFetched(const QByteArray& json);
   void ShowNextWhenIdle();

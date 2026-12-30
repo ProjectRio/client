@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -63,6 +64,7 @@
 #include "Core/IOS/Uids.h"
 #include "Core/NetPlayClient.h"  //for NetPlayUI
 #include "Core/NetPlayCommon.h"
+#include "Core/RioGeckoCodes.h"
 #include "Core/SyncIdentifier.h"
 #include "Core/LocalPlayersConfig.h"
 
@@ -92,6 +94,29 @@ namespace NetPlay
 {
 static std::mutex crit_netplay_server;
 static NetPlayServer* netplay_server = nullptr;
+
+struct NetPlayServer::CodeCheck
+{
+  CodeCheck(int tagset_id, std::vector<int> current)
+      : new_version_ids(std::async(std::launch::async, [this, tagset_id, ids = std::move(current)] {
+          std::optional<std::vector<int>> newest =
+              Gecko::FetchGameModeVersions(tagset_id, cancelled);
+          // Don't switch to codes that the players couldn't download
+          if (newest && (std::ranges::is_permutation(*newest, ids) ||
+                         !Gecko::FetchGeckoCodeVersions(*newest, cancelled)))
+          {
+            newest.reset();
+          }
+          return newest;
+        }))
+  {
+  }
+  ~CodeCheck() { cancelled = true; }
+
+  std::atomic<bool> cancelled = false;
+  // Empty if there's nothing to switch to. Last, because destroying it waits for the check to stop
+  std::future<std::optional<std::vector<int>>> new_version_ids;
+};
 
 NetPlayServer::~NetPlayServer()
 {
@@ -266,6 +291,7 @@ void NetPlayServer::SetupIndex()
 void NetPlayServer::ThreadFunc()
 {
   INFO_LOG_FMT(NETPLAY, "NetPlayServer starting.");
+  bool was_running = false;
 
   while (m_do_loop)
   {
@@ -314,6 +340,12 @@ void NetPlayServer::ThreadFunc()
       INFO_LOG_FMT(NETPLAY, "Processing async queue event done.");
       m_async_queue.Pop();
     }
+
+    if (was_running && !m_is_running)
+      StartCodeCheck();
+    was_running = m_is_running;
+    FinishCodeCheck();
+
     if (net > 0)
     {
       switch (netEvent.type)
@@ -356,6 +388,10 @@ void NetPlayServer::ThreadFunc()
 
             ClearPeerPlayerId(netEvent.peer);
             enet_peer_disconnect_later(netEvent.peer, 0);
+          }
+          else
+          {
+            StartCodeCheck();
           }
         }
         else
@@ -448,6 +484,9 @@ static void SendSyncIdentifier(sf::Packet& spac, const SyncIdentifier& sync_iden
 
   for (const u8& x : sync_identifier.sync_hash)
     spac << x;
+  for (const u8& x : sync_identifier.rio_game_hash)
+    spac << x;
+  spac << sync_identifier.rio_game_is_checking;
 }
 
 // called from ---NETPLAY--- thread
@@ -518,8 +557,7 @@ ConnectionError NetPlayServer::OnConnect(ENetPeer* incoming_connection, sf::Pack
   }
 
   // send Game Mode state
-  int tagset_id = m_tagset_id.has_value() ? m_tagset_id.value() : 0;
-  SendResponseToPlayer(new_player, MessageID::GameMode, m_tagset_id.has_value(), tagset_id);
+  Send(new_player.socket, MakeGameModePacket());
 
   // send night stadium state
   SendResponseToPlayer(new_player, MessageID::NightStadium, m_current_night_value);
@@ -986,6 +1024,7 @@ void NetPlayServer::FinishFastResetHUDSyncIfReady()
 void NetPlayServer::SetTagSet(const std::optional<Tag::TagSet>& tagset)
 {
   m_tagset_id = tagset ? std::make_optional(tagset->id) : std::nullopt;
+  m_gecko_code_version_ids = tagset ? tagset->gecko_code_version_ids() : std::vector<int>{};
   {
     std::lock_guard lkq(m_crit.quick_match);
     if (m_quick_match.SetAllowed(Tag::AllowsQuickMatch(tagset)))
@@ -993,13 +1032,54 @@ void NetPlayServer::SetTagSet(const std::optional<Tag::TagSet>& tagset)
   }
 
   // tell clients about the new value
-  int temp_tagset_id = m_tagset_id.has_value() ? m_tagset_id.value() : 0;
+  SendAsyncToClients(MakeGameModePacket());
+}
+
+// called from ---NETPLAY--- thread
+void NetPlayServer::StartCodeCheck()
+{
+  if (m_tagset_id && !m_code_check)
+    m_code_check = std::make_unique<CodeCheck>(*m_tagset_id, m_gecko_code_version_ids);
+}
+
+// called from ---NETPLAY--- thread
+void NetPlayServer::FinishCodeCheck()
+{
+  if (!m_code_check || m_code_check->new_version_ids.wait_for(std::chrono::seconds{0}) !=
+                           std::future_status::ready)
+  {
+    return;
+  }
+
+  std::lock_guard lkg(m_crit.game);
+  // If the start is called off, the players still need the new versions
+  if (m_start_pending)
+    return;
+
+  std::optional<std::vector<int>> new_version_ids = m_code_check->new_version_ids.get();
+  m_code_check.reset();
+  // There's another check when the game ends
+  if (!new_version_ids || m_is_running)
+    return;
+
+  // StartGame waits for each player to say that they have the new versions
+  std::lock_guard lkp(m_crit.players);
+  for (auto& [pid, player] : m_players)
+    player.game_status = SyncIdentifierComparison::Unknown;
+  m_gecko_code_version_ids = std::move(*new_version_ids);
+  SendToClients(MakeGameModePacket());
+}
+
+sf::Packet NetPlayServer::MakeGameModePacket() const
+{
   sf::Packet spac;
   spac << MessageID::GameMode;
   spac << m_tagset_id.has_value();
-  spac << temp_tagset_id;
-
-  SendAsyncToClients(std::move(spac));
+  spac << m_tagset_id.value_or(0);
+  spac << static_cast<u32>(m_gecko_code_version_ids.size());
+  for (const int id : m_gecko_code_version_ids)
+    spac << id;
+  return spac;
 }
 
 void NetPlayServer::SetHostInputAuthority(const bool enable)
@@ -2115,6 +2195,36 @@ bool NetPlayServer::StartGame()
   m_timebase_by_frame.clear();
   m_desync_detected = false;
   std::lock_guard lkg(m_crit.game);
+
+  // The host's copy can change or disappear after the lobby's own check
+  const auto game = m_dialog->FindGameFile(m_selected_game_identifier);
+  if (!game)
+  {
+    m_dialog->AppendChat(Common::GetStringT("Selected game doesn't exist in game list!"));
+    m_dialog->OnGameStartAborted();
+    m_start_pending = false;
+    UnlockQuickMatch();
+    return false;
+  }
+
+  // The game mode's codes can change after the lobby's own check too
+  if (m_tagset_id)
+  {
+    std::lock_guard lkp(m_crit.players);
+    if (!std::ranges::all_of(m_players, [](const auto& player) {
+          return player.second.game_status == SyncIdentifierComparison::SameGame;
+        }))
+    {
+      m_dialog->AppendChat(Common::GetStringT(
+          "Not everyone has the newest version of the game mode's codes yet. Try again in a "
+          "moment."));
+      m_dialog->OnGameStartAborted();
+      m_start_pending = false;
+      UnlockQuickMatch();
+      return false;
+    }
+  }
+
   // only used as an identifier, not time value, so truncation is fine
   m_current_game = static_cast<u32>(Common::Timer::NowMs());
 
@@ -2127,8 +2237,8 @@ bool NetPlayServer::StartGame()
 
   const sf::Uint64 initial_rtc = GetInitialNetPlayRTC();
 
-  const std::string region = Config::GetDirectoryForRegion(
-      Config::ToGameCubeRegion(m_dialog->FindGameFile(m_selected_game_identifier)->GetRegion()));
+  const std::string region =
+      Config::GetDirectoryForRegion(Config::ToGameCubeRegion(game->GetRegion()));
 
   // load host's GC SRAM
   SConfig::GetInstance().m_strSRAM = File::GetUserPath(F_GCSRAM_IDX);

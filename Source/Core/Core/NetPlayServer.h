@@ -77,6 +77,7 @@ public:
 
   void AdjustPadBufferSize(unsigned int size);
   void SetHostInputAuthority(bool enable);
+  // Everyone uses these versions of the game mode's codes, until a check finds newer ones
   void SetTagSet(const std::optional<Tag::TagSet>& tagset);
 
   void AdjustNightStadium(bool is_night);
@@ -228,7 +229,15 @@ private:
   bool m_fast_reset_hud_sync_active = false;
   std::set<PlayerId> m_fast_reset_hud_pending;
   std::map<PlayerId, FastResetHUDReport> m_fast_reset_hud_reports;
+  sf::Packet MakeGameModePacket() const;
+  // Gets the newest versions of the game mode's codes from Rio Web, and has everyone switch to them
+  // if they're not the ones in use.
+  void StartCodeCheck();
+  void FinishCodeCheck();
   std::optional<int> m_tagset_id = std::nullopt;
+  std::vector<int> m_gecko_code_version_ids;
+  struct CodeCheck;
+  std::unique_ptr<CodeCheck> m_code_check;  // Only the netplay thread uses it
 
   QuickMatch m_quick_match;
 

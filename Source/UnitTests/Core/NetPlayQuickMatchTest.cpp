@@ -238,9 +238,9 @@ TEST(NetPlayQuickMatch, NeedsAGameModeThatAllowsIt)
   Tag::Tag allowed;
   allowed.id = 428;
   EXPECT_TRUE(Tag::AllowsQuickMatch(std::nullopt));
-  EXPECT_FALSE(Tag::AllowsQuickMatch(Tag::TagSet(1, "Mode", {})));
-  EXPECT_FALSE(Tag::AllowsQuickMatch(Tag::TagSet(1, "Mode", {other})));
-  EXPECT_TRUE(Tag::AllowsQuickMatch(Tag::TagSet(1, "Mode", {other, allowed})));
+  EXPECT_FALSE(Tag::AllowsQuickMatch(Tag::TagSet(1, "Mode", {}, {})));
+  EXPECT_FALSE(Tag::AllowsQuickMatch(Tag::TagSet(1, "Mode", {other}, {})));
+  EXPECT_TRUE(Tag::AllowsQuickMatch(Tag::TagSet(1, "Mode", {other, allowed}, {})));
 
   QuickMatch match;
   EXPECT_FALSE(match.SetAllowed(false));

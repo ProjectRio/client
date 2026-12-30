@@ -24,6 +24,7 @@ class QPushButton;
 namespace Gecko
 {
 class GeckoCode;
+struct RioCodeRecord;
 }
 
 class GeckoCodeWidget : public QWidget
@@ -58,6 +59,7 @@ private:
   void EditCode();
   void RemoveCode();
   void DownloadCodes();
+  void DownloadRioCodes();
   void SaveCodes();
   void SortAlphabetically();
   void SortEnabledCodesFirst();
@@ -75,6 +77,7 @@ private:
 #endif  // USE_RETRO_ACHIEVEMENTS
   QLineEdit* m_search_box;
   QListWidget* m_code_list;
+  QLabel* m_rio_note;
   QLabel* m_name_label;
   QLabel* m_creator_label;
   QTextEdit* m_code_description;
@@ -84,5 +87,6 @@ private:
   QPushButton* m_remove_code;
   QPushButton* m_download_codes;
   std::vector<Gecko::GeckoCode> m_gecko_codes;
+  std::vector<Gecko::RioCodeRecord> m_rio_records;
   bool m_restart_required;
 };

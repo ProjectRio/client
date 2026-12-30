@@ -227,13 +227,6 @@ jobs:
         uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4.9.1
         with:
           python-version: "3.11"
-      - name: "Cache Homebrew downloads"
-        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
-        with:
-          path: ~/Library/Caches/Homebrew
-          key: ${{ runner.os }}-${{ matrix.arch }}-brew-${{ hashFiles('.github/workflows/main.yml') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ matrix.arch }}-brew-
       - name: "Cache ccache"
         uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
@@ -241,68 +234,24 @@ jobs:
           key: ${{ runner.os }}-${{ matrix.arch }}-ccache-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-${{ matrix.arch }}-ccache-
-      - name: "Install prerequisites"
+      - name: "Install ccache"
+        shell: bash
+        # Nothing comes from Homebrew. The build tools are on the image, and the app doesn't use
+        # Homebrew's libraries (see build-mac.sh). Homebrew also no longer has Intel packages, so it
+        # would compile them from source for hours. ccache's own release works on both chips.
+        run: |
+          CCACHE_VERSION=4.14.4
+          CCACHE_SHA256=de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
+          curl -fsSL -o "$RUNNER_TEMP/ccache.tar.gz" \
+            "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/ccache-${CCACHE_VERSION}-darwin.tar.gz"
+          echo "${CCACHE_SHA256}  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/ccache-${CCACHE_VERSION}-darwin" >> "$GITHUB_PATH"
+      - name: "Install Qt"
         shell: bash
         run: |
-          export HOMEBREW_NO_AUTO_UPDATE=1
-
-          # Qt doesn't come from Homebrew. Both chips use Qt's official 6.12.1 build, installed by
-          # the next step; it's a universal build, so one download covers arm64 and x86_64. 6.12.1
-          # is the first Qt that draws item-view checkboxes (the Gecko, AR and Patches lists) on
-          # macOS 27 (QTBUG-150017), and the official build doesn't depend on which formulae the
-          # image's Homebrew snapshot has. Any Homebrew Qt on the image is removed so it can't end
-          # up in the bundle.
-          #
-          # Intel used to install a pinned Homebrew qtbase 6.11.0 from a local tap. Homebrew no
-          # longer publishes Intel bottles for most new versions, and from a local tap brew can't
-          # find homebrew-core's bottle either, so that compiled Qt and its build tools (cmake,
-          # python, meson, ...) from source and took well over an hour. The 6.11.1 fullscreen
-          # 4:3-snap regression that pin avoided is handled in the client
-          # (QT_MAC_NO_CONTAINER_LAYER in DolphinQt/Main.cpp).
-          brew uninstall --ignore-dependencies qt qtsvg qtbase 2>/dev/null || true
-          DEPS=(ccache ffmpeg libpng pkgconfig libao sound-touch hidapi icu4c)
-          if [ "${{ matrix.arch }}" = "x86_64" ]; then
-            # Homebrew stopped building bottles for Intel in September 2026, so a brew install
-            # here compiles the formula and every outdated dependency from source: ccache alone
-            # pulls in llvm, rust and python, far past the job's time limit. So Intel installs
-            # nothing from Homebrew. The build doesn't need most of the list: soundtouch and PNG
-            # come from Externals/, hidapi falls back to Externals/, nothing uses icu4c or libao,
-            # and pkg-config is on the image. Without ffmpeg the Intel build has no AVI frame dumps.
-            DEPS=()
-            # ccache's official release is a universal binary.
-            CCACHE_VERSION=4.14.4
-            CCACHE_SHA256=de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
-            curl -fsSL -o "$RUNNER_TEMP/ccache.tar.gz" \
-              "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/ccache-${CCACHE_VERSION}-darwin.tar.gz"
-            echo "${CCACHE_SHA256}  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c -
-            tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP"
-            sudo install -m 755 "$RUNNER_TEMP/ccache-${CCACHE_VERSION}-darwin/ccache" /usr/local/bin/ccache
-            ccache --version | head -1
-          fi
-
-          # The runner image ships openssl@3 linked, and the dependencies can pull in openssl@4.
-          # Both can be installed, but only one can own the `openssl` command, and brew fails the
-          # install rather than replace the link. Rio doesn't use the command, so drop openssl@3's
-          # links; its libraries stay installed for the tools on the image that use them. If brew
-          # upgrades openssl@3 during the install, that links it again, so on a failure give the
-          # command to openssl@4 and run the install once more. A real failure still fails the retry.
-          if [ "${#DEPS[@]}" -gt 0 ]; then
-            brew unlink openssl@3 || true
-            if ! brew install "${DEPS[@]}"; then
-              brew unlink openssl@3 || true
-              brew link --overwrite openssl@4 || true
-              brew install "${DEPS[@]}"
-            fi
-          fi
-          brew unlink fmt || true
-      - name: "Install Qt 6.12.1"
-        shell: bash
-        run: |
-          # Qt's official macOS build (universal, so the same download serves both chips).
-          # build-mac.sh builds against the folder in QT_PATH instead of Homebrew's Qt.
-          python -m pip install --disable-pip-version-check "aqtinstall==3.3.0"
-          python -m aqt install-qt mac desktop 6.12.1 clang_64 --outputdir "$RUNNER_TEMP/Qt"
-          echo "QT_PATH=$RUNNER_TEMP/Qt/6.12.1/macos" >> "$GITHUB_ENV"
+          QT=$(Tools/install-mac-qt.sh "$RUNNER_TEMP/Qt")
+          echo "QT_PATH=${QT}" >> "$GITHUB_ENV"
       - name: "Build ${{ matrix.arch }}"
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -314,20 +263,15 @@ jobs:
           export CCACHE_DIR="$HOME/.ccache"
           export CCACHE_MAXSIZE=2G
           ccache --zero-stats
-          ./build-mac.sh release
+          ./build-mac.sh ${{ matrix.arch }}
           ccache --show-stats
       - name: "Package"
         shell: bash
         working-directory: ${{ github.workspace }}
         run: |
           FILE_NAME=${{ env.CURR_DATE }}-${{ env.GIT_HASH }}-${{ env.GIT_TAG }}-${{ matrix.artifact_name }}.zip
-          mkdir artifact
-          cd ./build/Binaries/
-          # Both bundles have to be in here: the updater lives beside ProjectRio.app, and the
-          # auto-updater unpacks this archive straight over the directory containing them.
-          # -y keeps symlinks as symlinks, which the Qt framework layout depends on.
-          zip -ry "${FILE_NAME}" "ProjectRio.app" "Project Rio Updater.app"
-          mv "${FILE_NAME}" ../../artifact/
+          # Also unpacks the zip again and checks it. Tools/release-mac.sh packs with this too.
+          Tools/package-mac.sh "artifact/${FILE_NAME}" ${{ matrix.arch }}
       - name: "Publish"
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -372,7 +316,14 @@ jobs:
   # "Release requirements"). Nothing reaches users until someone reviews the draft and publishes it.
   release:
     name: "Draft release"
-    if: startsWith(github.ref, 'refs/tags/')
+    # GitHub often has no Apple silicon Mac free and drops that build, which used to mean no draft at
+    # all. So this doesn't ask for the macOS jobs to pass: "Collect release assets" stops if the
+    # Intel build is missing, and only warns about the Apple silicon one, which a maintainer can add
+    # with Tools/release-mac.sh. always() is what lets this run after a job that didn't pass.
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/') &&
+      needs.windows.result == 'success' && needs.linux.result == 'success' &&
+      needs.steamOS.result == 'success'
     needs: [windows, linux, macOS, steamOS]
     runs-on: ubuntu-latest
     permissions:
@@ -457,7 +408,12 @@ jobs:
           }
           one '*ProjectRio-Windows.zip'       Project_Rio_Windows.zip
           one '*ProjectRio-Windows.exe'       Project_Rio_Windows_Installer.exe
-          one '*ProjectRio-macOS-arm64.zip'   Project_Rio_macOS-Apple_silicon.zip
+          if [ -n "$(find dl -type f -name '*ProjectRio-macOS-arm64.zip')" ]; then
+            one '*ProjectRio-macOS-arm64.zip' Project_Rio_macOS-Apple_silicon.zip
+          else
+            # Tools/sign-release.py won't sign a release without it.
+            echo "::warning::No Apple silicon build. Add it to the draft with: Tools/release-mac.sh ${GITHUB_REF_NAME} --upload"
+          fi
           one '*ProjectRio-macOS-x86_64.zip'  Project_Rio_macOS-Intel.zip
           one '*.AppImage'                    Project_Rio_Linux.AppImage
           one '*.flatpak'                     Project_Rio_SteamOS.flatpak
@@ -468,8 +424,7 @@ jobs:
         run: |
           python3 Tools/check-no-test-key.py Source/Core/UpdaterCommon/UpdateKeys.h \
             release/Project_Rio_Windows.zip \
-            release/Project_Rio_macOS-Apple_silicon.zip \
-            release/Project_Rio_macOS-Intel.zip
+            release/Project_Rio_macOS-*.zip
       - name: "Create draft release"
         env:
           GH_TOKEN: ${{ github.token }}
