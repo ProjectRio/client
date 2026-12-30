@@ -200,6 +200,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
         m_game_info.netplay_opponent_alias = m_state.m_netplay_opponent_alias;
         m_game_info.tag_set_id =
             m_state.m_netplay_session ? m_state.tag_set_id_netplay : m_state.tag_set_id_local;
+        m_game_info.gecko_code_version_ids = Gecko::GetLoadedVersionIds();
 
         m_game_info.game_id = generateGameID();
 
@@ -1089,6 +1090,9 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
         tag_set_id_str = std::to_string(m_game_info.tag_set_id.value());
     }
     json_stream << "  \"TagSetID\": " << tag_set_id_str << ",\n";
+    // Without a game mode the codes are the player's own, which Rio Web doesn't know
+    json_stream << "  \"Gecko Code Versions\": " << (m_game_info.tag_set_id.has_value() ?
+        fmt::format("[{}]", fmt::join(m_game_info.gecko_code_version_ids, ", ")) : "null") << ",\n";
     json_stream << "  \"Netplay\": " << std::to_string(m_game_info.netplay) << ",\n";
     json_stream << "  \"Loaded from HUD\": " << std::to_string(m_game_info.fastResetFromHUD) << ",\n";
     json_stream << "  \"StadiumID\": " << decode("Stadium", m_game_info.stadium, inDecode) << ",\n";

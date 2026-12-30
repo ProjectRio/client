@@ -571,7 +571,7 @@ void NetPlaySetupDialog::UpdateGameModeDescription()
     return;
   }
 
-  std::vector<std::string> tags = selected_tagset.value().tag_names_vector();
+  std::vector<std::string> tags = selected_tagset.value().rule_names_vector();
   std::string tags_string = "\nRules:\n";
   for (auto& tag : tags)
   {

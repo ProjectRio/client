@@ -8,6 +8,7 @@
 #include <cstring>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <span>
@@ -68,6 +69,7 @@
 #include "Core/Movie.h"
 #include "Core/NetPlayCommon.h"
 #include "Core/PowerPC/PowerPC.h"
+#include "Core/RioGeckoCodes.h"
 #include "Core/SyncIdentifier.h"
 #include "Core/System.h"
 #include "DiscIO/Blob.h"
@@ -94,6 +96,23 @@ using namespace WiimoteCommon;
 static std::mutex crit_netplay_client;
 static NetPlayClient* netplay_client = nullptr;
 static bool s_si_poll_batching = false;
+
+struct NetPlayClient::CodeFetch
+{
+  CodeFetch(Tag::TagSet tagset_, std::vector<int> version_ids)
+      : tagset(std::move(tagset_)),
+        codes(std::async(std::launch::async, [this, ids = std::move(version_ids)] {
+          return Gecko::FetchGeckoCodeVersions(ids, cancelled);
+        }))
+  {
+  }
+  ~CodeFetch() { cancelled = true; }
+
+  Tag::TagSet tagset;
+  std::atomic<bool> cancelled = false;
+  // Last, because destroying it waits for the fetch to stop
+  std::future<std::optional<std::vector<Tag::GeckoCode>>> codes;
+};
 
 // called from ---GUI--- thread
 NetPlayClient::~NetPlayClient()
@@ -1630,27 +1649,92 @@ void NetPlayClient::OnGameModeMsg(sf::Packet& packet)
   int tagset_id;
   packet >> exists;
   packet >> tagset_id;
+  u32 version_count = 0;
+  packet >> version_count;
+  std::vector<int> version_ids;
+  for (int id; version_ids.size() < version_count && packet >> id;)
+    version_ids.push_back(id);
 
+  // It could still be set from the last lobby
+  if (!m_received_game_mode)
+    Core::SetTagSet(std::nullopt, true);
   m_game_mode_active = exists;
   m_received_game_mode = true;
+  m_code_fetch.reset();
   // Joining by room code can land in a game mode we don't have.
   m_missing_game_mode = exists && (!TagSetMap || !TagSetMap->count(tagset_id));
-  SendGameStatus();
   if (m_missing_game_mode)
   {
+    SendGameStatus();
     m_dialog->AppendChat(fmt::format(
         "ERROR: You don't have the host's game mode (ID {}). Please leave this lobby.", tagset_id));
-    Core::SetTagSet(std::nullopt, true);
     return;
   }
 
   std::optional<Tag::TagSet> current_tagset =
       exists ? std::optional<Tag::TagSet>{TagSetMap->at(tagset_id)} : std::nullopt;
 
+  // If a code was fixed after a player opened netplay, they have a different version of it than the
+  // others, and the game would desync. Everyone plays with the host's.
+  if (exists && current_tagset->gecko_code_version_ids() != version_ids)
+  {
+    m_code_fetch = std::make_unique<CodeFetch>(std::move(*current_tagset), std::move(version_ids));
+    SendGameStatus();
+    return;
+  }
+
+  SendGameStatus();
+  UseGameMode(std::move(current_tagset));
+}
+
+// called from ---NETPLAY--- thread
+void NetPlayClient::OnCodesFetched()
+{
+  const std::unique_ptr<CodeFetch> fetch = std::move(m_code_fetch);
+  std::optional<std::vector<Tag::GeckoCode>> codes = fetch->codes.get();
+  m_missing_game_mode = !codes.has_value();
+  if (codes)
+  {
+    fetch->tagset.gecko_codes = std::move(*codes);
+    UseGameMode(std::move(fetch->tagset));
+  }
+  else
+  {
+    m_dialog->AppendChat(
+        Common::GetStringT("ERROR: You have different versions of this game mode's codes than the "
+                           "host, and the host's couldn't be downloaded. Please leave this lobby "
+                           "and open netplay again."));
+  }
+  // Only now, so that the host can't start before this player has the codes
+  SendGameStatus();
+}
+
+void NetPlayClient::UseGameMode(std::optional<Tag::TagSet> current_tagset)
+{
+  const std::optional<Tag::TagSet> previous = Core::GetActiveTagSet(true);
+  if (previous && current_tagset && previous->id == current_tagset->id)
+  {
+    // The host found newer codes for the game mode that this lobby was already in
+    std::string message = Common::GetStringT("This game mode's codes were updated.");
+    for (const Tag::GeckoCode& code : current_tagset->gecko_codes)
+    {
+      if (std::ranges::none_of(previous->gecko_codes, [&](const Tag::GeckoCode& old) {
+            return old.version_id == code.version_id;
+          }))
+      {
+        message += fmt::format("\n{} {}", code.name, code.version);
+      }
+    }
+    Core::SetTagSet(std::move(current_tagset), true);
+    m_dialog->AppendChat(message);
+    return;
+  }
+
+  const bool exists = current_tagset.has_value();
   std::string mode = exists ? current_tagset.value().name : "none";
   std::string description = exists ? current_tagset.value().description() : "No Description";
   std::vector<std::string> tags =
-      exists ? current_tagset.value().tag_names_vector() :
+      exists ? current_tagset.value().rule_names_vector() :
           std::vector<std::string>{"none"};
 
   Core::SetTagSet(std::move(current_tagset), true);
@@ -2041,6 +2125,12 @@ void NetPlayClient::ThreadFunc()
 
     if (m_game_status_requested.exchange(false))
       SendGameStatus();
+
+    if (m_code_fetch &&
+        m_code_fetch->codes.wait_for(std::chrono::seconds{0}) == std::future_status::ready)
+    {
+      OnCodesFetched();
+    }
 
     // run auto golf mode stuff here
     if (Core::IsRunning() && m_is_running.IsSet())  // redundancy
@@ -3115,6 +3205,8 @@ void NetPlayClient::SendGameStatus()
   }
   if (m_missing_game_mode)
     result = SyncIdentifierComparison::DifferentGame;
+  else if (m_code_fetch && result != SyncIdentifierComparison::DifferentGame)
+    result = SyncIdentifierComparison::Unknown;
 
   packet << result;
   Send(packet);

@@ -95,6 +95,7 @@ void Resources::Init()
 
   m_misc.append(GetResourceIcon("nobanner"));
   m_misc.append(GetResourceIcon("rio_logo"));
+  m_misc.append(GetResourceIcon("rio_icon"));
 }
 
 QIcon Resources::GetPlatform(DiscIO::Platform platform)

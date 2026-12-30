@@ -34,7 +34,7 @@ namespace Tag
     {
     public:
         Tag() {}
-        Tag(int in_id, std::string in_name, bool in_active, int in_date_created, std::string in_desc, int in_community_id, std::string in_type, std::optional<ClientCode> in_client_code, std::optional<std::string> in_gecko_code):
+        Tag(int in_id, std::string in_name, bool in_active, int in_date_created, std::string in_desc, int in_community_id, std::string in_type, std::optional<ClientCode> in_client_code):
             id(in_id), 
             name(in_name),
             active(in_active),
@@ -42,8 +42,7 @@ namespace Tag
             desc(in_desc),
             community_id(in_community_id),
             type(in_type),
-            client_code(in_client_code),
-            gecko_code(in_gecko_code)
+            client_code(in_client_code)
             {}
         int id;
         std::string name;
@@ -53,7 +52,15 @@ namespace Tag
         int community_id;
         std::string type;
         std::optional<ClientCode> client_code;
-        std::optional<std::string> gecko_code;
+    };
+
+    // The version of a Gecko code that a game mode uses
+    struct GeckoCode
+    {
+        int version_id;
+        std::string name;
+        std::string version;
+        std::string code;
     };
 
 
@@ -61,23 +68,38 @@ namespace Tag
     {
     public:
         TagSet() {}
-        TagSet(int in_id, std::string in_name, std::vector<Tag> in_tags):
+        TagSet(int in_id, std::string in_name, std::vector<Tag> in_tags, std::vector<GeckoCode> in_gecko_codes):
             id(in_id),
             name(in_name),
-            tags(in_tags)
+            tags(in_tags),
+            gecko_codes(in_gecko_codes)
             {}
 
         int id;
         std::string name;
         std::vector<Tag> tags;
+        std::vector<GeckoCode> gecko_codes;
 
-        std::vector<std::string> tag_names_vector()
+        // What the game mode is made of, for showing to players: its tags, then its Gecko codes
+        std::vector<std::string> rule_names_vector()
         {
             std::vector<std::string> names;
-            for (Tag tag : tags) {
+            for (const Tag& tag : tags) {
                 names.push_back(tag.name);
             }
+            for (const GeckoCode& gecko_code : gecko_codes) {
+                names.push_back(gecko_code.name + " " + gecko_code.version);
+            }
             return names;
+        }
+
+        std::vector<int> gecko_code_version_ids()
+        {
+            std::vector<int> ids;
+            for (const GeckoCode& gecko_code : gecko_codes) {
+                ids.push_back(gecko_code.version_id);
+            }
+            return ids;
         }
 
         std::vector<int> tag_ids_vector()
@@ -150,35 +172,14 @@ namespace Tag
         std::optional<std::vector<std::string>> gecko_codes_string() 
         {
             std::vector<std::string> code_segments;
-            std::vector<Tag>::const_iterator it;
-            
-            // iterate throught TagSet's Tags and create a vector of code segments (half a code, a string u32)
-            for (it = tags.begin(); it != tags.end(); it++) {
-                if (it->gecko_code.has_value()) {
-                    //sstm << it->gecko_code.value();
-                    std::string full_code = it->gecko_code.value();
-                    size_t line_pos = 0;
-                    std::string code_line;
 
-                    //First seperate line by line
-                    std::string line_delimiter = "\n";
-                    while ((line_pos = full_code.find(line_delimiter)) != std::string::npos) {
-                        code_line = full_code.substr(0, line_pos);
-                        std::cout << code_line << std::endl;
-                        full_code.erase(0, line_pos + line_delimiter.length());
-
-                        ////Then seperate each line into a single word of code
-                        //std::string half_line_delimiter = " ";
-                        //size_t half_line_pos = 0;
-                        //std::string half_line;
-                        //while ((half_line_pos = code_line.find(half_line_delimiter)) != std::string::npos) {
-                        //    half_line = code_line.substr(0, half_line_pos);
-                        //    std::cout << half_line << std::endl;
-                        //    code_segments.push_back(half_line);
-                        //    code_line.erase(0, half_line_pos + half_line_delimiter.length());
-                        //}
-                        code_segments.push_back(code_line); //Last half is accessed outside of loop
-                    }
+            // The lines of every code, one after another
+            for (const GeckoCode& gecko_code : gecko_codes) {
+                std::istringstream code_lines(gecko_code.code);
+                std::string code_line;
+                while (std::getline(code_lines, code_line)) {
+                    std::cout << code_line << std::endl;
+                    code_segments.push_back(code_line);
                 }
             }
 
@@ -279,7 +280,6 @@ namespace Tag
             int community_id = -1;
             std::string type = "";
             std::optional<ClientCode> client_code = std::nullopt;
-            std::optional<std::string> gecko_code = std::nullopt;
 
             if (tag.get("id").is<double>()){
                 // picojson does not support the .get method for ints, so we are retrieving a double and converting to int.
@@ -312,19 +312,12 @@ namespace Tag
             
             if (tag.get("type").is<std::string>()){ type = tag.get("type").get<std::string>(); }
 
+            // Rio Web also lists the Gecko codes as tags for older clients. This one reads gecko_codes
+            if (type == "Gecko Code"){ continue; }
+
             // Check if the tag's name is one of the Client Codes
             client_code = getTagClientCode(tag_name, (type == "Client Code"));
 
-            // Check if the Tag has a Gecko Code
-            if (tag.get("gecko_code").is<std::string>()){ 
-                std::string code = tag.get("gecko_code").get<std::string>();
-
-                // If the code field is not empty, set Tag.gecko_code to the code
-                if (code != "") {
-                    gecko_code = code;
-                }
-            }
-            
             Tag tag_class = Tag{
                 tag_id,
                 tag_name,
@@ -333,16 +326,37 @@ namespace Tag
                 desc,
                 community_id,
                 type,
-                client_code,
-                gecko_code
+                client_code
             };
             tags_vector.push_back(tag_class);    
         };
 
+        // Playing without one of the codes would be a different game, so like a missing ID, anything
+        // wrong with them is a breaking error
+        if (!tag_set_pico_json.get("gecko_codes").is<picojson::array>()){
+            std::cout << "No Gecko Codes list" << "\n";
+            return std::nullopt;
+        }
+        std::vector<GeckoCode> gecko_codes;
+        for (const picojson::value& code : tag_set_pico_json.get("gecko_codes").get<picojson::array>()){
+            if (!code.get("gecko_code_version_id").is<double>() || !code.get("name").is<std::string>() ||
+                !code.get("version").is<std::string>() || !code.get("code").is<std::string>()){
+                std::cout << "Invalid Gecko Code" << "\n";
+                return std::nullopt;
+            }
+            gecko_codes.push_back(GeckoCode{
+                int(code.get("gecko_code_version_id").get<double>()),
+                code.get("name").get<std::string>(),
+                code.get("version").get<std::string>(),
+                code.get("code").get<std::string>()
+            });
+        }
+
         TagSet tag_set = TagSet{
             id,
             name,
-            tags_vector
+            tags_vector,
+            gecko_codes
         };
 
         return tag_set;
@@ -368,59 +382,6 @@ namespace Tag
        std::optional<TagSet> tag_set = convertPicoJsonTagSet(tag_set_pico_json);
        
        return tag_set;
-    }
-
-    static inline std::optional<TagSet> getDummyTagSet() {
-       return TagSet(
-           1,
-           "Dummy Tag Set 1",
-           {
-               Tag(
-                    1,
-                    "Fake Client Code Tag 1",
-                    true,
-                    19419849,
-                    "Fake Description",
-                    1,
-                    "Competition",
-                    ClientCode::EnableHazardless,
-                    std::nullopt
-               ), 
-               Tag(
-                    2,
-                    "Fake Competition Tag 1",
-                    true,
-                    19419849,
-                    "Fake Description",
-                    1,
-                    "Competition",
-                    std::nullopt,
-                    std::nullopt
-               ),
-               Tag(
-                    3,
-                    "Fake Gecko Code Tag 1",
-                    true,
-                    19419849,
-                    "Fake Description",
-                    1,
-                    "Competition",
-                    std::nullopt,
-                    "0123456 0123456"
-                ),
-                Tag(
-                    4,
-                    "Fake Gecko Code Tag 2",
-                    true,
-                    19419849,
-                    "Fake Description",
-                    1,
-                    "Code",
-                    std::nullopt,
-                    "DEADBEEF DEADBEEF"
-                ),
-           }
-       );
     }
 
     static inline std::map<int, TagSet> getAvailableTagSets(Common::HttpRequest &http, std::string rio_key){
@@ -463,138 +424,5 @@ namespace Tag
        }
        
        return tag_sets;
-    }
-
-    static inline std::map<int, TagSet> getDummyTagSets() {
-       TagSet tag_set_a = TagSet(
-           1,
-           "Dummy Tag Set 1",
-           {
-                Tag(
-                    1,
-                    "Fake Client Code Tag 1",
-                    true,
-                    19419849,
-                    "Fake Description",
-                    1,
-                    "Competition",
-                    ClientCode::EnableHazardless,
-                    std::nullopt
-                ), 
-                Tag(
-                    1,
-                    "Fake Client Code Tag 1",
-                    true,
-                    19419849,
-                    "Fake Description",
-                    1,
-                    "Competition",
-                    ClientCode::DisableAntiQuickPitch,
-                    std::nullopt
-                ), 
-                Tag(
-                    2,
-                    "Fake Competition Tag 1",
-                    true,
-                    19419849,
-                    "Fake Description",
-                    1,
-                    "Competition",
-                    std::nullopt,
-                    std::nullopt
-                ),
-                Tag(
-                    3,
-                    "Fake Gecko Code Tag 1",
-                    true,
-                    19419849,
-                    "Fake Description",
-                    1,
-                    "Competition",
-                    std::nullopt,
-                    "0123456 0123456"
-                ),
-                Tag(
-                    4,
-                    "Fake Gecko Code Tag 2",
-                    true,
-                    19419849,
-                    "Fake Description",
-                    1,
-                    "Code",
-                    std::nullopt,
-                    "DEADBEEF DEADBEEF"
-                ),
-           }
-       );
-
-       TagSet tag_set_b = TagSet(
-           2,
-           "Dummy Tag Set 2",
-           {
-               Tag(
-                    1,
-                    "Fake Client Code Tag 1",
-                    true,
-                    19419849,
-                    "Fake Description",
-                    1,
-                    "Competition",
-                    ClientCode::EnableHazardless,
-                    std::nullopt
-               ), 
-                Tag(
-                    1,
-                    "Fake Client Code Tag 1",
-                    true,
-                    19419849,
-                    "Fake Description",
-                    1,
-                    "Competition",
-                    ClientCode::DisableAntiQuickPitch,
-                    std::nullopt
-                ), 
-               Tag(
-                    2,
-                    "Fake Competition Tag 1",
-                    true,
-                    19419849,
-                    "Fake Description",
-                    1,
-                    "Competition",
-                    std::nullopt,
-                    std::nullopt
-               ),
-               Tag(
-                    3,
-                    "Fake Gecko Code Tag 1",
-                    true,
-                    19419849,
-                    "Fake Description",
-                    1,
-                    "Competition",
-                    std::nullopt,
-                    "0123456 0123456"
-                ),
-                Tag(
-                    4,
-                    "Fake Gecko Code Tag 2",
-                    true,
-                    19419849,
-                    "Fake Description",
-                    1,
-                    "Code",
-                    std::nullopt,
-                    "DEADBEEF DEADBEEF"
-                ),
-           }
-       );
-
-       std::map<int, TagSet> dummy_tag_sets;
-
-       dummy_tag_sets.insert(std::make_pair(tag_set_a.id, tag_set_a));
-       dummy_tag_sets.insert(std::make_pair(tag_set_b.id, tag_set_b));
-
-       return dummy_tag_sets;
     }
 }

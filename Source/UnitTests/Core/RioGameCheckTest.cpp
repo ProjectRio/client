@@ -57,7 +57,7 @@ protected:
     EXPECT_NE(error->find(text), std::string::npos) << *error;
   }
 
-  static void TurnOnGameMode() { Core::SetTagSet(Tag::TagSet(1, "Test mode", {}), false); }
+  static void TurnOnGameMode() { Core::SetTagSet(Tag::TagSet(1, "Test mode", {}, {}), false); }
 };
 }  // namespace
 
