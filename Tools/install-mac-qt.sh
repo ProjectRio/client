@@ -19,7 +19,8 @@ if [ ! -f "${QT}/.rio-complete" ]; then
     rm -rf "${QT}"
     python3 -m venv "${FOLDER}/aqt" >&2
     "${FOLDER}/aqt/bin/pip" install --quiet --disable-pip-version-check "aqtinstall==${AQT_VERSION}" >&2
-    "${FOLDER}/aqt/bin/aqt" install-qt mac desktop "${VERSION}" clang_64 --outputdir "${FOLDER}" >&2
+    # From that folder, because aqt writes a log where it's run.
+    (cd "${FOLDER}" && aqt/bin/aqt install-qt mac desktop "${VERSION}" clang_64 --outputdir "${FOLDER}" >&2)
     [ -d "${QT}/lib/cmake/Qt6" ] || { echo "No Qt in ${QT} after installing it" >&2; exit 1; }
     touch "${QT}/.rio-complete"
 fi
