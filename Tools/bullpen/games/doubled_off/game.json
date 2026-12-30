@@ -1,0 +1,55 @@
+{
+  "about": "Out 'Force Back'",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          608,
+          120,
+          110
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      },
+      "steal": true,
+      "run": [
+        [
+          1,
+          [
+            "Y"
+          ]
+        ],
+        [
+          200,
+          []
+        ]
+      ]
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "target": "value.Out.Force Back"
+    }
+  ],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "lead": 6,
+      "home_player": "Bullpen 2",
+      "outs": 0,
+      "runners": "1"
+    }
+  }
+}

@@ -20,6 +20,7 @@
 
 #include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/AbstractTexture.h"
+#include "VideoCommon/OpcodeDecoding.h"
 #include "VideoCommon/Present.h"
 #include "VideoCommon/TextureConfig.h"
 
@@ -171,6 +172,9 @@ static float DrawMessage(int index, MessageType type, Message& msg, const ImVec2
 void AddTypedMessage(MessageType type, std::string message, u32 ms, u32 argb,
                      std::unique_ptr<Icon> icon)
 {
+  // Drawing the messages is what clears them, so they'd pile up
+  if (OpcodeDecoder::g_skip_drawing)
+    return;
   std::lock_guard lock{s_messages_mutex};
 
   // A message may hold a reference to a texture that can only be destroyed on the video thread, so

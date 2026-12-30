@@ -39,6 +39,7 @@
 
 #include "Core/ActionReplay.h"
 #include "Core/Boot/Boot.h"
+#include "Core/Bullpen.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/NetplaySettings.h"
 #include "Core/Config/SessionSettings.h"
@@ -2853,6 +2854,8 @@ bool NetPlayClient::PollLocalPad(const int local_pad, sf::Packet& packet)
   {
     pad_status = Pad::GetStatus(local_pad);
   }
+  // By the port it has in the game, so that a test means the same controller on every client
+  Bullpen::ApplyPadOverride(ingame_pad, &pad_status);
 
   if (m_host_input_authority)
   {

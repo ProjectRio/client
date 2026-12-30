@@ -1,0 +1,39 @@
+{
+  "about": "The console is reset during a home run's replay: the play is kept",
+  "plan": [
+    {
+      "do": "reset",
+      "when": "replay"
+    }
+  ],
+  "pen": {
+    "no_replays": false
+  },
+  "expect": [
+    {
+      "game": {
+        "Quitter Team": "None"
+      }
+    },
+    {
+      "event": {
+        "Result of AB": "HR"
+      }
+    }
+  ],
+  "categories": [
+    "game-flow"
+  ],
+  "made_by": {
+    "by": "leaving.py",
+    "situation": {
+      "innings_selected": 3,
+      "inning": 2,
+      "half": "top",
+      "outs": 1,
+      "runners": "1",
+      "lead": 1,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

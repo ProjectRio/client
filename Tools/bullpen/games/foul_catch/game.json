@@ -1,0 +1,119 @@
+{
+  "about": "AtBatResult 'Foul catch'; Bobble 'Garlic knockout'",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "perfect",
+      "curve": "right",
+      "swing": {
+        "kind": "charge",
+        "contact_frame": 6,
+        "direction": "push",
+        "aim": 100,
+        "star": false
+      },
+      "bobble": false,
+      "field": {
+        "throw_to": null
+      },
+      "run": [
+        [
+          13,
+          [
+            "X"
+          ],
+          null
+        ],
+        [
+          22,
+          []
+        ]
+      ]
+    },
+    {
+      "do": "at_bat",
+      "pitch": "star",
+      "swing": {
+        "kind": "charge",
+        "contact_frame": 6,
+        "direction": "push",
+        "aim": 100,
+        "star": false,
+        "hit": [
+          490,
+          873,
+          229
+        ]
+      },
+      "bobble": false,
+      "field": {
+        "throw_to": "THIRD"
+      },
+      "run": [
+        [
+          23,
+          [
+            "X"
+          ],
+          [
+            128,
+            255
+          ]
+        ],
+        [
+          40,
+          []
+        ],
+        [
+          94,
+          [
+            "Y"
+          ],
+          [
+            128,
+            0
+          ]
+        ],
+        [
+          104,
+          []
+        ]
+      ]
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "target": "value.AtBatResult.Foul catch"
+    },
+    {
+      "target": "value.Bobble.Garlic knockout"
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "fielding"
+  ],
+  "made_by": {
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "bottom",
+      "outs": 0,
+      "balls": 0,
+      "strikes": 0,
+      "runners": "1,2",
+      "lead": -6,
+      "batter": 4,
+      "stars": [
+        3,
+        1
+      ],
+      "stadium": 2,
+      "seed": 85902,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

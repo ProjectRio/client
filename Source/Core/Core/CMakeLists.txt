@@ -457,6 +457,10 @@ add_library(core
   LibusbUtils.cpp
   LibusbUtils.h
   MSB_StatTracker.cpp
+  Bullpen.cpp
+  Bullpen.h
+  BullpenRecording.cpp
+  BullpenRecording.h
   MSB_StatTracker.h
   MSB_GenerateQuickMatchSetupGeckoCode.cpp
   MSB_GenerateQuickMatchSetupGeckoCode.h
@@ -659,6 +663,7 @@ PRIVATE
   LZO::LZO
   LZ4::LZ4
   ZLIB::ZLIB
+  zstd::zstd
 )
 
 if ((DEFINED CMAKE_ANDROID_ARCH_ABI AND CMAKE_ANDROID_ARCH_ABI MATCHES "x86|x86_64") OR
@@ -796,4 +801,10 @@ endif()
 if(USE_RETRO_ACHIEVEMENTS)
   target_link_libraries(core PRIVATE rcheevos)
   target_compile_definitions(core PRIVATE -DUSE_RETRO_ACHIEVEMENTS)
+endif()
+# Bullpen turns a bad request into an error reply with an exception it catches itself
+if(MSVC)
+  set_source_files_properties(Bullpen.cpp PROPERTIES COMPILE_OPTIONS "/EHsc")
+else()
+  set_source_files_properties(Bullpen.cpp PROPERTIES COMPILE_OPTIONS "-fexceptions")
 endif()

@@ -3,6 +3,8 @@
 
 #include "Core/HLE/HLE_Misc.h"
 
+#include <cmath>
+
 #include "Common/Common.h"
 #include "Common/CommonTypes.h"
 #include "Core/Core.h"
@@ -77,5 +79,18 @@ void GeckoReturnTrampoline(const Core::CPUThreadGuard& guard)
     ppc_state.ps[i].SetBoth(PowerPC::MMU::HostRead_U64(guard, SP + 24 + 2 * i * sizeof(u64)),
                             PowerPC::MMU::HostRead_U64(guard, SP + 24 + (2 * i + 1) * sizeof(u64)));
   }
+}
+
+// The C library's sqrt(double), which works the root out bit by bit. Both round correctly, so the
+// result is the same to the last bit
+void Sqrt(const Core::CPUThreadGuard& guard)
+{
+  auto& ppc_state = guard.GetSystem().GetPPCState();
+  const double x = ppc_state.ps[1].PS0AsDouble();
+  if (x < 0)
+    ppc_state.ps[1].SetPS0(u64(0x7FF8000000000000));  // the console's NaN, whatever the host's is
+  else
+    ppc_state.ps[1].SetPS0(std::sqrt(x));
+  ppc_state.npc = LR(ppc_state);
 }
 }  // namespace HLE_Misc

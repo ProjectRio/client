@@ -1,0 +1,16 @@
+[
+  {"address": "0x800E86FC", "size": 88, "holds": "g_d_GameSettings"},
+  {"address": "0x800E877C", "size": 56, "holds": "g_MenuControl"},
+  {"address": "0x802EBF80", "size": 4096, "holds": "readThreadStack"},
+  {"address": "0x80353000", "size": 2968, "holds": "BatterStats_P1_P2, PitcherStats_P1_P2, Static_Stats_Tables, lbl_80353260 to StatsScreenScores"},
+  {"address": "0x80353BE0", "size": 2880, "holds": "inMemRoster"},
+  {"address": "0x8036F200", "size": 512, "holds": "hugeAnimStruct"},
+  {"address": "0x803C5F04", "size": 112, "holds": "gameSettings"},
+  {"address": "0x80872400", "size": 512, "holds": "g_Camera"},
+  {"address": "0x8088A800", "size": 512, "holds": "g_Stats"},
+  {"address": "0x8088EE18", "size": 14616, "holds": "g_Ball, g_Batter, g_Fielders, g_Pitcher, g_Runners"},
+  {"address": "0x80892750", "size": 916, "holds": "g_BallsStrikesOuts, g_FieldingLogic, g_GameLogic, g_Scores"},
+  {"address": "0x80893804", "size": 420, "holds": "abResultList, animRelated, g_Controls"},
+  {"address": "0x80893B74", "size": 140, "holds": "storedInningInfo"},
+  {"address": "0x80895D70", "size": 612, "holds": "pauseControl"}
+]

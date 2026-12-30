@@ -1,0 +1,32 @@
+{
+  "about": "the game ending on a strikeout, with replays off (fix 5)",
+  "plan": [],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Strikeout"
+      }
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "game-flow"
+  ],
+  "made_by": {
+    "from": "pr181.game_ends_on_strikeout_no_replays",
+    "hud_args": {
+      "lead": 4,
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "outs": 2,
+      "balls": 0,
+      "strikes": 2,
+      "runners": "none"
+    },
+    "boot": false
+  }
+}

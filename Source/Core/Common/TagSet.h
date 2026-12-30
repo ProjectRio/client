@@ -13,6 +13,7 @@
 #include "sstream"
 
 #include "Common/HttpRequest.h"
+#include "Common/RioWeb.h"
 
 enum ClientCode {
     DisableManualFielderSelect,
@@ -383,8 +384,7 @@ namespace Tag
     }
 
     static inline std::optional<TagSet> getTagSet(Common::HttpRequest &http, int tag_set_id){
-       // const Common::HttpRequest::Response response = m_http.Get("https://api.projectrio.app/tag_set/" + std::to_string(tag_set_id));
-       const Common::HttpRequest::Response response = http.Get("https://api.projectrio.app/tag_set/" + std::to_string(tag_set_id));
+       const Common::HttpRequest::Response response = http.Get(Common::RioWeb::URL("/tag_set/") + std::to_string(tag_set_id));
 
        if (!response){
            std::cout << "No Response" << "\n";
@@ -409,7 +409,7 @@ namespace Tag
        sstm << "{\"Active\":\"true\", \"Rio Key\":\"" << rio_key << "\"}";
        std::string payload = sstm.str(); 
        const Common::HttpRequest::Response response = http.Post(
-           "https://api.projectrio.app/tag_set/list",
+           Common::RioWeb::URL("/tag_set/list"),
            payload,
            {{"Content-Type", "application/json"},}
        );

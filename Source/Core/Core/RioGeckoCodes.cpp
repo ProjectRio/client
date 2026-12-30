@@ -17,6 +17,7 @@
 #include "Common/HttpRequest.h"
 #include "Common/IniFile.h"
 #include "Common/Logging/Log.h"
+#include "Common/RioWeb.h"
 #include "Common/StringUtil.h"
 #include "Core/GeckoCodeConfig.h"
 
@@ -25,12 +26,12 @@ namespace Gecko
 namespace
 {
 constexpr char RIO_CODES_URL[] =
-    "https://api.projectrio.app/gecko_codes/"
+    "/gecko_codes/"
     "?game=GYQE01&community_name=ProjectRio&history=true&text=true";
 // Game modes can use any community's codes
 constexpr char ALL_CODES_URL[] =
-    "https://api.projectrio.app/gecko_codes/?game=GYQE01&history=true&text=true";
-constexpr char GAME_MODE_URL[] = "https://api.projectrio.app/tag_set/";
+    "/gecko_codes/?game=GYQE01&history=true&text=true";
+constexpr char GAME_MODE_URL[] = "/tag_set/";
 constexpr std::chrono::seconds FETCH_DEADLINE{15};
 constexpr s64 MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 
@@ -304,7 +305,7 @@ const RioCodeMajor* RioCode::Beta() const
 
 std::optional<std::vector<RioCode>> FetchRioCodes()
 {
-  const std::optional<std::string> json = Fetch(RIO_CODES_URL);
+  const std::optional<std::string> json = Fetch(Common::RioWeb::URL(RIO_CODES_URL));
   return json ? ParseRioCodes(*json) : std::nullopt;
 }
 
@@ -312,7 +313,7 @@ std::optional<std::vector<int>> FetchGameModeVersions(int tagset_id,
                                                       const std::atomic<bool>& cancelled)
 {
   const std::optional<std::string> json =
-      Fetch(GAME_MODE_URL + std::to_string(tagset_id), &cancelled);
+      Fetch(Common::RioWeb::URL(GAME_MODE_URL + std::to_string(tagset_id)), &cancelled);
   return json ? ParseGameModeVersions(*json) : std::nullopt;
 }
 
@@ -348,7 +349,7 @@ std::optional<std::vector<int>> ParseGameModeVersions(std::string_view json)
 std::optional<std::vector<Tag::GeckoCode>>
 FetchGeckoCodeVersions(const std::vector<int>& version_ids, const std::atomic<bool>& cancelled)
 {
-  const std::optional<std::string> json = Fetch(ALL_CODES_URL, &cancelled);
+  const std::optional<std::string> json = Fetch(Common::RioWeb::URL(ALL_CODES_URL), &cancelled);
   return json ? ParseGeckoCodeVersions(*json, version_ids) : std::nullopt;
 }
 

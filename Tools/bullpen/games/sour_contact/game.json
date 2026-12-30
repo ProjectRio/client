@@ -1,0 +1,53 @@
+{
+  "about": "Contact 'Sour - Right'; Position 'C'",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "star",
+      "curve": "right",
+      "bunt": {
+        "aim": 40,
+        "pull_back": false
+      },
+      "bobble": false,
+      "field": {
+        "throw_to": "FIRST"
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "target": "value.Contact.Sour - Right"
+    },
+    {
+      "target": "value.Position.C"
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "fielding"
+  ],
+  "made_by": {
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "outs": 0,
+      "balls": 1,
+      "strikes": 2,
+      "runners": "2",
+      "lead": 6,
+      "batter": 3,
+      "stars": [
+        4,
+        0
+      ],
+      "stadium": 4,
+      "seed": 67261,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

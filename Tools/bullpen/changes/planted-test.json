@@ -1,0 +1,11 @@
+{
+  "name": "Planted test change",
+  "why": "Checks Bullpen itself: a test build with Average Ping written as the ping + 1, and Home Port written before Away Port in the HUD. Not a real change; never merged.",
+  "changes": [
+    {"path": "*:Average Ping", "kinds": ["changed"]},
+    {"path": "hud/*:", "kinds": ["order"], "why": "the port keys swap places at the top of every HUD write"}
+  ],
+  "must_change": [
+    {"game": "single", "path": "stat/decoded.*:Average Ping", "kinds": ["changed"]}
+  ]
+}

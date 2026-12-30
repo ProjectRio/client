@@ -1,0 +1,59 @@
+{
+  "about": "The guest quits a netplay game",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          200,
+          150
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND"
+      }
+    },
+    {
+      "do": "quit",
+      "port": 1
+    }
+  ],
+  "pen": {
+    "no_replays": true,
+    "netplay": true
+  },
+  "expect": [
+    {
+      "game": {
+        "Quitter Team": "Home"
+      }
+    },
+    {
+      "game": {
+        "Netplay": 1
+      }
+    },
+    {
+      "stream": "stat/quit.decode.<time>_Bullpen-Vs-Bullpen 2_<GameID>.json",
+      "writes": 1
+    }
+  ],
+  "categories": [
+    "game-flow"
+  ],
+  "made_by": {
+    "by": "leaving.py",
+    "situation": {
+      "innings_selected": 3,
+      "inning": 2,
+      "half": "top",
+      "outs": 1,
+      "runners": "1",
+      "lead": 1,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

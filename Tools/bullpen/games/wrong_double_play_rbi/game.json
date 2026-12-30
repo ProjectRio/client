@@ -1,0 +1,95 @@
+{
+  "about": "A run scores on a ground ball double play: the game credits no RBI",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "kind": "slap",
+        "contact_frame": 6,
+        "direction": "none",
+        "aim": null,
+        "star": false,
+        "hit": [
+          1219,
+          -46,
+          181
+        ]
+      },
+      "field": {
+        "inputs": [
+          [
+            106,
+            [
+              "A"
+            ],
+            [
+              128,
+              255
+            ]
+          ],
+          [
+            129,
+            []
+          ]
+        ]
+      },
+      "run": [
+        [
+          89,
+          [
+            "X"
+          ],
+          [
+            128,
+            255
+          ]
+        ],
+        [
+          94,
+          []
+        ]
+      ]
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {
+    "from": "explore.py",
+    "found": "box/RBI: Away # #) RBI: the events add up to #, the game counted #",
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "outs": 0,
+      "balls": 0,
+      "strikes": 0,
+      "runners": "loaded",
+      "lead": -5,
+      "batter": 6,
+      "stars": [
+        0,
+        0
+      ],
+      "stadium": 0,
+      "seed": null,
+      "home_player": "Bullpen 2"
+    }
+  },
+  "known": [
+    {
+      "rule": "at-bat-log",
+      "about": "The event has an RBI on a double play, and the game's own totals don't",
+      "random": "^(box/RBI: |at-bat-log: .*rbi 1, the game has 0.*double Play)"
+    },
+    {
+      "rule": "box/RBI",
+      "about": "The event has an RBI on a double play, and the game's own totals don't"
+    }
+  ]
+}
