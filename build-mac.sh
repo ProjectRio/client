@@ -1,59 +1,78 @@
-#!/bin/bash -e
-# build-mac.sh
+#!/bin/bash
+# build-mac.sh: builds the macOS app and the updater into build/Binaries, ready to ship.
+#
+#   ./build-mac.sh            for this Mac's own chip
+#   ./build-mac.sh <arch>     for arm64 or x86_64, whichever chip this Mac has
+#
+# QT_PATH names the Qt to use, the folder that holds lib/cmake/Qt6. Anything that gets released uses
+# Qt's official build, which Tools/install-mac-qt.sh downloads. Without QT_PATH this uses Homebrew's
+# Qt, and the app then only runs on this Mac's version of macOS or newer.
+set -euo pipefail
+cd "$(dirname "$0")"
 
-DATA_SYS_PATH="./Data/Sys/"
-BINARY_PATH="./build/Binaries/ProjectRio.app/Contents/Resources/"
+HOST_ARCH=$(uname -m)
+ARCH=${1:-${HOST_ARCH}}
+case "${ARCH}" in
+    arm64|x86_64) ;;
+    *) echo "usage: $0 [arm64|x86_64]" >&2; exit 2 ;;
+esac
 
-BREW_PREFIX=$(brew --prefix)
-export LIBRARY_PATH=$LIBRARY_PATH:${BREW_PREFIX}/lib:/usr/local/lib:/usr/lib/
-
-# Build against Homebrew's Qt unless QT_PATH names another Qt install, such as Qt's official
-# macOS build (the folder that holds lib/cmake/Qt6). CI uses QT_PATH for both macOS builds.
-if [ -n "${QT_PATH}" ]; then
-    CMAKE_FLAGS="-DCMAKE_PREFIX_PATH=${QT_PATH} -DQt6_DIR=${QT_PATH}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
-else
-    QT_BREW_PATH=$(brew --prefix qt@6)
-    if [ -d "${QT_BREW_PATH}/lib/cmake/Qt6" ]; then
-        CMAKE_FLAGS="-DQt6_DIR=${QT_BREW_PATH}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
-    else
-        # Homebrew splits Qt into formulae per module (qtbase, qtsvg, ...). Without the `qt`
-        # meta-package, opt/qt doesn't exist (brew --prefix prints it anyway), but every module
-        # is linked into the Homebrew prefix itself, so point CMake there.
-        echo "No Qt at ${QT_BREW_PATH}, using Homebrew's Qt modules in ${BREW_PREFIX}"
-        CMAKE_FLAGS="-DCMAKE_PREFIX_PATH=${BREW_PREFIX} -DQt6_DIR=${BREW_PREFIX}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
+CHECK_FLAGS=()
+if [ -z "${QT_PATH:-}" ]; then
+    if [ "${ARCH}" != "${HOST_ARCH}" ]; then
+        echo "Building for ${ARCH} on this Mac needs QT_PATH set to Qt's official build" >&2
+        exit 1
     fi
+    # Homebrew links every Qt module into its own prefix.
+    QT_PATH=$(brew --prefix)
+    CHECK_FLAGS+=(--any-macos)
+    echo "Using Homebrew's Qt in ${QT_PATH}. Don't release this build."
 fi
 
-# Disable CMake's POST_BUILD codesign step. Any signature it produced would be
-# invalidated by the framework layout pass below, so we ad-hoc sign once at the
-# end of this script instead.
-CMAKE_FLAGS+=' -DMACOS_CODE_SIGNING="OFF"'
-
-CMAKE_FLAGS+=' -DCMAKE_POLICY_VERSION_MINIMUM=3.5'
-
-# Always build the SDL in Externals/ rather than using Homebrew's. Homebrew's sdl2 (pulled in by
-# ffmpeg) is sdl2-compat, a shim that dlopen()s libSDL3 at runtime. fixup_bundle only follows link
-# dependencies, so the shim gets bundled without the SDL3 it needs and the app dies with
-# "Failed loading SDL3 library" on any Mac that doesn't have Homebrew's SDL3 installed.
-CMAKE_FLAGS+=' -DUSE_SYSTEM_SDL2=OFF'
-
-# Use ccache if available
-if command -v ccache &> /dev/null; then
-    CMAKE_FLAGS+=' -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
+# For AVI frame dumps. CMake looks where FFMPEG_DIR says.
+export FFMPEG_DIR=${FFMPEG_DIR:-${PWD}/build/ffmpeg-${ARCH}}
+if ! lipo "${FFMPEG_DIR}/lib/libavcodec.a" -verify_arch "${ARCH}" 2>/dev/null; then
+    Tools/build-mac-ffmpeg.sh "${FFMPEG_DIR}" "${ARCH}"
 fi
 
-mkdir -p build
-pushd build
-cmake ${CMAKE_FLAGS} ..
-cmake --build . --target dolphin-emu -- -j$(sysctl -n hw.logicalcpu)
-# The auto-updater. It ships as its own bundle next to ProjectRio.app, because that is where
+CMAKE_FLAGS=(
+    -DCMAKE_BUILD_TYPE=Release
+    "-DCMAKE_OSX_ARCHITECTURES=${ARCH}"
+    "-DCMAKE_PREFIX_PATH=${QT_PATH}"
+    "-DQt6_DIR=${QT_PATH}/lib/cmake/Qt6"
+    -DENABLE_NOGUI=OFF
+    # Libraries come from Externals, and these three from macOS. Homebrew's are built for the macOS
+    # of the Mac they're installed on, so an app that bundles them needs that macOS or newer, and
+    # comes out differently on every Mac that builds it.
+    -DUSE_SYSTEM_LIBS=OFF
+    -DUSE_SYSTEM_ICONV=ON
+    -DUSE_SYSTEM_BZIP2=ON
+    -DUSE_SYSTEM_CURL=ON
+    # Signing happens at the end of this script. The steps before it would undo CMake's.
+    -DMACOS_CODE_SIGNING=OFF
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+if [ "${ARCH}" != "${HOST_ARCH}" ]; then
+    # CMake only accepts another processor along with a system name.
+    CMAKE_FLAGS+=(-DCMAKE_SYSTEM_NAME=Darwin "-DCMAKE_SYSTEM_PROCESSOR=${ARCH}" "-DQT_HOST_PATH=${QT_PATH}")
+fi
+if command -v ccache > /dev/null; then
+    CMAKE_FLAGS+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+fi
+# A build folder can't change generator, so leave an existing one with the one it has.
+if [ ! -f build/CMakeCache.txt ] && command -v ninja > /dev/null; then CMAKE_FLAGS+=(-G Ninja); fi
+
+cmake -S . -B build "${CMAKE_FLAGS[@]}"
+# CMake only prints a line when it can't use FFmpeg, and leaves frame dumping out.
+grep -q "^FFmpeg_LIBRARY_avcodec:FILEPATH=${FFMPEG_DIR}/" build/CMakeCache.txt \
+    || { echo "CMake didn't use the FFmpeg in ${FFMPEG_DIR}. Delete build and try again." >&2; exit 1; }
+# The auto-updater ships as its own bundle next to ProjectRio.app, because that is where
 # AutoUpdateChecker::UpdaterPath() looks for it (GetExeDirectory() is the directory *containing*
 # the bundle on macOS). Both have to be in the release archive for updates to work.
-cmake --build . --target MacUpdater -- -j$(sysctl -n hw.logicalcpu)
-popd
+cmake --build build --target dolphin-emu MacUpdater --parallel "$(sysctl -n hw.logicalcpu)"
 
-echo "Copying Sys files into the bundle"
-cp -Rfn "${DATA_SYS_PATH}" "${BINARY_PATH}"
+APP=build/Binaries/ProjectRio.app
+UPDATER="build/Binaries/Project Rio Updater.app"
 
 # fixup_bundle expands every framework/dylib symlink into a full file copy:
 #   - Versioned dylib aliases (libfoo.62.dylib + libfoo.62.28.101.dylib) become
@@ -70,7 +89,7 @@ cp -Rfn "${DATA_SYS_PATH}" "${BINARY_PATH}"
 # keep the most-specific version as the real file and symlink the shorter
 # aliases to it (mirroring Homebrew's own layout).
 echo "Restoring framework symlinks and deduplicating..."
-python3 - "./build/Binaries/ProjectRio.app/Contents/Frameworks" <<'PYEOF'
+python3 - "${APP}/Contents/Frameworks" <<'PYEOF'
 import os, sys, shutil, hashlib
 
 def sha256(path):
@@ -192,6 +211,18 @@ print(f"Framework layout fix freed {layout_freed / 1024 / 1024:.1f} MB; "
       f"(total {total_freed / 1024 / 1024:.1f} MB)")
 PYEOF
 
+# Qt's official build has code for both chips, and the app only needs one.
+while IFS= read -r -d '' file; do
+    FOUND=$(lipo -archs "${file}" 2>/dev/null) || continue
+    if [ "${FOUND}" != "${ARCH}" ]; then
+        echo "Keeping only the ${ARCH} code of ${file#"${APP}/"}"
+        lipo -thin "${ARCH}" "${file}" -output "${file}.thin"
+        # Written in place so the file keeps its permissions.
+        cat "${file}.thin" > "${file}"
+        rm "${file}.thin"
+    fi
+done < <(find "${APP}/Contents/MacOS" "${APP}/Contents/Frameworks" -type f -print0)
+
 # Ad-hoc sign the bundle AFTER the layout fix so the signature covers the final
 # state. fixup_bundle rewrites install names on Homebrew dylibs (invalidating
 # their original signatures) and the layout pass above further modifies the
@@ -208,7 +239,6 @@ PYEOF
 # This script only ad-hoc signs; release signing + notarization is not wired up
 # yet. When it is, add the cert import, identity, hardened-runtime opts, and
 # entitlements as one cohesive change rather than half-scaffolded here.
-APP="./build/Binaries/ProjectRio.app"
 echo "Ad-hoc signing bundle (inside-out)..."
 
 # Pipe all nested items into one codesign invocation so process-startup cost is paid once.
@@ -227,11 +257,11 @@ codesign --verify --strict --verbose=2 "${APP}"
 # Sign the updater too. It is a separate bundle beside ProjectRio.app rather than something nested
 # inside it, so the seal above does not cover it. It links everything statically and has no
 # embedded frameworks, so one pass over the bundle is enough.
-UPDATER="./build/Binaries/Project Rio Updater.app"
-if [ -d "${UPDATER}" ]; then
-    echo "Ad-hoc signing updater bundle..."
-    codesign --force --sign - "${UPDATER}"
-    codesign --verify --strict --verbose=2 "${UPDATER}"
-else
-    echo "Updater bundle not found, skipping (auto-update will fall back to a download prompt)."
-fi
+echo "Ad-hoc signing updater bundle..."
+codesign --force --sign - "${UPDATER}"
+codesign --verify --strict --verbose=2 "${UPDATER}"
+
+# An app that wouldn't run on someone else's Mac fails the build here instead of shipping.
+for bundle in "${APP}" "${UPDATER}"; do
+    Tools/check-mac-app.sh ${CHECK_FLAGS[@]+"${CHECK_FLAGS[@]}"} "${bundle}" "${ARCH}"
+done
