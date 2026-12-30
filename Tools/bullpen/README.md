@@ -69,7 +69,8 @@ There are two halves:
 | `moves_check.py` | Checks each pitch, swing, bunt, quit and mode against what the stat tracker records |
 | `draft.py` | Drafts a match on the game's own screens from two saved rosters: captains, characters, colours, order, hands, superstars, positions, stadium and settings |
 | `quick_match.py` | Starts the client's Quick Match, and checks it against the same match drafted in the menus |
-| `boot_check.py` | Checks Fast Reset boots against their HUD: who controls each side, the batter, the pitcher and every fielder |
+| `cpu_check.py`, `captain_check.py` | Play Quick Matches with the CPU's levels, and with teams that have no captain, through to the stat file and Fast Reset |
+| `boot_check.py` | Checks Fast Reset boots against their HUD: who controls each side, the batter, the pitcher and every fielder. Also that all seven stadiums load, and runners don't come back |
 | `compare.py` | Plays the kept games on two builds and reports every difference in the stat tracker's output |
 | `capture.py` | Reads what `--bullpen-capture` kept: each stat file, HUD and Rio Web write, in order |
 | `jsondiff.py` | Compares two JSON outputs, key order included, with the fields that change every run masked |
@@ -438,6 +439,7 @@ with Bullpen() as pen:
 - `Settings(player2_cpu_level=0)` plays the CPU: 0 Special, 1 Strong, 2 Normal, 3 Weak. The menus have no CPU vs. CPU, so with `player1_cpu_level` as well (the same level) it drafts a game against the CPU and then sets the game's own CPU vs. CPU code in memory.
 - For player 2 on controller 3 or 4, use `Settings(player2_port=3)` and `Bullpen(controllers=3)`.
 - It writes the unlocks to memory, because a fresh memory card has no superstars and no Bowser's Castle.
+- `qm.roster(chars, None, logo_and_chemistry=0)` is a team with no captain. It's drafted with the menu changes the No Captain Required Gecko code makes, so the code itself isn't needed.
 - `draft.Steer` learns where each press takes a cursor, so it can drive a menu nobody has mapped yet.
 
 ### Check Quick Match
@@ -448,7 +450,7 @@ This needs a client with Quick Match. `--bullpen-quick-match <file>` starts one 
 python -m bullpen.quick_match --binary <new build> --draft-binary <release build> --out qm
 ```
 
-It starts 16 matches that cover every stadium, number of innings, controller, switch and CPU level, including CPU vs. CPU. It checks each first pitch against the rosters, and against the same match drafted in the menus where they allow it. One difference is allowed: where a player's good-chemistry teammates sit in their list, which moves when the batting order is changed in the menus.
+It starts 25 matches that cover every stadium, number of innings, controller, switch and CPU level, including CPU vs. CPU, and teams with no captain. It checks each first pitch against the rosters, and against the same match drafted in the menus where they allow it. One difference is allowed: where a player's good-chemistry teammates sit in their list, which moves when the batting order is changed in the menus.
 
 ### Check the CPU
 
@@ -461,6 +463,16 @@ This plays CPU vs. CPU games to the end with no input, and checks before every p
 - **A level is more than one number.** The game works out `g_AiLogic.aiLevelScaled` from it once, while the match loads, and a multiplier from that for each batter. Code that sets only the level leaves those behind, so `quick_match.check_cpu_levels` reads all three.
 - **Only a person's team can pause**, so a CPU vs. CPU game can't be quit with `menus.quit_to_main_menu`.
 - **After the last out it waits on the results** until someone presses A.
+
+### Check teams with no captain
+
+```
+python -m bullpen.captain_check --binary <new build> --out captains
+```
+
+This plays whole games between teams with no captain, and checks their stat files, the price of star moves, Fast Reset, the next game from the menus, the rosters the client should refuse, and the netplay lobby.
+
+- **The game always has a captain.** On a team without one, the first player with no captain star moves stands in, and stat files and hud.json mark them as captain. If all nine have those moves, the first in the order stands in.
 
 ## Check the moves
 
@@ -712,6 +724,8 @@ It boots six HUDs: the top and the bottom half, with the human away, home, or ag
 - the character at each fielding position, in the game logic (`g_Fielders`) and in the models on the field
 
 The match load picks the fielders' models separately from the game logic, so the logic can be right while the wrong team stands on the field. A check of who pitches, or of the logic alone, misses that.
+
+Fourteen more HUDs resume with runners on first and third, in each of the seven stadiums and both halves (`--case top-yoshi`). The right stadium has to load, and the bases have to be empty at the start of the next three half innings. These don't use `msb.wait_for_game_start`, which works around builds that leave the runners on. The released 2.3.1 fails in Yoshi Park, DK Jungle and Toy Field.
 
 ## What to know
 

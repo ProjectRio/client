@@ -4,7 +4,7 @@ import pytest
 
 from bullpen import quick_match as qm
 from bullpen.client import BullpenError
-from bullpen.draft import CPU_LEVELS, Settings, Steer, start_match
+from bullpen.draft import CPU_LEVELS, Settings, Steer, captain_place, captain_screen_pick, start_match
 
 
 class Grid:
@@ -75,7 +75,20 @@ def test_the_drafted_teams_can_be_drafted():
         for team in (one, two):
             assert sorted(p["Fielding Position"] for p in team["Players"]) == list(range(9))
             captains |= {p["CharID"] for p in team["Players"] if p["Captain"]}
+            if team.get("No Captain"):
+                assert team["Logo and Chemistry CharID"] not in [p["CharID"] for p in team["Players"]]
     assert captains == set(qm.CAPTAINS)
+
+
+def test_who_stands_in_for_a_missing_captain():
+    mario, luigi, others = 0, 1, [7, 8, 14, 15, 18, 28, 37]
+    team = qm.roster([mario, luigi, *others], None, logo_and_chemistry=9)
+    assert (captain_place(team["Players"]), captain_screen_pick(team)) == (2, 9)
+    team = qm.roster([mario] * 9, None, logo_and_chemistry=9)
+    assert captain_place(team["Players"]) == 0
+    team = qm.roster([*others, mario, luigi], 8)
+    assert (captain_place(team["Players"]), captain_screen_pick(team)) == (8, luigi)
+    assert "No Captain" not in team
 
 
 def test_the_menus_have_one_cpu_level():

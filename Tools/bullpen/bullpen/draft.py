@@ -13,6 +13,9 @@ unlocks, which a fresh memory card doesn't have and superstars and Bowser's Cast
 The menus' own rules hold: a character can be picked once, and only one colour of it, so a match with
 duplicates can't be drafted. Nor can a logo be chosen: the game picks it.
 
+A roster with "No Captain" is drafted as with the No Captain Required Gecko code: its "Logo and Chemistry
+CharID" is picked on the captain screen, but the draft starts empty and nine others are picked.
+
 Each screen is steered by the game's own cursor. Steer learns where each press goes, so there's no table
 of any screen's layout here.
 
@@ -32,6 +35,7 @@ from .client import Bullpen, BullpenError
 TABLES = 0x8034E9A0                    # Static_Stats_Tables
 CAPTAINS = TABLES + 0x46E0             # captainSelectedID, s32[2]
 PORT_OF_TEAM = TABLES + 0x46F8         # playerNumberByPort, s8[4]
+CAPTAIN_PLACE = TABLES + 0x4709         # capLocationInOrder, s8[2]
 STARRED = TABLES + 0x489B              # charIsStarred, u8[2][9]
 ROSTER = 0x80353BE0                    # inMemRoster[2][9]
 ROSTER_SIZE = 0xA0
@@ -50,6 +54,7 @@ GAME_SETTINGS = 0x803C5F04
 SETTING_VALUES, SETTING_CURSOR = GAME_SETTINGS + 0x3B, GAME_SETTINGS + 0x65
 BATS_FIRST, STAR_SKILLS, INNINGS, MERCY = 1, 2, 3, 4
 MATCH_CODE, CPU_VS_CPU = 0x800E86FC + 0x10, 2      # g_d_GameSettings.p2_CPU_match_code
+CAPTAIN_IDS = (0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 17, 19)
 CPU_LEVELS = ("Special", "Strong", "Normal", "Weak")    # the game's values, 0 to 3
 
 # The menus REL's, from its .bss
@@ -59,6 +64,10 @@ CAPTAIN_STATE = 0x100B8                # capSelectState: captain locked u8[2] +0
 DONE = 9
 GRID_CURSOR = 0x803C6028 + 0x18        # charSelectStruct.cursorPos, s16[4] by controller
 GRID_CHARACTERS = 0x800FDE84           # characterIconsOnCSS, u8[36]: three rows of twelve
+
+# What No Captains.c (ProjectRio-Modding) changes in the menus REL that a draft without mistakes meets
+EMPTY_DRAFT = (0x806527E0, 0x80050000, 0x3800FFFF)          # the draft starts with nobody, not the captain
+CPU_HAS_NO_CAPTAIN = (0x806BBAAC, 0x5768063E, 0x3900FFFF)   # don't look for the CPU's captain
 
 # The characters the grid shows once, whose other colours are picked with L (variantPairs)
 VARIANTS: list[list[int]] = []
@@ -84,6 +93,21 @@ class Settings:
     @property
     def cpu_levels(self) -> tuple[int | None, int | None]:
         return self.player1_cpu_level, self.player2_cpu_level
+
+
+def captain_place(players: list[dict]) -> int:
+    """Whose place in the batting order the game treats as the captain's. On a team with no captain it's the
+    first player without captain star moves, so that nobody gets those for 1 star instead of 2."""
+    places = [i for i, p in enumerate(players) if p["Captain"]] or \
+        [i for i, p in enumerate(players) if p["CharID"] not in CAPTAIN_IDS]
+    return places[0] if places else 0
+
+
+def captain_screen_pick(roster: dict) -> int:
+    """The character that gives the team its logo and chemistry: the captain, if it has one."""
+    if roster.get("No Captain"):
+        return roster["Logo and Chemistry CharID"]
+    return next(p["CharID"] for p in roster["Players"] if p["Captain"])
 
 
 class Steer:
@@ -130,6 +154,8 @@ class Draft:
     def __init__(self, pen: Bullpen, player1: dict, player2: dict, settings: Settings = Settings()):
         self.pen, self.settings = pen, settings
         self.teams = (player1["Players"], player2["Players"])
+        self.captains = (captain_screen_pick(player1), captain_screen_pick(player2))
+        self.no_captain = (bool(player1.get("No Captain")), bool(player2.get("No Captain")))
         self.bss = symbols.rel_sections(pen)["menus"][".bss"]
         if not VARIANTS:
             ids = pen.read(0x80108EDC, 2, type="s16", count=45)
@@ -193,6 +219,10 @@ class Draft:
             if self.screen() != MAIN_MENU:
                 break
         self.wait_for_screen(CAPTAIN_SELECT)
+        if any(self.no_captain):
+            self._patch(*EMPTY_DRAFT)
+            if self.no_captain[1]:
+                self._patch(*CPU_HAS_NO_CAPTAIN)
         self.pick_captains()
         self.wait_for_screen(DRAFT)
         for team in (0, 1):
@@ -212,13 +242,18 @@ class Draft:
         for addr in range(UNLOCKS, UNLOCKS + UNLOCK_COUNT, 4):
             self.pen.write(addr, 0x01010101, 4)
 
+    def _patch(self, addr: int, original: int, new: int) -> None:
+        if self.pen.read(addr, 4) != original:
+            raise BullpenError(f"{addr:#x} isn't the instruction No Captains.c replaces")
+        self.pen.write_code(addr, new)
+
     def pick_captains(self) -> None:
         ports = self.ports()
         if not self.settings.against_cpu:
             joined = menus.PORTS_IN_MATCH + ports[1]
             self.press_until(ports[1], "A", lambda: self.pen.read(joined) == 0, "into the match")
         for team, port in enumerate(ports):
-            captain = next(p["CharID"] for p in self.teams[team] if p["Captain"])
+            captain = self.captains[team]
             cursor = list(self.pen.read_bytes(CAPTAIN_BY_CURSOR, 12)).index(captain)
             slot_cursor = Steer(self, port, lambda: self._s32(CURSORS + 0x10 + 4 * team))
             def locked() -> bool:
@@ -242,7 +277,8 @@ class Draft:
         grid = Steer(self, port, lambda: self.pen.read(GRID_CURSOR + 2 * marker, 2))
         cells = list(self.pen.read_bytes(GRID_CHARACTERS, 36))
         on_grid = lambda: bool(self._u8(CSS + 0x41 + team))
-        for slot, player in enumerate(order[1:], 1):
+        first = 0 if any(self.no_captain) else 1        # the game drafts the captain itself
+        for slot, player in enumerate(order[first:], first):
             want = base.get(player["CharID"], player["CharID"])
             if on_grid() and self._s32(CSS + 4 * team) != positions[slot]:
                 self.press_until(port, "B", lambda: not on_grid(), "off the grid")
@@ -337,6 +373,9 @@ class Draft:
         row.to(0)
         if s.player1_cpu_level is not None:
             self.pen.write(MATCH_CODE, CPU_VS_CPU)
+        for team in (0, 1):
+            if self.no_captain[team]:
+                self.pen.write(CAPTAIN_PLACE + team, captain_place(self.teams[team]))
         self.pen.press(0, ["A"], frames=2)
 
 

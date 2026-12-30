@@ -13,7 +13,13 @@ At every pitch it checks, against the HUD:
     python -m bullpen.boot_check --binary build-bullpen/Binaries/dolphin-emu-nogui --out bullpen-boot
 
 Cases are <half>-<human>: half is top or bottom, human is away or home (against the CPU) or two
-(two humans). All six run by default; --case picks some.
+(two humans). <half>-<stadium> cases (mario, bowser, wario, yoshi, peach, dk, toy) resume there with
+runners on first and third instead, and play three half innings: the right stadium has to load, the
+runners have to be there, and every half inning after has to start with the bases empty. Boot To Match
+puts runners on by changing the game's code for a moment, so if it doesn't put that back properly they
+return every half inning (Yoshi Park and DK Jungle, before client@a49bd1368e).
+
+All cases run by default; --case picks some.
 """
 
 from __future__ import annotations
@@ -25,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import hud, msb
+from . import hud, msb, play
 from .client import Bullpen, BullpenError
 from .msb import A, cond
 
@@ -44,7 +50,9 @@ MODEL_CHAR = 0x252
 
 POSITIONS = ("P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF")
 SIDES = ("away", "home")
-CASES = [f"{half}-{human}" for half in ("top", "bottom") for human in ("away", "home", "two")]
+STADIUMS = ("mario", "bowser", "wario", "yoshi", "peach", "dk", "toy")    # by the game's ID
+STADIUM_ID = 0x800E86FC + 9               # g_d_GameSettings.StadiumID
+CASES = [f"{half}-{what}" for what in ("away", "home", "two", *STADIUMS) for half in ("top", "bottom")]
 PLAYERS = {"away": ("Bullpen", "CPU"), "home": ("CPU", "Bullpen"), "two": ("Bullpen", "Bullpen2")}
 
 
@@ -143,8 +151,55 @@ class CaseResult:
         return self.error is None and not self.failures
 
 
+def _bases(pen: Bullpen) -> list[int]:
+    return sorted(r["base"] for r in msb.read_state(pen).runners if r["base"])
+
+
+def run_stadium_case(case: str, out: Path, binary: Path | None = None) -> CaseResult:
+    half, stadium = case.split("-")
+    result, bad = CaseResult(case), []
+    out.mkdir(parents=True, exist_ok=True)
+    path = hud.boot_hud(out / "hud", innings_selected=9, inning=2, half=half, outs=2, strikes=2, runners="1,3",
+                        stadium=STADIUMS.index(stadium), away_player="Bullpen", home_player="Bullpen2")
+    teams = teams_from_hud(json.loads(Path(path).read_text()))
+    try:
+        with Bullpen(hud=str(path), log_dir=out, **({"binary": Path(binary)} if binary else {})) as pen:
+            # Not msb.wait_for_game_start(), which works around the runners coming back
+            if not pen.run(until=[cond(A.GameHasStarted, 1)], frames=9000).get("matched"):
+                raise BullpenError("the game never reached its first at bat")
+            msb.wait_for_pitch_ready(pen)
+            loaded = pen.read(STADIUM_ID)
+            if loaded != STADIUMS.index(stadium):
+                bad.append(f"it loaded {STADIUMS[loaded] if loaded < len(STADIUMS) else loaded}")
+            if _bases(pen) != [1, 3]:
+                bad.append(f"it resumed with runners on {_bases(pen)}, want [1, 3]")
+            bad += check_pitch(read_field(pen), teams, first=True)
+            for _ in range(3):
+                here = pen.read(A.HalfInning)
+                for _ in range(12):
+                    play.play_step(pen, {"do": "take", "middle": True})
+                    msb.wait_for_pitch_ready(pen)
+                    result.pitches.append(read_field(pen))
+                    if pen.read(A.HalfInning) != here:
+                        break
+                    pen.write(A.Outs, 2)
+                else:
+                    raise BullpenError("a half inning never ended")
+                if _bases(pen):
+                    s = msb.read_state(pen)
+                    bad.append(f"the {s.half} of inning {s.inning} started with runners on {_bases(pen)}")
+    except BullpenError as err:
+        result.error = str(err)
+    result.failures = bad
+    (out / "boot_check.json").write_text(json.dumps(
+        dict(case=case, failures=bad, error=result.error, pitches=result.pitches), indent=1))
+    return result
+
+
 def run_case(case: str, out: Path, binary: Path | None = None, inning: int = 2) -> CaseResult:
     half, human = case.split("-")
+    if human in STADIUMS:
+        return run_stadium_case(case, out, binary)
     result = CaseResult(case)
     out.mkdir(parents=True, exist_ok=True)
     away, home = PLAYERS[human]

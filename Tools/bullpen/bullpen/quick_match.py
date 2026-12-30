@@ -30,7 +30,7 @@ STADIUM_IDS = (0, 4, 2, 3, 5, 1)        # cursorToStadIDMapping: the game's IDs 
 GAME_INIT, INNING_SETTINGS = 0x800E86FC, 0x800E8754
 CPU_LEVEL = msb.G_GAMELOGIC + 0x14      # AIDifficulty0Special3Weak, u32[2]: away, home
 TABLES = draft.TABLES
-CAPTAINS = (0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 17, 19)
+CAPTAINS = draft.CAPTAIN_IDS
 
 # Every stadium, number of innings, controller and switch, in as few matches as show each at least once
 SETTINGS = {
@@ -47,10 +47,11 @@ SETTINGS = {
 }
 
 
-def roster(chars: list[int], captain: int, *, positions: list[int] | None = None, name: str = "Team",
+def roster(chars: list[int], captain: int | None, *, positions: list[int] | None = None, name: str = "Team",
            hands: dict[int, tuple[int, int]] | None = None, superstars: tuple[int, ...] = (),
-           logo: int | None = None) -> dict:
-    """A saved roster. captain is a place in the batting order; hands (batting, fielding; 1 is left) and
+           logo: int | None = None, logo_and_chemistry: int | None = None) -> dict:
+    """A saved roster. captain is a place in the batting order, or None for a team with no captain, which
+    needs a character for its logo_and_chemistry; hands (batting, fielding; 1 is left) and
     superstars go by place too."""
     out = {"Roster Format": 1, "ID": name.lower().replace(" ", "-"), "Name": name, "Players": [
         {"CharID": c, "Fielding Position": (positions or range(9))[i], "Batting Hand": (hands or {}).get(i, (0, 0))[0],
@@ -58,6 +59,10 @@ def roster(chars: list[int], captain: int, *, positions: list[int] | None = None
          "Captain": int(i == captain)} for i, c in enumerate(chars)]}
     if logo is not None:
         out["Logo"] = logo
+    if captain is None:
+        out["No Captain"] = 1
+        if logo_and_chemistry is not None:
+            out["Logo and Chemistry CharID"] = logo_and_chemistry
     return out
 
 
@@ -130,7 +135,7 @@ def check(state: dict, player1: dict, player2: dict, s: Settings) -> list[str]:
         "batting team": away, "inning": (1, 0), "score": (0, 0), "count": (0, 0, 0), "innings selected": s.innings,
         "stadium id": STADIUM_IDS[s.stadium], "star skills": int(s.star_skills), "mercy runs": 10 if s.mercy else 0,
         "team is CPU": [int(level is not None) for level in s.cpu_levels],
-        "captains": [next(p["CharID"] for p in t if p["Captain"]) for t in teams],
+        "captains": [draft.captain_screen_pick(r) for r in (player1, player2)],
         "superstars": [p["Superstar"] for t in teams for p in t],
         "lineups": [(p["CharID"], p["Batting Hand"], p["Fielding Hand"]) for t in teams for p in t],
         "positions": [p["Fielding Position"] for t in teams for p in t],
@@ -141,6 +146,11 @@ def check(state: dict, player1: dict, player2: dict, s: Settings) -> list[str]:
     bad += check_cpu_levels(state["CPU levels"], by_side, 0)
     if state["recorded CPU levels"] not in (None, by_side):
         bad.append(f"the stat file's CPU levels are {state['recorded CPU levels']}, want {by_side}")
+    places = state["captain's place"]
+    for t, players in enumerate(teams):
+        place = draft.captain_place(players)
+        if places[t] != place:
+            bad.append(f"team {t + 1}'s captain is in place {places[t]}, want {place}")
     who = (state["field"]["cpu_bats"], state["field"]["cpu_pitches"])
     if who != (int(by_side[0] is not None), int(by_side[1] is not None)):
         bad.append(f"whether the CPU bats and pitches is {who}")
@@ -236,7 +246,34 @@ def cases() -> dict[str, tuple[dict, dict, Settings]]:
     out = {}
     for i, (name, settings) in enumerate(SETTINGS.items()):
         out[name] = (*drafted_teams(100 + i, CAPTAINS[2 * i % 12], CAPTAINS[(2 * i + 1 + i // 6 * 2) % 12]), settings)
-    return out
+    return out | no_captain_cases()
+
+
+def no_captain_cases() -> dict[str, tuple[dict, dict, Settings]]:
+    """Teams with no captain, against each other, a team with one, and the CPU. Some have captains playing as
+    ordinary players, and one's logo and chemistry are from a character on the other team."""
+    def team(seed: int, chars: list[int], logo_and_chemistry: int) -> dict:
+        rnd = random.Random(seed)
+        return roster(chars, None, name=f"Nobody {seed}", positions=rnd.sample(range(9), 9),
+                      hands={i: (rnd.randrange(2), rnd.randrange(2)) for i in range(9)},
+                      superstars=tuple(i for i in range(9) if rnd.random() < 0.4), logo_and_chemistry=logo_and_chemistry)
+    captained = roster([17, 6, 15, 39, 40, 41, 20, 27, 12], 1, name="Captained", positions=[3, 1, 0, 2, 8, 7, 6, 5, 4])
+    return {
+        "no-captain-both": (team(1, [7, 8, 14, 15, 18, 28, 37, 38, 39], 0), team(2, [40, 41, 12, 13, 16, 20, 21, 24, 27], 9),
+                            Settings(0, 9)),
+        "no-captain-both-home": (team(3, [1, 17, 7, 33, 14, 18, 28, 48, 41], 5), team(4, [6, 8, 15, 37, 38, 39, 40, 13, 21], 2),
+                                 Settings(1, 5, player1_is_home=True)),
+        "no-captain-one": (team(5, [7, 4, 8, 14, 18, 28, 37, 38, 24], 11), captained, Settings(5, 3)),
+        "no-captain-other": (captained, team(6, [2, 0, 9, 7, 8, 14, 18, 28, 37], 19), Settings(3, 9, player1_is_home=True)),
+        "no-captain-cpu": (team(7, [10, 7, 8, 14, 15, 18, 28, 37, 38], 3), team(8, [41, 40, 39, 13, 16, 20, 3, 21, 24], 10),
+                           Settings(3, 3, player2_cpu_level=0)),
+        "no-captain-cpu-home": (team(9, [11, 7, 8, 14, 15, 18, 28, 37, 38], 4), team(10, [5, 1, 41, 40, 39, 13, 16, 20, 25], 6),
+                                Settings(2, 7, player1_is_home=True, player2_cpu_level=3)),
+        "no-captain-cpus": (team(11, [35, 7, 8, 14, 15, 18, 28, 37, 38], 17), team(12, [41, 40, 39, 42, 30, 43, 45, 22, 52], 1),
+                            Settings(4, 1, player1_cpu_level=1, player2_cpu_level=1)),
+        "no-captain-all-captains": (team(13, [1, 2, 3, 4, 5, 6, 9, 10, 11], 0), team(14, [7, 8, 14, 15, 18, 28, 37, 38, 39], 17),
+                                    Settings(0, 3)),
+    }
 
 
 def quick_only_cases() -> dict[str, tuple[dict, dict, Settings]]:
@@ -245,12 +282,14 @@ def quick_only_cases() -> dict[str, tuple[dict, dict, Settings]]:
                  superstars=(0, 2, 4), logo=0)
     two = roster([0, 0, 5, 5, 8, 21, 8, 21, 5], 0, name="Doubles", positions=[8, 7, 6, 5, 4, 3, 2, 1, 0], logo=30)
     logos = drafted_teams(7, 3, 9)
+    nobody = roster([8] * 9, None, name="All one", logo_and_chemistry=5)
     return {"duplicates": (one, two, Settings(0, 9)),
             "duplicates-cpu-home": (two, one, Settings(4, 5, player1_is_home=True, player2_cpu_level=2)),
             "cpus-weak-special": (*drafted_teams(8, 0, 9), Settings(0, 3, player1_cpu_level=3, player2_cpu_level=0)),
             "cpus-weak-special-home": (*drafted_teams(9, 4, 11), Settings(3, 1, player1_is_home=True, player1_cpu_level=3,
                                                                           player2_cpu_level=0)),
             "cpus-strong-normal": (*drafted_teams(10, 6, 2), Settings(5, 7, mercy=False, player1_cpu_level=1, player2_cpu_level=2)),
+            "no-captain-duplicates-logo": (nobody, {**two, "Logo": 12}, Settings(1, 9)),
             "logo-and-auto": ({**logos[0], "Logo": 40}, logos[1], Settings(1, 3))}
 
 
