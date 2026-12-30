@@ -121,6 +121,10 @@ clean Tools/package-mac.sh "${OUTPUT}/${ASSET}" "${ARCH}"
     (cd "${OUTPUT}" && shasum -a 256 "${ASSET}")
 } | tee "${OUTPUT}/build-info.txt"
 
+# The source and build files take about 3 GB. A failed build keeps them, for looking into.
+cd "${OUTPUT}"
+rm -rf "${SOURCE}"
+
 if ! "${UPLOAD}"; then
     echo "Done: ${OUTPUT}/${ASSET}"
     if ! "${TEST}"; then echo "Not uploaded. Try it out, then run this again with --upload."; fi
