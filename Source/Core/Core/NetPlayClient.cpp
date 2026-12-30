@@ -787,6 +787,13 @@ void NetPlayClient::OnPadData(sf::Packet& packet)
     // Trusting server for good map value (>=0 && <4)
     // add to pad buffer
     m_pad_buffer.at(map).Push(pad);
+
+    // In golf mode only the golfer gets the other players' pads directly. Everyone else has to
+    // remember what the golfer sent, or they'd start their next turn as golfer with the pads from
+    // the end of their last one, such as a Start that has since been let go
+    if (m_host_input_authority)
+      m_last_pad_status[map] = pad;
+
     m_gc_pad_event.Set();
   }
 }
