@@ -435,7 +435,7 @@ with Bullpen() as pen:
 
 - A roster is the client's saved roster file, so one from the `Rosters` user folder works as it is.
 - The menus' own rules hold: each character once, in one colour, and the game picks the logos.
-- The CPU level is the menu's first choice.
+- `Settings(player2_cpu_level=0)` plays the CPU: 0 Special, 1 Strong, 2 Normal, 3 Weak. The menus have no CPU vs. CPU, so with `player1_cpu_level` as well (the same level) it drafts a game against the CPU and then sets the game's own CPU vs. CPU code in memory.
 - For player 2 on controller 3 or 4, use `Settings(player2_port=3)` and `Bullpen(controllers=3)`.
 - It writes the unlocks to memory, because a fresh memory card has no superstars and no Bowser's Castle.
 - `draft.Steer` learns where each press takes a cursor, so it can drive a menu nobody has mapped yet.
@@ -448,7 +448,19 @@ This needs a client with Quick Match. `--bullpen-quick-match <file>` starts one 
 python -m bullpen.quick_match --binary <new build> --draft-binary <release build> --out qm
 ```
 
-It starts nine matches that cover every stadium, number of innings, controller and switch. It checks each first pitch against the rosters, and against the same match drafted in the menus where they allow it. Two differences are expected: the CPU level (the menus' first choice is 3, and Quick Match uses 2), and where a player's good-chemistry teammates sit in their list, which moves when the batting order is changed in the menus.
+It starts 16 matches that cover every stadium, number of innings, controller, switch and CPU level, including CPU vs. CPU. It checks each first pitch against the rosters, and against the same match drafted in the menus where they allow it. One difference is allowed: where a player's good-chemistry teammates sit in their list, which moves when the batting order is changed in the menus.
+
+### Check the CPU
+
+```
+python -m bullpen.cpu_check --binary <new build> --out cpu
+```
+
+This plays CPU vs. CPU games to the end with no input, and checks before every pitch that each team's batter or pitcher is the CPU's and plays at its own level. It also checks what stat files and hud.json record, Fast Reset of these games, the next game from the menus, and the netplay lobby. `--case` runs just some of it.
+
+- **A level is more than one number.** The game works out `g_AiLogic.aiLevelScaled` from it once, while the match loads, and a multiplier from that for each batter. Code that sets only the level leaves those behind, so `quick_match.check_cpu_levels` reads all three.
+- **Only a person's team can pause**, so a CPU vs. CPU game can't be quit with `menus.quit_to_main_menu`.
+- **After the last out it waits on the results** until someone presses A.
 
 ## Check the moves
 

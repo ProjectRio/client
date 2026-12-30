@@ -49,10 +49,12 @@ SWAPPING, EDITING, LINEUP_CURSOR, CONFIRMED, VIEW = (TEAM_MENU + x for x in (0xC
 GAME_SETTINGS = 0x803C5F04
 SETTING_VALUES, SETTING_CURSOR = GAME_SETTINGS + 0x3B, GAME_SETTINGS + 0x65
 BATS_FIRST, STAR_SKILLS, INNINGS, MERCY = 1, 2, 3, 4
+MATCH_CODE, CPU_VS_CPU = 0x800E86FC + 0x10, 2      # g_d_GameSettings.p2_CPU_match_code
+CPU_LEVELS = ("Special", "Strong", "Normal", "Weak")    # the game's values, 0 to 3
 
 # The menus REL's, from its .bss
-CURSORS = 0xF410                       # menuCursors: captain s32[4] +0x10, grid s32[2] +0x20, stadium +0x44
-CSS = 0xF468                           # cssWork: lineup cursor s32[2] +0, on the grid u8[2] +0x41
+CURSORS = 0xF410                       # menuCursors: captain s32[4] +0x10, grid s32[2] +0x20, stadium +0x44, CPU level +0x4C
+CSS = 0xF468                           # cssWork: lineup cursor s32[2] +0, CPU level menu's step +0x33, on the grid u8[2] +0x41
 CAPTAIN_STATE = 0x100B8                # capSelectState: captain locked u8[2] +0x10, team confirmed u8[2] +0x2E
 DONE = 9
 GRID_CURSOR = 0x803C6028 + 0x18        # charSelectStruct.cursorPos, s16[4] by controller
@@ -70,8 +72,18 @@ class Settings:
     star_skills: bool = True
     mercy: bool = True
     player1_is_home: bool = False
-    against_cpu: bool = False
+    player1_cpu_level: int | None = None    # set if the CPU plays that team: see CPU_LEVELS. It can play both,
+    player2_cpu_level: int | None = None    # but not only player 1's
     player2_port: int = 2       # counts from 1
+
+    @property
+    def against_cpu(self) -> bool:
+        """The CPU plays player 2's team, whoever plays player 1's."""
+        return self.player2_cpu_level is not None
+
+    @property
+    def cpu_levels(self) -> tuple[int | None, int | None]:
+        return self.player1_cpu_level, self.player2_cpu_level
 
 
 class Steer:
@@ -186,7 +198,7 @@ class Draft:
         for team in (0, 1):
             self.pick_team(team)
         if self.settings.against_cpu:
-            self.press_until(0, "A", lambda: self.screen() == LINEUPS, "past the CPU's level", tries=80)
+            self.pick_cpu_level()
         self.wait_for_screen(LINEUPS)
         for team in (0, 1):
             self.set_lineup(team)
@@ -251,6 +263,18 @@ class Draft:
             return
         self.press_until(port, "A", confirmed, f"team {team + 1} confirmed")
 
+    def pick_cpu_level(self) -> None:
+        for _ in range(60):
+            if self._u8(CSS + 0x33) == 1 and self._u8(CSS + 0x34):
+                break
+            self.pen.run(frames=10)
+        else:
+            raise BullpenError("the CPU level menu never opened")
+        self.settle()
+        # Top to bottom: Weak, Normal, Strong, Special
+        Steer(self, 0, lambda: self._s32(CURSORS + 0x4C), ("DOWN", "UP")).to(3 - self.settings.player2_cpu_level)
+        self.press_until(0, "A", lambda: self.screen() == LINEUPS, "past the CPU's level", tries=80)
+
     def _player(self, team: int, slot: int) -> tuple[int, int, int]:
         raw = self.pen.read_bytes(ROSTER + ROSTER_SIZE * (9 * team + slot), 0x28)
         return raw[CHAR_ID + 1], raw[BATTING_HAND], raw[FIELDING_HAND]
@@ -311,11 +335,18 @@ class Draft:
             self.press_until(0, "RIGHT", lambda: self.pen.read(SETTING_VALUES + setting) == value,
                              f"setting {setting} to {value}")
         row.to(0)
+        if s.player1_cpu_level is not None:
+            self.pen.write(MATCH_CODE, CPU_VS_CPU)
         self.pen.press(0, ["A"], frames=2)
 
 
 def start_match(pen: Bullpen, player1: dict, player2: dict, settings: Settings = Settings()) -> msb.GameState:
-    """From the main menu to the first pitch of the match."""
+    """From the main menu to the first pitch of the match.
+
+    The menus have no CPU vs. CPU, so for one it's drafted as a match against the CPU, then switched to the
+    game's own CPU vs. CPU before it loads. Both teams get the one level the menus have."""
+    if settings.player1_cpu_level is not None and settings.player1_cpu_level != settings.player2_cpu_level:
+        raise BullpenError("the menus have one CPU level, so both teams' has to be the same")
     Draft(pen, player1, player2, settings).run()
     msb.wait_for_game_start(pen, 9000)
     msb.wait_for_pitch_ready(pen)

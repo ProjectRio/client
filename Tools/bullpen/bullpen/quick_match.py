@@ -8,7 +8,7 @@ the game's own screens (draft.py), and everything the game holds about the match
 compared. --draft-binary drafts on another build, such as the release, which has no Quick Match.
 
 Each start is also checked against the rosters themselves. That alone covers what the menus can't
-do: a character picked twice, and a chosen logo.
+do: a character picked twice, a chosen logo, and a different level for each CPU.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from .draft import Settings
 
 STADIUM_IDS = (0, 4, 2, 3, 5, 1)        # cursorToStadIDMapping: the game's IDs in the stadium screen's order
 GAME_INIT, INNING_SETTINGS = 0x800E86FC, 0x800E8754
+CPU_LEVEL = msb.G_GAMELOGIC + 0x14      # AIDifficulty0Special3Weak, u32[2]: away, home
 TABLES = draft.TABLES
 CAPTAINS = (0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 17, 19)
 
@@ -35,10 +36,14 @@ CAPTAINS = (0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 17, 19)
 SETTINGS = {
     "mario-9": Settings(0, 9),
     "peach-1-home": Settings(1, 1, star_skills=False, mercy=False, player1_is_home=True),
-    "wario-3-cpu": Settings(2, 3, mercy=False, against_cpu=True),
-    "yoshi-5-cpu-home": Settings(3, 5, star_skills=False, player1_is_home=True, against_cpu=True),
+    "wario-3-cpu": Settings(2, 3, mercy=False, player2_cpu_level=3),
+    "yoshi-5-cpu-home": Settings(3, 5, star_skills=False, player1_is_home=True, player2_cpu_level=0),
     "dk-7-port3": Settings(4, 7, player2_port=3),
     "bowser-9-port4-home": Settings(5, 9, mercy=False, player1_is_home=True, player2_port=4),
+    "mario-1-cpu-home": Settings(0, 1, player1_is_home=True, player2_cpu_level=1),
+    "peach-5-cpu": Settings(1, 5, player2_cpu_level=2),
+    "wario-3-cpus": Settings(2, 3, player1_cpu_level=1, player2_cpu_level=1),
+    "dk-9-cpus-home": Settings(4, 9, star_skills=False, player1_is_home=True, player1_cpu_level=0, player2_cpu_level=0),
 }
 
 
@@ -68,9 +73,10 @@ def first_pitch(pen: Bullpen) -> dict:
         "innings selected": r(msb.A.InningsSelected),
         "stadium id": r(GAME_INIT + 9), "home/away setting": r(GAME_INIT + 0xE), "players": r(GAME_INIT + 0x10),
         "controllers": (r(msb.A.Player1Port), r(msb.A.Player2Port)),
-        "star skills": r(INNING_SETTINGS + 4), "mercy runs": r(INNING_SETTINGS + 5), "CPU level": r(INNING_SETTINGS + 3),
+        "star skills": r(INNING_SETTINGS + 4), "mercy runs": r(INNING_SETTINGS + 5),
         "control options": pen.read_bytes(INNING_SETTINGS + 7, 28).hex(" ", 1),
-        "team is CPU": r(msb.A.TeamIsCPU, count=2), "captains": r(TABLES + 0x46E0, 4, count=2),
+        "team is CPU": r(msb.A.TeamIsCPU, count=2), "CPU levels": cpu_levels(pen), "recorded CPU levels": recorded_cpu_levels(pen),
+        "captains": r(TABLES + 0x46E0, 4, count=2),
         "captain's place": r(TABLES + 0x4709, count=2), "captain's slot": r(TABLES + 0x470B, count=2),
         "team names": r(TABLES + 0x470D, count=2), "starting stars": r(TABLES + 0x470F, count=2),
         "logos": [r(a, 4) for a in boot_check.LOGOS],
@@ -85,6 +91,37 @@ def first_pitch(pen: Bullpen) -> dict:
     return state
 
 
+def cpu_levels(pen: Bullpen) -> dict:
+    """The CPU's levels, and everything the game works out from them. By side: away, home."""
+    r = pen.read
+    return {"levels": r(CPU_LEVEL, 4, count=2), "scaled": r(msb.G_AILOGIC + 0x46, count=2),
+            "multipliers": [round(x, 3) for x in r(msb.G_AILOGIC, 4, type="f32", count=2)],
+            "pitcher": r(msb.G_PITCHER + 0x140), "batter": r(msb.G_BATTER + 0x79)}
+
+
+def recorded_cpu_levels(pen: Bullpen) -> list | None:
+    """The stat file's, away then home, or None from a build that doesn't record them."""
+    stat = pen.stats(decoded=False)
+    return [stat[f"{side} CPU Level"] for side in ("Away", "Home")] if "Away CPU Level" in stat else None
+
+
+def check_cpu_levels(state: dict, by_side: list[int | None], batting: int, pitcher_and_batter: bool = True) -> list[str]:
+    """What's wrong with cpu_levels(), given the level each side (away, home) should have, or None for a
+    person's. A person's team has a level of its own, which means nothing."""
+    bad = []
+    for side, level in enumerate(by_side):
+        name = ("away", "home")[side]
+        if level is None:
+            continue
+        for key, want in (("levels", level), ("scaled", level * 255 // 4), ("multipliers", round((level * 255 // 4) / 255, 3))):
+            if state[key][side] != want:
+                bad.append(f"the {name} CPU's {key} is {state[key][side]}, want {want}")
+        who = "batter" if side == batting else "pitcher"
+        if pitcher_and_batter and state[who] != level:
+            bad.append(f"the {name} CPU's {who} plays at level {state[who]}, want {level}")
+    return bad
+
+
 def check(state: dict, player1: dict, player2: dict, s: Settings) -> list[str]:
     """What's wrong with a first pitch, going by the rosters and settings."""
     teams = (player1["Players"], player2["Players"])
@@ -92,7 +129,7 @@ def check(state: dict, player1: dict, player2: dict, s: Settings) -> list[str]:
     want = {
         "batting team": away, "inning": (1, 0), "score": (0, 0), "count": (0, 0, 0), "innings selected": s.innings,
         "stadium id": STADIUM_IDS[s.stadium], "star skills": int(s.star_skills), "mercy runs": 10 if s.mercy else 0,
-        "team is CPU": [0, int(s.against_cpu)],
+        "team is CPU": [int(level is not None) for level in s.cpu_levels],
         "captains": [next(p["CharID"] for p in t if p["Captain"]) for t in teams],
         "superstars": [p["Superstar"] for t in teams for p in t],
         "lineups": [(p["CharID"], p["Batting Hand"], p["Fielding Hand"]) for t in teams for p in t],
@@ -100,6 +137,13 @@ def check(state: dict, player1: dict, player2: dict, s: Settings) -> list[str]:
     }
     state = _json(state)
     bad = [f"{k} is {state[k]}, want {v}" for k, v in _json(want).items() if state[k] != v]
+    by_side = list(s.cpu_levels[::-1] if s.player1_is_home else s.cpu_levels)
+    bad += check_cpu_levels(state["CPU levels"], by_side, 0)
+    if state["recorded CPU levels"] not in (None, by_side):
+        bad.append(f"the stat file's CPU levels are {state['recorded CPU levels']}, want {by_side}")
+    who = (state["field"]["cpu_bats"], state["field"]["cpu_pitches"])
+    if who != (int(by_side[0] is not None), int(by_side[1] is not None)):
+        bad.append(f"whether the CPU bats and pitches is {who}")
     port = state["controllers"][1]
     if not s.against_cpu and port != s.player2_port - 1:
         bad.append(f"player 2 is on controller {port + 1}, want {s.player2_port}")
@@ -121,7 +165,7 @@ def differences(menus_state: dict, quick: dict) -> list[str]:
     out = []
     for key, a in menus_state.items():
         b = quick[key]
-        if a == b:
+        if a == b or (key == "recorded CPU levels" and None in (a, b)):
             continue
         if key == "characters' stats":
             for i, (x, y) in enumerate(zip(a, b)):
@@ -191,18 +235,22 @@ COLOURS = ((12, 42), (13, 29, 30, 31, 32), (20, 43), (16, 44, 45, 46, 47), (21, 
 def cases() -> dict[str, tuple[dict, dict, Settings]]:
     out = {}
     for i, (name, settings) in enumerate(SETTINGS.items()):
-        out[name] = (*drafted_teams(100 + i, CAPTAINS[2 * i], CAPTAINS[2 * i + 1]), settings)
+        out[name] = (*drafted_teams(100 + i, CAPTAINS[2 * i % 12], CAPTAINS[(2 * i + 1 + i // 6 * 2) % 12]), settings)
     return out
 
 
 def quick_only_cases() -> dict[str, tuple[dict, dict, Settings]]:
-    """What the menus can't draft: the same characters again, and logos the player chose."""
+    """What the menus can't draft: the same characters again, logos the player chose, and two CPU levels."""
     one = roster([0] * 9, 0, name="All Mario", hands={i: (i % 2, i // 2 % 2) for i in range(9)},
                  superstars=(0, 2, 4), logo=0)
     two = roster([0, 0, 5, 5, 8, 21, 8, 21, 5], 0, name="Doubles", positions=[8, 7, 6, 5, 4, 3, 2, 1, 0], logo=30)
     logos = drafted_teams(7, 3, 9)
     return {"duplicates": (one, two, Settings(0, 9)),
-            "duplicates-cpu-home": (two, one, Settings(4, 5, player1_is_home=True, against_cpu=True)),
+            "duplicates-cpu-home": (two, one, Settings(4, 5, player1_is_home=True, player2_cpu_level=2)),
+            "cpus-weak-special": (*drafted_teams(8, 0, 9), Settings(0, 3, player1_cpu_level=3, player2_cpu_level=0)),
+            "cpus-weak-special-home": (*drafted_teams(9, 4, 11), Settings(3, 1, player1_is_home=True, player1_cpu_level=3,
+                                                                          player2_cpu_level=0)),
+            "cpus-strong-normal": (*drafted_teams(10, 6, 2), Settings(5, 7, mercy=False, player1_cpu_level=1, player2_cpu_level=2)),
             "logo-and-auto": ({**logos[0], "Logo": 40}, logos[1], Settings(1, 3))}
 
 
