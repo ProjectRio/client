@@ -6,10 +6,12 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <optional>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "Common/Config/Config.h"
 #include "Common/TagSet.h"
@@ -79,7 +81,12 @@ public:
   {
     Say(golfer.empty() ? "changing golfer" : golfer + " is the golfer");
   }
-  void OnGameMode(std::string, std::string, std::vector<std::string>) override {}
+  void OnGameMode(std::string mode, std::string, std::vector<std::string> rules) override
+  {
+    Say("game mode " + mode);
+    for (const std::string& rule : rules)
+      Say("  " + rule);
+  }
   void StartingMsg(bool) override {}
   void OnCoinFlipResult(int) override {}
   void OnNightResult(bool) override {}
@@ -166,7 +173,8 @@ bool Wait(Clock::time_point deadline, const char* what, Done done)
 std::unique_ptr<BootParameters> Join(Options options)
 {
   const auto deadline = Clock::now() + std::chrono::seconds(60);
-  Config::SetCurrent(Config::NETPLAY_SAVEDATA_LOAD, false);  // no memory cards to send
+  // Normally there are no memory cards to send
+  Config::SetCurrent(Config::NETPLAY_SAVEDATA_LOAD, std::getenv("BULLPEN_NET_SAVES") != nullptr);
   Config::SetCurrent(Config::NETPLAY_NETWORK_MODE,
                      std::string{options.golf ? "golf" : "fixeddelay"});
 
@@ -174,6 +182,10 @@ std::unique_ptr<BootParameters> Join(Options options)
   const Options& o = s_lobby->m_options;
   s_player.username = o.player_name;
   s_player.userid = "bullpen-" + o.player_name;
+  // The game mode given with --bullpen-tag-set, as this player's client got it from Rio Web
+  const std::optional<Tag::TagSet> game_mode = Core::GetActiveTagSet(false);
+  if (game_mode)
+    s_tag_sets[game_mode->id] = *game_mode;
 
   if (o.host)
   {
@@ -186,7 +198,9 @@ std::unique_ptr<BootParameters> Join(Options options)
     }
     s_server->SetHostInputAuthority(o.golf);
     s_server->AdjustPadBufferSize(0);  // the least Rio allows, which is 8: four frames
-    s_server->SetTagSet(false, 0);
+    s_server->SetTagSet(game_mode.has_value(), game_mode ? game_mode->id : 0,
+                        game_mode ? s_tag_sets[game_mode->id].gecko_code_version_ids() :
+                                    std::vector<int>{});
     s_server->ChangeGame(s_lobby->m_game->GetSyncIdentifier(), "Mario Superstar Baseball");
   }
 
