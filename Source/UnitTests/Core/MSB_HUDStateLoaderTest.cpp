@@ -550,6 +550,37 @@ TEST(MSBHUDStateLoader, LocalOpponentPortReachesThePayload)
   EXPECT_EQ(state.p2Port, std::optional<uint8_t>(3));
 }
 
+TEST(MSBHUDStateLoader, CpuLevelsFollowTheTeams)
+{
+  // Files from before the levels were recorded
+  MSBQuickMatchGameState state;
+  ASSERT_TRUE(LoadStateFromHudJson(MakeHud().Serialize(), state, AWAY_USER, HOME_USER));
+  EXPECT_FALSE(state.cpuVsCpu);
+  EXPECT_FALSE(state.cpuLevelP1);
+  EXPECT_FALSE(state.cpuLevelP2);
+
+  // Player 1 is home, against the CPU
+  HudNode hud = MakeHud();
+  hud.Set("Away Player", Str("CPU"));
+  hud.Set("Away CPU Level", Num(0));
+  hud.Set("Home CPU Level", Raw("null"));
+  ASSERT_TRUE(LoadStateFromHudJson(hud.Serialize(), state, HOME_USER, ""));
+  EXPECT_EQ(state.isCpuMatch, 1);
+  EXPECT_FALSE(state.cpuVsCpu);
+  EXPECT_FALSE(state.cpuLevelP1);
+  EXPECT_EQ(state.cpuLevelP2, 0);
+
+  // The CPU plays both
+  hud.Set("Home CPU Level", Num(3));
+  ASSERT_TRUE(LoadStateFromHudJson(hud.Serialize(), state, HOME_USER, ""));
+  EXPECT_TRUE(state.cpuVsCpu);
+  EXPECT_EQ(state.cpuLevelP1, 3);
+  EXPECT_EQ(state.cpuLevelP2, 0);
+
+  hud.Set("Home CPU Level", Str("Weak"));
+  EXPECT_FALSE(LoadStateFromHudJson(hud.Serialize(), state, HOME_USER, ""));
+}
+
 TEST(MSBHUDStateLoader, ExistingFailureCodesAreKept)
 {
   HudNode hud = MakeHud();
@@ -1004,7 +1035,7 @@ TEST(MSBHUDStateLoader, EveryEditOfAValidHudIsHandled)
 namespace
 {
 // Payload offsets (mirror MSB_GenerateQuickMatchSetupGeckoCode.cpp / Boot To Match.c).
-constexpr size_t PAYLOAD_SIZE = 336;
+constexpr size_t PAYLOAD_SIZE = 340;
 constexpr size_t CFG_SCORE_AWAY = 94;
 constexpr size_t CFG_SCORE_HOME = 96;
 constexpr size_t CFG_INNING_RUNS = 260;  // u16[2][18], away then home

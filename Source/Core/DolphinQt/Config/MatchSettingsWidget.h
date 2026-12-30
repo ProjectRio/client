@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <array>
+
 #include <QWidget>
 
 #include "Core/MSB_NewMatch.h"
@@ -15,11 +17,11 @@ class MatchSettingsWidget final : public QWidget
 {
   Q_OBJECT
 public:
-  // In netplay, the ports in the lobby decide who player 2 is.
-  explicit MatchSettingsWidget(bool choose_opponent, QWidget* parent = nullptr);
+  // In netplay, the ports in the lobby decide who plays.
+  explicit MatchSettingsWidget(bool choose_players, QWidget* parent = nullptr);
 
   MSBNewMatch::Settings GetSettings() const;
-  // Doesn't change the opponent
+  // Doesn't change who plays
   void SetSettings(const MSBNewMatch::Settings& settings);
   void SetPlayerNames(const QString& player1, const QString& player2);
 
@@ -28,7 +30,10 @@ signals:
   void Changed();
 
 private:
-  QComboBox* m_opponent = nullptr;
+  void UpdateCPULevels();
+
+  QComboBox* m_players = nullptr;
+  std::array<QComboBox*, 2> m_cpu_levels{};
   QComboBox* m_home;
   QComboBox* m_stadium;
   QComboBox* m_innings;

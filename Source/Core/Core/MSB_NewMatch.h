@@ -22,7 +22,10 @@ struct Settings
   bool star_skills = true;
   bool mercy = true;
   bool player1_is_home = false;
-  bool against_cpu = false;
+  // Set if the CPU plays that team: 0=Special 1=Strong 2=Normal 3=Weak. The CPU can play both teams,
+  // but not only player 1's.
+  std::optional<u8> player1_cpu_level;
+  std::optional<u8> player2_cpu_level;
   u8 player2_port = 2;  // 2-4. Not used against the CPU.
 
   bool operator==(const Settings&) const = default;

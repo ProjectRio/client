@@ -8,19 +8,45 @@
 #include <QFormLayout>
 #include <QSignalBlocker>
 
-MatchSettingsWidget::MatchSettingsWidget(bool choose_opponent, QWidget* parent) : QWidget(parent)
+namespace
+{
+// The players box's data: 2-4 is player 2's controller
+constexpr int AGAINST_CPU = 0;
+constexpr int CPU_VS_CPU = 1;
+}  // namespace
+
+MatchSettingsWidget::MatchSettingsWidget(bool choose_players, QWidget* parent) : QWidget(parent)
 {
   auto* layout = new QFormLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
 
-  if (choose_opponent)
+  if (choose_players)
   {
-    m_opponent = new QComboBox;
-    m_opponent->addItem(tr("CPU"), 0);
+    m_players = new QComboBox;
+    m_players->addItem(tr("Player 1 vs. CPU"), AGAINST_CPU);
+    m_players->addItem(tr("CPU vs. CPU"), CPU_VS_CPU);
     for (int port = 2; port <= 4; port++)
-      m_opponent->addItem(tr("Controller %1").arg(port), port);
-    layout->addRow(tr("Player 2 is:"), m_opponent);
-    connect(m_opponent, &QComboBox::activated, this, &MatchSettingsWidget::Changed);
+      m_players->addItem(tr("Player 1 vs. Controller %1").arg(port), port);
+    layout->addRow(tr("Players:"), m_players);
+    connect(m_players, &QComboBox::activated, this, [this] {
+      UpdateCPULevels();
+      emit Changed();
+    });
+
+    for (size_t i = 0; i < m_cpu_levels.size(); i++)
+    {
+      auto* level = new QComboBox;
+      // The game's values, from its easiest level to its hardest
+      level->addItem(tr("Weak"), 3);
+      level->addItem(tr("Normal"), 2);
+      level->addItem(tr("Strong"), 1);
+      level->addItem(tr("Special"), 0);
+      level->setCurrentIndex(1);
+      layout->addRow(i == 0 ? tr("Player 1 CPU level:") : tr("Player 2 CPU level:"), level);
+      connect(level, &QComboBox::activated, this, &MatchSettingsWidget::Changed);
+      m_cpu_levels[i] = level;
+    }
+    UpdateCPULevels();
   }
 
   m_home = new QComboBox;
@@ -63,14 +89,24 @@ MSBNewMatch::Settings MatchSettingsWidget::GetSettings() const
   settings.star_skills = m_star_skills->isChecked();
   settings.mercy = m_mercy->isChecked();
   settings.player1_is_home = m_home->currentIndex() == 1;
-  if (m_opponent)
+  if (m_players)
   {
-    const int port = m_opponent->currentData().toInt();
-    settings.against_cpu = port == 0;
-    if (port != 0)
-      settings.player2_port = static_cast<u8>(port);
+    const int players = m_players->currentData().toInt();
+    if (players == CPU_VS_CPU)
+      settings.player1_cpu_level = static_cast<u8>(m_cpu_levels[0]->currentData().toUInt());
+    if (players == CPU_VS_CPU || players == AGAINST_CPU)
+      settings.player2_cpu_level = static_cast<u8>(m_cpu_levels[1]->currentData().toUInt());
+    else
+      settings.player2_port = static_cast<u8>(players);
   }
   return settings;
+}
+
+void MatchSettingsWidget::UpdateCPULevels()
+{
+  const int players = m_players->currentData().toInt();
+  m_cpu_levels[0]->setEnabled(players == CPU_VS_CPU);
+  m_cpu_levels[1]->setEnabled(players == CPU_VS_CPU || players == AGAINST_CPU);
 }
 
 void MatchSettingsWidget::SetSettings(const MSBNewMatch::Settings& settings)

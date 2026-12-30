@@ -178,7 +178,8 @@ std::optional<MSBQuickMatchGameState> QuickMatch::CreateMatch() const
     return std::nullopt;
 
   MSBNewMatch::Settings settings = m_settings;
-  settings.against_cpu = false;
+  settings.player1_cpu_level.reset();
+  settings.player2_cpu_level.reset();
   settings.player2_port = m_sides[1].port;
   return MSBNewMatch::Create(*m_sides[0].roster, *m_sides[1].roster, settings);
 }
