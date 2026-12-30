@@ -9,12 +9,13 @@
 #include "DolphinQt/QtUtils/WrapInScrollArea.h"
 #include "DolphinQt/Config/LocalPlayersWidget.h"
 
-LocalPlayersWindow::LocalPlayersWindow(QWidget* parent) : QDialog(parent)
+LocalPlayersWindow::LocalPlayersWindow(const GameListModel& game_list_model, QWidget* parent)
+    : QDialog(parent)
 {
   setWindowTitle(tr("Rio Config"));
   setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
-  m_player_list = new LocalPlayersWidget(this);
+  m_player_list = new LocalPlayersWidget(game_list_model, this);
 
   CreateMainLayout();
   ConnectWidgets();

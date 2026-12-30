@@ -100,6 +100,16 @@ void Announcements::OnUpdateCheckFinished()
   ShowNextWhenIdle();
 }
 
+void Announcements::ShowNotice(const QString& title, const QString& body)
+{
+  AnnouncementChecker::Announcement notice;
+  notice.title = title.toStdString();
+  notice.body = body.toStdString();
+  notice.is_notice = true;
+  m_pending.push_back(std::move(notice));
+  ShowNextWhenIdle();
+}
+
 bool Announcements::IsIdle() const
 {
   return m_update_check_finished && m_main_window->isVisible() && !m_main_window->isMinimized() &&
@@ -139,7 +149,8 @@ void Announcements::Show(const AnnouncementChecker::Announcement& announcement)
 
   auto* dialog = new QDialog(m_main_window);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setWindowTitle(tr("Project Rio announcement"));
+  dialog->setWindowTitle(announcement.is_notice ? tr("Project Rio") :
+                                                  tr("Project Rio announcement"));
   dialog->setWindowFlags(dialog->windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
   // A bold title the size of the update prompt's heading, on the same left edge as the body.
@@ -180,7 +191,8 @@ void Announcements::Show(const AnnouncementChecker::Announcement& announcement)
   });
 
   auto* buttons = new QDialogButtonBox;
-  buttons->addButton(tr("Remind Me Later"), QDialogButtonBox::RejectRole);
+  if (!announcement.is_notice)
+    buttons->addButton(tr("Remind Me Later"), QDialogButtonBox::RejectRole);
   if (announcement.action == AnnouncementChecker::Action::CheckForUpdate)
   {
     auto* update = buttons->addButton(tr("Check for Updates"), QDialogButtonBox::ActionRole);
@@ -224,8 +236,9 @@ void Announcements::Show(const AnnouncementChecker::Announcement& announcement)
   // "Got It" or "Check for Updates" dismiss it for good. "Remind Me Later" or the window's close
   // button show it again next launch.
   const u32 id = announcement.id;
-  connect(dialog, &QDialog::finished, this, [this, id](int result) {
-    if (result == QDialog::Accepted)
+  const bool is_notice = announcement.is_notice;
+  connect(dialog, &QDialog::finished, this, [this, id, is_notice](int result) {
+    if (result == QDialog::Accepted && !is_notice)
       MarkSeen(id);
     m_showing = false;
     ShowNextWhenIdle();

@@ -24,12 +24,11 @@ std::vector<GeckoCode> DownloadCodes(std::string gametdb_id, bool* succeeded, bo
   // TODO: Fix https://bugs.dolphin-emu.org/issues/11772 so we don't need this workaround
   const std::string protocol = use_https ? "https://" : "http://";
 
-  // codes.rc24.xyz is a mirror of the now defunct geckocodes.org.
   std::string endpoint;
-  if (gametdb_id == "GYQE01")
-    endpoint = "https://pastebin.com/raw/cPBAFkKf";
-  else if (gametdb_id == "GFTE01")
+  // Mario Baseball's codes come from Rio Web instead. See RioGeckoCodes.h.
+  if (gametdb_id == "GFTE01")
     endpoint = "https://pastebin.com/raw/N1aupMyU";
+  // codes.rc24.xyz is a mirror of the now defunct geckocodes.org.
   else
     endpoint = "https://codes.rc24.xyz/txt.php?txt=" + gametdb_id;
 

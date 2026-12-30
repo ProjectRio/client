@@ -62,6 +62,8 @@ private:
   std::string LobbyNameString();
   void UpdateGameModeDescription();
   void CheckGameModesAreAllowed();
+  // Shows the current games list, and keeps the selected game
+  void RefreshGames();
 
   // Browser Stuff
   void RefreshBrowser();
@@ -109,6 +111,8 @@ private:
   QLineEdit* m_host_server_password;
   QComboBox* m_host_server_region;
   QComboBox* m_host_game_mode;
+  QLabel* m_host_game_mode_warning;
+  QTimer* m_rio_games_timer;
   QTextEdit* m_game_mode_description;
 
   // Browser Tab

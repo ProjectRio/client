@@ -36,6 +36,7 @@
 #include "DolphinQt/QtUtils/RunOnObject.h"
 #include "DolphinQt/QtUtils/SetWindowDecorations.h"
 #include "DolphinQt/Resources.h"
+#include "DolphinQt/RioCodeUpdater.h"
 #include "DolphinQt/Settings.h"
 #include "DolphinQt/Translation.h"
 #include "DolphinQt/Updater.h"
@@ -301,6 +302,7 @@ int main(int argc, char* argv[])
       // popups never overlap, and not at all if the user chose to update now, which closes Rio.
       auto* announcements = new Announcements(&win);
       announcements->Start();
+      UpdateRioCodesAtLaunch(announcements);
 
       auto* updater = new Updater(&win, Config::Get(Config::MAIN_AUTOUPDATE_UPDATE_TRACK),
                                   Config::Get(Config::MAIN_AUTOUPDATE_HASH_OVERRIDE));

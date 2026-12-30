@@ -3,6 +3,7 @@
 
 #include "DolphinTool/HeaderCommand.h"
 
+#include <chrono>
 #include <cstdlib>
 #include <optional>
 #include <string>
@@ -15,6 +16,7 @@
 #include <picojson.h>
 
 #include "DiscIO/Blob.h"
+#include "DiscIO/RioGameHash.h"
 #include "DiscIO/Volume.h"
 #include "DiscIO/VolumeDisc.h"
 
@@ -23,6 +25,31 @@ namespace DolphinTool
 static std::string NetplayHash(const DiscIO::Volume& volume)
 {
   return fmt::format("{:02x}", fmt::join(volume.GetSyncHash(), ""));
+}
+
+static int PrintGameHash(const DiscIO::Volume* volume)
+{
+  if (!volume)
+  {
+    fmt::print(std::cerr, "Error: Unable to open disc image\n");
+    return EXIT_FAILURE;
+  }
+
+  const auto start = std::chrono::steady_clock::now();
+  const DiscIO::RioGameHash hash = DiscIO::CalculateRioGameHash(*volume);
+  const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+
+  if (hash.status != DiscIO::RioGameHash::HashStatus::Complete)
+  {
+    fmt::print(std::cerr, "Error: Not a complete, readable copy of Mario Superstar Baseball\n");
+    return EXIT_FAILURE;
+  }
+
+  fmt::print(std::cout, "Game Hash: {:02x}\n", fmt::join(hash.game_hash, ""));
+  fmt::print(std::cout, "Code Hash: {:02x}\n", fmt::join(hash.code_hash, ""));
+  fmt::print(std::cout, "Original Mario Superstar Baseball: {}\n", hash.IsVanilla() ? "Yes" : "No");
+  fmt::print(std::cout, "Time: {:.2f} s\n", elapsed.count());
+  return EXIT_SUCCESS;
 }
 
 int HeaderCommand(const std::vector<std::string>& args)
@@ -53,6 +80,11 @@ int HeaderCommand(const std::vector<std::string>& args)
       .action("store_true")
       .help("Optional. Print the level of compression for WIA/RVZ formats, then exit.");
 
+  parser.add_option("-g", "--game_hash")
+      .action("store_true")
+      .help("Optional. Hash the whole game, print whether it's an original copy of Mario "
+            "Superstar Baseball and how long that took, then exit.");
+
   const optparse::Values& options = parser.parse_args(args);
 
   // Validate options
@@ -77,6 +109,9 @@ int HeaderCommand(const std::vector<std::string>& args)
   }
   // Open the volume
   const std::unique_ptr<DiscIO::Volume> volume = DiscIO::CreateVolume(blob_reader->CopyReader());
+
+  if (options.is_set_by_user("game_hash") && !enable_json)
+    return PrintGameHash(volume.get());
 
   if (enable_json)
   {

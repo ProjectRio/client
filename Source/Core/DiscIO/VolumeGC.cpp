@@ -157,6 +157,9 @@ bool VolumeGC::IsDatelDisc() const
 // folder (which Dolphin lays out itself) all match when their contents do. CISO/RVZ/GCZ/WIA are
 // lossless and match already. File contents are not hashed, same as upstream; netplay forces Fast
 // Disc Speed so read timing doesn't depend on the layout either.
+//
+// CalculateRioGameHash builds on this, so changing what's hashed here means generating the hash of
+// the original game again. See RioGameHash.cpp.
 std::array<u8, 20> VolumeGC::GetSyncHash() const
 {
   auto context = Common::SHA1::CreateContext();

@@ -6,13 +6,14 @@
 #include <QDialog>
 
 class QDialogButtonBox;
+class GameListModel;
 class LocalPlayersWidget;
 
 class LocalPlayersWindow final : public QDialog
 {
   Q_OBJECT
 public:
-  explicit LocalPlayersWindow(QWidget* parent);
+  explicit LocalPlayersWindow(const GameListModel& game_list_model, QWidget* parent);
 
 private:
   void CreateMainLayout();
