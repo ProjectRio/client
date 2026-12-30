@@ -268,6 +268,13 @@ static const std::map<u8, std::string> cStadiumIdToStadiumName = {
     {0x6, "Toy Field"}
 };
 
+static const std::map<u8, std::string> cCPULevel = {
+    {0, "Special"},
+    {1, "Strong"},
+    {2, "Normal"},
+    {3, "Weak"}
+};
+
 static const std::map<u32, std::string> cLogoIdToTeamName = {
     {0x0,  "Mario Sunshines"},
     {0x1,  "Mario All Stars"},
@@ -571,6 +578,8 @@ static const u32 aInningsSelected = 0x8089294A;
 static const u32 aFirstBattingTeam = 0x803c5f40;
 static const u32 aStarSkillsOn = 0x803c5f41;
 static const u32 aMercyOn = 0x803c5f43;
+static const u32 aTeamIsCPU = 0x80892ACA; //u8 per team (team0, team1). Stays 0 for a person with auto batting, fielding, etc.
+static const u32 aCPULevel = 0x808929A0; //u32 per side (away, home). A person's team has one too, but it means nothing
 
 static const u8 c_roster_table_offset = 0xa0;
 
@@ -1034,6 +1043,10 @@ public:
         u8 star_skills_on;
         u8 mercy_on;
 
+        //Only set if the CPU plays that team
+        std::optional<u8> away_cpu_level;
+        std::optional<u8> home_cpu_level;
+
         //Netplay info
         bool netplay;
         std::string netplay_opponent_alias;
@@ -1386,6 +1399,7 @@ public:
 
     //The type of value to decode, the value to be decoded, bool for decode if true or original value if false
     std::string decode(std::string type, u8 value, bool decode);
+    std::string cpuLevelToJSON(std::optional<u8> level, bool inDecode);
 
     //Returns JSON, PathToWriteTo
     std::string getStatJSON(bool inDecode, bool hide_riokey = true);

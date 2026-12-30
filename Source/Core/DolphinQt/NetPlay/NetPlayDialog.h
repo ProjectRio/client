@@ -18,6 +18,7 @@
 class BootSessionData;
 class ChunkedProgressDialog;
 class GameDigestDialog;
+class NetPlayQuickMatchWidget;
 class PadMappingDialog;
 class QCheckBox;
 class QComboBox;
@@ -44,6 +45,9 @@ public:
 
   void show(bool use_traversal);
   void reject() override;
+
+  // The Rosters folder changed
+  void UpdateSavedRosters();
 
   // NetPlayUI methods
   void BootGame(const std::string& filename,
@@ -82,6 +86,7 @@ public:
   void OnNightResult(bool is_night);
   void OnDisableReplaysResult(bool disable);
   void OnFastResetFromHUDResult(int load_from_hud_result_code) override;
+  void OnQuickMatchChanged(const NetPlay::QuickMatch& match) override;
   void OnCourseResult(std::string message);
   void OnActiveGeckoCodes(std::string codeStr);
   bool IsSpectating() override;
@@ -118,6 +123,8 @@ public:
 
 signals:
   void Stop();
+  // A lineup was saved to its roster's file
+  void RosterSaved();
 
 private:
   void CreateChatLayout();
@@ -139,6 +146,8 @@ private:
   void ResetExternalIP();
   void UpdateDiscordPresence();
   void UpdateGUI();
+  void UpdateQuickMatch();
+  void SetQuickMatchBoxEnabled(bool enabled);
   void GameStatusChanged(bool running);
   void SetOptionsEnabled(bool enabled);
 
@@ -199,6 +208,9 @@ private:
   QCheckBox* m_night_stadium;
   QCheckBox* m_disable_replays;
   QCheckBox* m_fast_reset_from_HUD;
+  QCheckBox* m_quick_match;
+  NetPlayQuickMatchWidget* m_quick_match_widget;
+  bool m_quick_match_enabled = false;
   QCheckBox* m_spectator_toggle;
 
   QGridLayout* m_main_layout;

@@ -103,6 +103,14 @@ QHeaderView::section:last {
 QHeaderView::section:hover, QHeaderView::section:checked {
 	background-color: #404040;
 }
+/* The grid doesn't draw the lines between a table and its headers */
+LineupWidget QHeaderView::section:horizontal, RosterManagerDialog QHeaderView::section:horizontal,
+LineupWidget QTableCornerButton::section, RosterManagerDialog QTableCornerButton::section {
+	border-bottom: 1px solid #7e7e7e;
+}
+LineupWidget QHeaderView::section:vertical:last, RosterManagerDialog QHeaderView::section:vertical:last {
+	border-right: 1px solid #7e7e7e;
+}
 QHeaderView::down-arrow {
 	subcontrol-origin: margin;
 	subcontrol-position: top center;

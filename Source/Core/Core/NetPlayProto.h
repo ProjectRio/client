@@ -186,6 +186,10 @@ enum class MessageID : u8
   Ready = 0xD0,
   NotReady = 0xD1,
 
+  QuickMatchState = 0xD2,   // server to everyone
+  QuickMatchRoster = 0xD3,  // player to server
+  QuickMatchReady = 0xD4,   // player to server
+
   Ping = 0xE0,
   Pong = 0xE1,
   PlayerPingData = 0xE2,

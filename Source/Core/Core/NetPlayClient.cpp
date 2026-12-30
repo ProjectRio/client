@@ -575,6 +575,10 @@ void NetPlayClient::OnData(sf::Packet& packet)
     OnFastResetHUDSelectedMsg(packet);
     break;
 
+  case MessageID::QuickMatchState:
+    OnQuickMatchStateMsg(packet);
+    break;
+
   case MessageID::Course:
     OnCourseMsg(packet);
     break;
@@ -631,6 +635,13 @@ void NetPlayClient::OnChatMessage(sf::Packet& packet)
   packet >> pid;
   std::string msg;
   packet >> msg;
+
+  // from the server itself, not a player
+  if (pid == 0)
+  {
+    m_dialog->AppendChat(msg);
+    return;
+  }
 
   // don't need lock to read in this thread
   const Player& player = m_players[pid];
@@ -1934,6 +1945,30 @@ void NetPlayClient::OnFastResetHUDSelectedMsg(sf::Packet& packet)
   Gecko::setFastResetFromHUD(resultCode == 0);
 }
 
+void NetPlayClient::OnQuickMatchStateMsg(sf::Packet& packet)
+{
+  QuickMatch match;
+  if (!match.Read(packet))
+  {
+    ERROR_LOG_FMT(NETPLAY, "Received a damaged Quick Match.");
+    return;
+  }
+
+  // The match is locked just before the game starts, and unlocked when it ends or doesn't start.
+  // The server already did this for the host, whose code sync can be reading HUDState now.
+  if (match.IsLocked() != m_quick_match_locked && !m_dialog->IsHosting())
+  {
+    const std::optional<MSBQuickMatchGameState> state =
+        match.IsLocked() ? match.CreateMatch() : std::nullopt;
+    if (state)
+      Gecko::HUDState = *state;
+    Gecko::setFastResetFromHUD(state.has_value());
+  }
+  m_quick_match_locked = match.IsLocked();
+
+  m_dialog->OnQuickMatchChanged(match);
+}
+
 void NetPlayClient::OnChecksumMsg(sf::Packet& packet)
 {
   u32 inChecksum;
@@ -2254,6 +2289,24 @@ void NetPlayClient::SendFastResetFromHUD(bool load_from_hud)
   sf::Packet packet;
   packet << MessageID::FastResetFromHUD;
   packet << load_from_hud;
+
+  SendAsync(std::move(packet));
+}
+
+void NetPlayClient::SendQuickMatchRoster(u8 side, const std::string& roster_json)
+{
+  sf::Packet packet;
+  packet << MessageID::QuickMatchRoster;
+  packet << side << roster_json;
+
+  SendAsync(std::move(packet));
+}
+
+void NetPlayClient::SendQuickMatchReady(u8 side, u32 revision, bool ready)
+{
+  sf::Packet packet;
+  packet << MessageID::QuickMatchReady;
+  packet << side << revision << ready;
 
   SendAsync(std::move(packet));
 }

@@ -21,6 +21,7 @@ class QLabel;
 class QPushButton;
 class QListWidget;
 class QTextEdit;
+class QuickMatchWidget;
 class QTimer;
 
 class LocalPlayersWidget final : public QWidget
@@ -28,6 +29,14 @@ class LocalPlayersWidget final : public QWidget
   Q_OBJECT
 public:
   explicit LocalPlayersWidget(const GameListModel& game_list_model, QWidget* parent);
+
+  // Reads the saved rosters again and sets up the next game with them if Quick Match is on
+  void UpdateQuickMatch();
+
+signals:
+  // A Quick Match lineup was saved to its roster's file
+  void RosterSaved();
+  void QuickMatchShown();
 
 private:
   void SetPlayers();
@@ -48,11 +57,14 @@ private:
 
   void ConnectWidgets();
   void ValidateAndApplyFastReset();
+  void ApplyQuickMatch();
+  void OnQuickMatchToggled(bool enabled);
   void OnEmulationStateChanged(Core::State state);
   void LoadLocalGameOptions();
   void SaveLocalGameOptions();
 
   QGroupBox* m_player_box;
+  QGroupBox* m_game_mode_box;
   QGroupBox* m_options_box;
   QGroupBox* m_fast_reset_box;
   QGridLayout* m_player_layout;
@@ -79,6 +91,11 @@ private:
 
   QCheckBox* m_fast_reset_checkbox;
   QLabel* m_fast_reset_status;
+
+  QGroupBox* m_quick_match_box;
+  QCheckBox* m_quick_match_checkbox;
+  QuickMatchWidget* m_quick_match;
+  QLabel* m_quick_match_status;
 
   QCheckBox* m_night_stadium;
   QCheckBox* m_disable_replays;
