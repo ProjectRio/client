@@ -281,6 +281,7 @@ void SetTagSet(std::optional<TagSet> tagset, bool netplay);
 bool isTagSetActive(std::optional<bool> netplay = std::nullopt);
 bool isNetplay();
 std::optional<std::vector<std::string>> GetTagSetGeckoString();
+std::vector<int> GetTagSetGeckoVersionIds();
 bool GameSupportsTagSets();
 
 // The hash of the running copy of Mario Superstar Baseball. This is empty when the hash wouldn't

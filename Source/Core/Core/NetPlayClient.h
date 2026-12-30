@@ -371,6 +371,8 @@ private:
   void OnGameDigestError(sf::Packet& packet);
   void OnGameDigestAbort();
   void OnGameModeMsg(sf::Packet& packet);
+  void OnCodesFetched();
+  void UseGameMode(std::optional<Tag::TagSet> tagset);
   void OnSendCodesMsg(sf::Packet& packet);
   void OnCoinFlipMsg(sf::Packet& packet);
   void OnNightMsg(sf::Packet& packet);
@@ -395,6 +397,9 @@ private:
   std::atomic<bool> m_desync_detected = false;
   std::atomic<bool> m_game_mode_active = false;
   bool m_missing_game_mode = false;
+  // Set while getting the host's versions of the codes. Only the netplay thread uses it.
+  struct CodeFetch;
+  std::unique_ptr<CodeFetch> m_code_fetch;
   bool m_received_game_mode = false;
   std::atomic<bool> m_game_status_requested = false;
   // Whether a game mode was on when this player was last told that their copy is different. Empty

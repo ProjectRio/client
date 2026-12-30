@@ -240,6 +240,7 @@
     <ClInclude Include="Core\FreeLookManager.h" />
     <ClInclude Include="Core\GeckoCode.h" />
     <ClInclude Include="Core\GeckoCodeConfig.h" />
+    <ClInclude Include="Core\RioGeckoCodes.h" />
     <ClInclude Include="Core\HLE\HLE_Misc.h" />
     <ClInclude Include="Core\HLE\HLE_OS.h" />
     <ClInclude Include="Core\HLE\HLE_VarArgs.h" />
@@ -914,6 +915,7 @@
     <ClCompile Include="Core\FreeLookManager.cpp" />
     <ClCompile Include="Core\GeckoCode.cpp" />
     <ClCompile Include="Core\GeckoCodeConfig.cpp" />
+    <ClCompile Include="Core\RioGeckoCodes.cpp" />
     <ClCompile Include="Core\HLE\HLE_Misc.cpp" />
     <ClCompile Include="Core\HLE\HLE_OS.cpp" />
     <ClCompile Include="Core\HLE\HLE_VarArgs.cpp" />

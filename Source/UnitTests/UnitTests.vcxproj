@@ -74,6 +74,7 @@
     <ClCompile Include="Core\IOS\USB\SkylandersTest.cpp" />
     <ClCompile Include="Core\MMIOTest.cpp" />
     <ClCompile Include="Core\MSB_HUDStateLoaderTest.cpp" />
+    <ClCompile Include="Core\RioGeckoCodesTest.cpp" />
     <ClCompile Include="Core\PageFaultTest.cpp" />
     <ClCompile Include="Core\RioGameCheckTest.cpp" />
     <ClCompile Include="Core\PowerPC\DivUtilsTest.cpp" />

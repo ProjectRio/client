@@ -1044,6 +1044,7 @@ public:
 
         //TagSet info
         std::optional<int> tag_set_id = std::nullopt;
+        std::vector<int> gecko_code_version_ids;
 
         //Quit?
         u8 quitter_team = 0xFF;

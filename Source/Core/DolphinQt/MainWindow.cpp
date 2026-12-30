@@ -1784,9 +1784,9 @@ bool MainWindow::NetPlayJoin()
   {
     server->SetHostInputAuthority(host_input_authority);
     server->AdjustPadBufferSize(Config::Get(Config::NETPLAY_BUFFER_SIZE));
-    bool tagset_exists = m_netplay_setup_dialog->GetTagSet().has_value();
-    int tagset_id = tagset_exists ? m_netplay_setup_dialog->GetTagSet().value().id : 0;
-    server->SetTagSet(tagset_exists, tagset_id);
+    std::optional<Tag::TagSet> tagset = m_netplay_setup_dialog->GetTagSet();
+    server->SetTagSet(tagset.has_value(), tagset ? tagset->id : 0,
+                      tagset ? tagset->gecko_code_version_ids() : std::vector<int>{});
   }
 
   // Create Client
