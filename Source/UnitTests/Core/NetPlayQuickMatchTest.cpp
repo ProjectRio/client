@@ -186,9 +186,13 @@ TEST(NetPlayQuickMatch, SuperstarsReachTheMatch)
 TEST(NetPlayQuickMatch, KeepsFieldsFromOtherTools)
 {
   MSBRoster::Roster roster = MakeRoster("One");
-  roster.unknown_fields["League"] = picojson::value("Test League");
-  roster.players[2].unknown_fields["Player ID"] = picojson::value(1234.0);
-  roster.players[2].unknown_fields["Player Name"] = picojson::value("Ren\u00e9 \"Ace\"");
+  roster.unknown_fields["Texture Pack"] = picojson::value(picojson::object{
+      {"Name", picojson::value("Valley Test")}, {"SHA256", picojson::value(std::string(64, 'a'))}});
+  picojson::object& player = roster.players[2].unknown_fields;
+  player["Player ID"] = picojson::value("d6698fee-b67c-4e36-b4f4-ac25e9264b7f");
+  player["Player Name"] = picojson::value("Ren\u00e9 \"Ace\"");
+  player["Home Uniform"] = picojson::value("White");
+  player["Away Uniform"] = picojson::value("Dark blue");
   const std::string json = NetPlay::GetQuickMatchRosterJson(roster);
 
   QuickMatch match = MakeReadyMatch();
@@ -207,7 +211,7 @@ TEST(NetPlayQuickMatch, KeepsFieldsFromOtherTools)
 TEST(NetPlayQuickMatch, DropsFieldsThatMakeTheRosterTooBig)
 {
   MSBRoster::Roster roster = MakeRoster("One");
-  roster.players[0].unknown_fields["Look"] = picojson::value(std::string(20000, 'x'));
+  roster.players[0].unknown_fields["Home Uniform"] = picojson::value(std::string(20000, 'x'));
   EXPECT_EQ(NetPlay::GetQuickMatchRosterJson(roster), MakeJson("One"));
 
   // Small enough as it arrives, but not once it's indented to send it on
