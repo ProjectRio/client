@@ -1,0 +1,35 @@
+# Throwaway: can one of GitHub's Intel Macs build the Apple silicon app? Never merge this branch.
+name: Test arm64 on Intel
+on:
+  push:
+    branches: ["test-mac-arm64-on-intel"]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: "macOS arm64, built on Intel"
+    runs-on: macos-26-intel
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4.9.1
+        with:
+          python-version: "3.11"
+      - name: Install Qt
+        run: echo "QT_PATH=$(Tools/install-mac-qt.sh "$RUNNER_TEMP/Qt")" >> "$GITHUB_ENV"
+      - name: Build
+        run: ./build-mac.sh arm64
+      - name: Package
+        run: Tools/package-mac.sh artifact/Project_Rio_macOS-Apple_silicon.zip arm64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: arm64-built-on-intel
+          path: artifact/
+          retention-days: 7
