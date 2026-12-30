@@ -208,9 +208,7 @@ void NetPlayQuickMatchWidget::Update()
     side.roster_name->setText(state.roster ? QString::fromStdString(state.roster->name) :
                               state.pid != 0 ? tr("No roster chosen yet") :
                                                tr("Nobody has this port"));
-    // Tooltips have no plain text setting, and this name can come from another player
-    side.roster_name->setToolTip(
-        QStringLiteral("<span>%1</span>").arg(side.roster_name->text().toHtmlEscaped()));
+    side.roster_name->setToolTip(side.roster_name->text());
 
     side.lineup->SetEditable(side.is_local && !m_match.IsLocked());
 

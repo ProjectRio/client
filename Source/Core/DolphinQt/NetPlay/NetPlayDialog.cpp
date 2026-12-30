@@ -1116,17 +1116,12 @@ void NetPlayDialog::UpdateGUI()
            {tr("Not found"), tr("No matching game was found")}},
       };
 
-  // Tooltips have no plain text setting, and other players choose these
-  const auto set_plain_tooltip = [](QTableWidgetItem* item) {
-    item->setToolTip(QStringLiteral("<span>%1</span>").arg(item->text().toHtmlEscaped()));
-  };
-
   for (int i = 0; i < m_player_count; i++)
   {
     const auto* p = players[i];
 
     auto* name_item = new QTableWidgetItem(QString::fromStdString(p->name));
-    set_plain_tooltip(name_item);
+    name_item->setToolTip(name_item->text());
     auto status_info = player_status.count(p->game_status) ?
                            player_status.at(p->game_status) :
                            std::make_pair(QStringLiteral("?"), QStringLiteral("?"));
@@ -1158,7 +1153,7 @@ void NetPlayDialog::UpdateGUI()
             p->pid, client->GetPadMapping(), client->GetGBAConfig(), client->GetWiimoteMapping())));
     mapping_item->setToolTip(mapping_item->text());
     auto* revision_item = new QTableWidgetItem(QString::fromStdString(p->revision));
-    set_plain_tooltip(revision_item);
+    revision_item->setToolTip(revision_item->text());
 
     for (auto* item : {name_item, status_item, ping_item, mapping_item, revision_item})
     {
