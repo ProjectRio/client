@@ -22,9 +22,9 @@ if (POLICY CMP0141)
   cmake_policy(SET CMP0141 NEW) # MSVC debug information format flags are selected by an abstraction.
 endif()
 
-# The oldest macOS Rio runs on. The Qt libraries we bundle need macOS 14, and Xcode 27 can't build
+# The oldest macOS Rio runs on. The Qt libraries we bundle need macOS 14.4, and Xcode 27 can't build
 # for anything older than macOS 12. This goes in the bundle's Info.plist, which the updater checks.
-set(RIO_MACOS_MINIMUM_VERSION "14.0")
+set(RIO_MACOS_MINIMUM_VERSION "14.4")
 # Build everything for that macOS, MoltenVK and the updater included. A build folder configured
 # before the minimum went up still has the old target in its cache, so raise that one too.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "${RIO_MACOS_MINIMUM_VERSION}" CACHE STRING "")
@@ -332,6 +332,12 @@ else()
 
   dolphin_compile_definitions(_DEBUG DEBUG_ONLY)
   check_and_add_flag(GGDB -ggdb DEBUG_ONLY)
+
+  if(APPLE)
+    # Calling something newer than RIO_MACOS_MINIMUM_VERSION without checking for it first crashes on
+    # an older Mac, but works on the Mac that built it, so make it an error rather than a warning.
+    add_compile_options(-Werror=unguarded-availability-new)
+  endif()
 
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # GNU ar: Create thin archive files.
