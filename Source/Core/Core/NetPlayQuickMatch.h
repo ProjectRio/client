@@ -42,6 +42,8 @@ public:
 
   // Whether the lobby's Game Mode lets it be enabled
   bool IsAllowed() const { return m_allowed; }
+  // Whether the Game Mode lets a team have no captain
+  bool IsNoCaptainAllowed() const { return m_no_captain_allowed; }
   bool IsEnabled() const { return m_enabled; }
   // From when the host starts the game until it ends. Nothing can be changed.
   bool IsLocked() const { return m_locked; }
@@ -52,6 +54,7 @@ public:
   // Each returns whether anything changed. Any change to the match clears both ready marks and
   // gives it a new revision.
   bool SetAllowed(bool allowed);
+  bool SetNoCaptainAllowed(bool allowed);
   bool SetEnabled(bool enabled);
   bool SetSettings(const MSBNewMatch::Settings& settings);
   // Only pid, port and player_name are used. A side with a new player loses its roster.
@@ -61,6 +64,8 @@ public:
   // agreed to it, so this does nothing.
   bool SetReady(PlayerId sender, u8 side, u32 revision, bool ready);
 
+  // Whether the side has a roster that the Game Mode doesn't allow
+  bool NeedsCaptain(size_t side) const;
   // What still has to happen before the match can start. Empty when it's ready.
   std::string GetProblem() const;
   void Lock() { m_locked = true; }
@@ -77,6 +82,7 @@ private:
   bool CanChange(PlayerId sender, u8 side) const;
 
   bool m_allowed = true;  // Only the server uses this, so it isn't sent
+  bool m_no_captain_allowed = true;
   bool m_enabled = false;
   bool m_locked = false;
   u32 m_revision = 0;

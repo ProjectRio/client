@@ -212,11 +212,14 @@ void NetPlayQuickMatchWidget::Update()
 
     side.lineup->SetEditable(side.is_local && !m_match.IsLocked());
 
-    side.status->setText(state.ready ? tr("Ready") : tr("Not ready"));
+    const bool needs_captain = m_match.NeedsCaptain(i);
+    side.status->setText(needs_captain ? tr("This Game Mode needs a captain") :
+                         state.ready   ? tr("Ready") :
+                                         tr("Not ready"));
     side.ready->setVisible(side.is_local);
     side.ready->setText(state.ready ? tr("Cancel Ready") : tr("Ready"));
     // Not until the server has the lineup that's on screen
-    side.ready->setEnabled(!m_match.IsLocked() && state.roster &&
+    side.ready->setEnabled(!m_match.IsLocked() && state.roster && !needs_captain &&
                            NetPlay::GetQuickMatchRosterJson(side.lineup->GetRoster()) ==
                                NetPlay::GetQuickMatchRosterJson(*state.roster));
   }

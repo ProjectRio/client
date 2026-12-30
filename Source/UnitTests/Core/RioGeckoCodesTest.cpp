@@ -171,14 +171,14 @@ TEST(RioGeckoCodes, ExactVersions)
     Names result;
     const auto codes = ParseGeckoCodeVersions(json, ids);
     for (const Tag::GeckoCode& c : codes.value_or(std::vector<Tag::GeckoCode>{}))
-      result.push_back(fmt::format("{} {} {} {}", c.version_id, c.name, c.version, c.code));
+      result.push_back(fmt::format("{}/{} {} {} {}", c.code_id, c.version_id, c.name, c.version, c.code));
     return result;
   };
 
   // In the host's order, because that's the order they're loaded in
   EXPECT_EQ(describe({80, 50}),
-            (Names{"80 Reach 2.0 04000000 00000009", "50 Clock 1.0 04000000 00000001"}));
-  EXPECT_EQ(describe({51}), Names{"51 Clock 1.1 04000000 00000002\n04000004 00000003"});
+            (Names{"8/80 Reach 2.0 04000000 00000009", "5/50 Clock 1.0 04000000 00000001"}));
+  EXPECT_EQ(describe({51}), Names{"5/51 Clock 1.1 04000000 00000002\n04000004 00000003"});
 
   // Playing with only some of them would desync
   EXPECT_FALSE(ParseGeckoCodeVersions(json, {50, 60}));

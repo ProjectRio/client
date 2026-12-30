@@ -405,6 +405,7 @@ void LocalPlayersWidget::SetTagSet()
   if (!allows_quick_match)
     m_quick_match_checkbox->setChecked(false);
   m_quick_match_checkbox->setEnabled(allows_quick_match);
+  m_quick_match->SetNoCaptainAllowed(Tag::AllowsNoCaptain(selected_tagset));
   m_quick_match_checkbox->setToolTip(
       allows_quick_match ?
           tr("Starts the game in a new match between two saved rosters, skipping the menus.") :
@@ -647,7 +648,9 @@ void LocalPlayersWidget::ApplyQuickMatch()
   if (!match)
   {
     m_quick_match_status->setText(
-        tr("Quick Match needs a complete roster. Make one in the Rosters window."));
+        m_quick_match->NeedsCaptain() ?
+            tr("This Game Mode needs a captain on both teams. Choose rosters that have one.") :
+            tr("Quick Match needs a complete roster. Make one in the Rosters window."));
     return;
   }
 

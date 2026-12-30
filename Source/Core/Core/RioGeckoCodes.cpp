@@ -367,10 +367,11 @@ ParseGeckoCodeVersions(std::string_view json, const std::vector<int>& version_id
   {
     if (!code.is<picojson::object>())
       continue;
+    const std::optional<u32> code_id = GetU32(code.get<picojson::object>(), "id");
     const std::string* const name = Get<std::string>(code.get<picojson::object>(), "name");
     const picojson::array* const versions =
         Get<picojson::array>(code.get<picojson::object>(), "versions");
-    if (!name || !versions)
+    if (!code_id || !name || !versions)
       continue;
     for (const picojson::value& value : *versions)
     {
@@ -381,7 +382,10 @@ ParseGeckoCodeVersions(std::string_view json, const std::vector<int>& version_id
       const std::string* const version = Get<std::string>(object, "version");
       const std::string* const text = Get<std::string>(object, "code");
       if (id && version && text)
-        found[static_cast<int>(*id)] = {static_cast<int>(*id), *name, *version, *text};
+      {
+        found[static_cast<int>(*id)] = {static_cast<int>(*code_id), static_cast<int>(*id), *name,
+                                        *version, *text};
+      }
     }
   }
 

@@ -100,6 +100,7 @@ private:
   void SetCharacter(int index, std::optional<u8> char_id);
   void SetPosition(int index, std::optional<u8> position);
   void SetCaptain(int index, bool captain);
+  void SetNoCaptain(bool no_captain);
   void MovePlayer(int from, int to);
   void SelectPlayer(int index);
 
@@ -129,6 +130,9 @@ private:
   QComboBox* m_logo;
   QTableWidget* m_table;
   std::array<Row, MSBRoster::PLAYERS_PER_ROSTER> m_rows;
+  QCheckBox* m_no_captain;
+  QLabel* m_logo_and_chemistry_label;
+  QComboBox* m_logo_and_chemistry;
   QPushButton* m_up_button;
   QPushButton* m_down_button;
   RosterDiamondWidget* m_diamond;

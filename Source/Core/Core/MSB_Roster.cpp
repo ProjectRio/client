@@ -31,6 +31,8 @@ constexpr char KEY_ID[] = "ID";
 constexpr char KEY_NAME[] = "Name";
 constexpr char KEY_LOGO[] = "Logo";
 constexpr char KEY_PLAYERS[] = "Players";
+constexpr char KEY_NO_CAPTAIN[] = "No Captain";
+constexpr char KEY_LOGO_AND_CHEMISTRY[] = "Logo and Chemistry CharID";
 
 // The stat tracker's names. See "Away Roster N" in StatTracker::getHUDJSON.
 constexpr char KEY_CHAR_ID[] = "CharID";
@@ -228,6 +230,12 @@ std::string ToJson(const Roster& roster)
   if (roster.logo)
     root[KEY_LOGO] = Number(*roster.logo);
   root[KEY_PLAYERS] = picojson::value(players);
+  if (roster.no_captain)
+  {
+    root[KEY_NO_CAPTAIN] = Number(1);
+    if (roster.logo_and_chemistry_char_id)
+      root[KEY_LOGO_AND_CHEMISTRY] = Number(*roster.logo_and_chemistry_char_id);
+  }
   return picojson::value(root).serialize(true);
 }
 
@@ -263,8 +271,13 @@ std::optional<Roster> FromJson(const std::string& json, std::string* error)
   if (roster.IsReadOnly())
     return roster;
 
-  if (!TakeOptional(fields, KEY_LOGO, MAX_LOGO, &roster.logo, error))
+  if (!TakeOptional(fields, KEY_LOGO, MAX_LOGO, &roster.logo, error) ||
+      !TakeFlag(fields, KEY_NO_CAPTAIN, &roster.no_captain, error) ||
+      !TakeOptional(fields, KEY_LOGO_AND_CHEMISTRY, MAX_CHAR_ID,
+                    &roster.logo_and_chemistry_char_id, error))
+  {
     return std::nullopt;
+  }
 
   const auto players = fields->find(KEY_PLAYERS);
   if (players == fields->end() || !players->second.is<picojson::array>())
@@ -288,9 +301,15 @@ std::optional<Roster> FromJson(const std::string& json, std::string* error)
   }
   fields->erase(KEY_PLAYERS);
 
-  if (std::ranges::count_if(roster.players, &Player::captain) > 1)
+  const auto captains = std::ranges::count_if(roster.players, &Player::captain);
+  if (captains > 1)
   {
     *error = "it has more than one captain";
+    return std::nullopt;
+  }
+  if (captains > 0 && roster.no_captain)
+  {
+    *error = fmt::format("it has a captain and \"{}\"", KEY_NO_CAPTAIN);
     return std::nullopt;
   }
 
@@ -322,6 +341,12 @@ std::optional<std::array<GameTeam, 2>> TeamsFromHud(const std::string& json)
       valid = it != fields.end() && ReadPlayer(it->second, &player, &error) && player.char_id;
       // The rest is about the game, such as the player's stats
       player.unknown_fields.clear();
+      // The game always has a captain. One that can't be is standing in on a team without one.
+      if (valid && player.captain && !CanBeCaptain(*player.char_id))
+      {
+        player.captain = false;
+        roster.no_captain = true;
+      }
     }
 
     if (!valid)
@@ -368,7 +393,21 @@ std::vector<Problem> GetProblems(const Roster& roster)
       problems.push_back({ProblemType::DuplicatePosition, position});
   }
 
-  if (!captain || !captain->char_id)
+  const std::optional<u8>& logo_and_chemistry = roster.logo_and_chemistry_char_id;
+  if (roster.no_captain)
+  {
+    if (!logo_and_chemistry)
+      problems.push_back({ProblemType::NoLogoAndChemistryCharacter});
+    else if (!CanBeCaptain(*logo_and_chemistry))
+      problems.push_back({ProblemType::CharacterCantCaptain, *logo_and_chemistry});
+    else if (std::ranges::find(roster.players, logo_and_chemistry, &Player::char_id) !=
+             roster.players.end())
+    {
+      // The game makes them the captain when they're drafted
+      problems.push_back({ProblemType::LogoAndChemistryCharacterOnTeam, *logo_and_chemistry});
+    }
+  }
+  else if (!captain || !captain->char_id)
     problems.push_back({ProblemType::NoCaptain});
   else if (!CanBeCaptain(*captain->char_id))
     problems.push_back({ProblemType::CharacterCantCaptain, *captain->char_id});
@@ -382,6 +421,19 @@ bool HasDuplicateCharacters(const Roster& roster)
   return std::ranges::any_of(roster.players, [&seen](const Player& player) {
     return player.char_id && !seen.insert(*player.char_id).second;
   });
+}
+
+size_t GetCaptainIndex(const Roster& roster)
+{
+  auto it = std::ranges::find(roster.players, true, &Player::captain);
+  if (it == roster.players.end())
+  {
+    it = std::ranges::find_if(roster.players, [](const Player& player) {
+      return player.char_id && !CanBeCaptain(*player.char_id);
+    });
+  }
+  // If they all have captain star moves, one of them has to get the discount
+  return it == roster.players.end() ? 0 : it - roster.players.begin();
 }
 
 void SetPosition(Roster* roster, size_t index, std::optional<u8> position)

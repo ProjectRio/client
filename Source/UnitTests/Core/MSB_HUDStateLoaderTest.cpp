@@ -1036,6 +1036,7 @@ namespace
 {
 // Payload offsets (mirror MSB_GenerateQuickMatchSetupGeckoCode.cpp / Boot To Match.c).
 constexpr size_t PAYLOAD_SIZE = 340;
+constexpr size_t SPEC_STADIUM_CURSOR = 82;
 constexpr size_t CFG_SCORE_AWAY = 94;
 constexpr size_t CFG_SCORE_HOME = 96;
 constexpr size_t CFG_INNING_RUNS = 260;  // u16[2][18], away then home
@@ -1112,6 +1113,19 @@ HudNode Scores(const std::vector<int>& runs)
   return Arr(std::move(items));
 }
 }  // namespace
+
+// The HUD has the game's stadium ID, and the payload the stadium select screen's order. Toy Field
+// isn't on that screen, so it keeps its ID.
+TEST(MSBBootToMatchPayload, EveryStadiumIsWritten)
+{
+  const std::vector<int> cursor_by_id = {0, 5, 2, 3, 1, 4, 6};
+  HudNode hud = MakeHud();
+  for (int id = 0; id < static_cast<int>(cursor_by_id.size()); id++)
+  {
+    hud.Set("StadiumID", Num(id));
+    EXPECT_EQ(PayloadFor(hud)[SPEC_STADIUM_CURSOR], cursor_by_id[id]) << id;
+  }
+}
 
 // The fixture is the bottom of the 3rd: away 1-3-0 (4), home 2-0-0 (2).
 TEST(MSBBootToMatchPayload, InningRunsAreWrittenInOrderPerTeam)
