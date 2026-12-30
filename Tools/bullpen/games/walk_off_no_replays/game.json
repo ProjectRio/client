@@ -1,0 +1,32 @@
+{
+  "about": "a single in the bottom of the last inning wins the game, with the client's Disable Replays on",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          704,
+          200,
+          150
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND"
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "check": "walk_off"
+    }
+  ],
+  "categories": [
+    "game-flow"
+  ],
+  "made_by": {}
+}

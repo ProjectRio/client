@@ -1,0 +1,41 @@
+{
+  "about": "a walk with the bases loaded (fix 3)",
+  "plan": [
+    {
+      "do": "take"
+    },
+    {
+      "do": "take"
+    },
+    {
+      "do": "take"
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Walk (BB)",
+        "Runner 3B/Runner Result Base": 4
+      }
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "baserunning"
+  ],
+  "made_by": {
+    "from": "pr181.bases_loaded_walk",
+    "hud_args": {
+      "lead": 4,
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "outs": 2,
+      "balls": 3,
+      "strikes": 0,
+      "runners": "loaded"
+    },
+    "boot": false
+  }
+}

@@ -251,6 +251,12 @@ std::string GetExeDirectory();
 bool WriteStringToFile(const std::string& filename, std::string_view str, bool append=false);
 bool ReadFileToString(const std::string& filename, std::string& str);
 
+// Called with every WriteStringToFile, on the writing thread, after the write. Bullpen uses it to
+// keep a copy of each stat file and HUD the stat tracker writes. Set it before emulation starts and
+// clear it (nullptr) after it stops.
+using WriteObserver = void (*)(const std::string& filename, std::string_view str, bool append);
+void SetWriteObserver(WriteObserver observer);
+
 // To deal with Windows not fully supporting UTF-8 and Android not fully supporting paths.
 template <typename T>
 void OpenFStream(T& fstream, const std::string& filename, std::ios_base::openmode openmode)

@@ -120,6 +120,11 @@ public:
   // perspective of the CPU.  Not for use by core emulation routines.
   // Use "Host" prefix.
 
+  // Called with every HostRead_U8, U16 and U32, before the read. Bullpen uses it to see what the
+  // stat tracker reads. CPU thread only.
+  using HostReadObserver = void (*)(u32 address, u32 size);
+  static void SetHostReadObserver(HostReadObserver observer);
+
   // Reads a value from emulated memory using the currently active MMU settings.
   // If the read fails (eg. address does not correspond to a mapped address in the current address
   // space), a PanicAlert will be shown to the user and zero (or an empty string for the string

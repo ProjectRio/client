@@ -1,0 +1,34 @@
+{
+  "about": "a single",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          704,
+          60,
+          150
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND"
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Single"
+      }
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "fielding",
+    "hud"
+  ],
+  "made_by": {}
+}

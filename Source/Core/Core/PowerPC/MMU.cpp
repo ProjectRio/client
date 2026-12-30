@@ -718,20 +718,33 @@ void MMU::Write_U64_Swap(const u64 var, const u32 address)
   Write_U64(Common::swap64(var), address);
 }
 
+static MMU::HostReadObserver s_host_read_observer = nullptr;
+
+void MMU::SetHostReadObserver(HostReadObserver observer)
+{
+  s_host_read_observer = observer;
+}
+
 u8 MMU::HostRead_U8(const Core::CPUThreadGuard& guard, const u32 address)
 {
+  if (s_host_read_observer) [[unlikely]]
+    s_host_read_observer(address, sizeof(u8));
   auto& mmu = guard.GetSystem().GetMMU();
   return mmu.ReadFromHardware<XCheckTLBFlag::NoException, u8>(address);
 }
 
 u16 MMU::HostRead_U16(const Core::CPUThreadGuard& guard, const u32 address)
 {
+  if (s_host_read_observer) [[unlikely]]
+    s_host_read_observer(address, sizeof(u16));
   auto& mmu = guard.GetSystem().GetMMU();
   return mmu.ReadFromHardware<XCheckTLBFlag::NoException, u16>(address);
 }
 
 u32 MMU::HostRead_U32(const Core::CPUThreadGuard& guard, const u32 address)
 {
+  if (s_host_read_observer) [[unlikely]]
+    s_host_read_observer(address, sizeof(u32));
   auto& mmu = guard.GetSystem().GetMMU();
   return mmu.ReadFromHardware<XCheckTLBFlag::NoException, u32>(address);
 }

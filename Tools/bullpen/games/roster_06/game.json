@@ -1,0 +1,84 @@
+{
+  "about": "every character, logo and stadium, part 6 of 27",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          -30,
+          110
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          -30,
+          110
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          400,
+          250
+        ]
+      },
+      "field": {
+        "inputs": []
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "event": {
+        "Half Inning": 0,
+        "Result of AB": "Out",
+        "Pitch/Pitcher Char Id": "Wario",
+        "Pitch/Contact/First Fielder/Fielder Character": "Wario",
+        "Runner Batter/Runner Char Id": "Pianta(R)",
+        "Runner 1B/Runner Char Id": "Magikoopa(R)",
+        "Runner 2B/Runner Char Id": "Magikoopa(G)"
+      }
+    },
+    {
+      "event": {
+        "Half Inning": 1,
+        "Result of AB": "Out",
+        "Pitch/Pitcher Char Id": "Waluigi",
+        "Pitch/Contact/First Fielder/Fielder Character": "Waluigi",
+        "Runner Batter/Runner Char Id": "Pianta(Y)"
+      }
+    },
+    {
+      "check": "walk_off"
+    }
+  ],
+  "categories": [
+    "roster"
+  ],
+  "made_by": {
+    "rosters.py": 5
+  }
+}

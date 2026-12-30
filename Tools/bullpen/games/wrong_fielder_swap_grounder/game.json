@@ -1,0 +1,44 @@
+{
+  "about": "the same swap, and the new pitcher fields a ground ball",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          30,
+          60
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      },
+      "swap": "UP"
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Pitch/Contact/First Fielder/Fielder Position": "P",
+        "Result of AB": "Out"
+      }
+    }
+  ],
+  "categories": [
+    "fielding",
+    "pause"
+  ],
+  "made_by": {},
+  "known": [
+    {
+      "rule": "event",
+      "event": {
+        "Pitch/Contact/First Fielder/Fielder Swap": 1
+      },
+      "about": "A fielder swapped in is marked only if they catch the ball in the air, not if they pick it up"
+    }
+  ]
+}

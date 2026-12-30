@@ -1,6 +1,7 @@
 // Copyright 2008 Dolphin Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "DolphinNoGUI/BullpenNetPlay.h"
 #include "DolphinNoGUI/Platform.h"
 
 #include <OptionParser.h>
@@ -24,6 +25,8 @@
 #include "Core/Core.h"
 #include "Core/DolphinAnalytics.h"
 #include "Core/Host.h"
+#include "Core/Bullpen.h"
+#include "Core/BullpenRecording.h"
 
 #include "UICommon/CommandLineParse.h"
 #ifdef USE_DISCORD_PRESENCE
@@ -211,8 +214,70 @@ int main(int argc, char* argv[])
 #endif
       });
 
+  parser->add_option("--bullpen-port")
+      .action("store")
+      .help("Bullpen: listen for control requests on 127.0.0.1 at this port");
+  parser->add_option("--bullpen-hud")
+      .action("store")
+      .help("Bullpen: boot straight into the game state in this HUD file");
+  parser->add_option("--bullpen-paused")
+      .action("store_true")
+      .help("Bullpen: pause before the first frame, until a client runs the game");
+  parser->add_option("--bullpen-no-replays")
+      .action("store_true")
+      .help("Bullpen: turn on Disable Replays, so plays aren't replayed");
+  parser->add_option("--bullpen-draw")
+      .action("store_true")
+      .help("Bullpen: don't skip the work of drawing the game when nothing shows it (slower)");
+  parser->add_option("--bullpen-capture")
+      .action("store")
+      .help("Bullpen: keep a copy of every stat file, HUD and Rio Web payload in this folder");
+  parser->add_option("--bullpen-rio-web")
+      .action("store")
+      .help("Bullpen: send games to this Rio Web server on this machine, e.g. http://127.0.0.1:5000");
+  parser->add_option("--bullpen-rio-keys")
+      .action("store")
+      .help("Bullpen: players 1 and 2's Rio Keys on that server, with a comma between them");
+  parser->add_option("--bullpen-tag-set")
+      .action("store")
+      .type("int")
+      .help("Bullpen: play this game mode of that server's, by its id");
+  parser->add_option("--bullpen-netplay-host")
+      .action("store")
+      .help("Bullpen: host a netplay game on this port, and start it once someone joins");
+  parser->add_option("--bullpen-netplay-join")
+      .action("store")
+      .help("Bullpen: join the netplay game hosted on this machine at this port");
+  parser->add_option("--bullpen-netplay-name")
+      .action("store")
+      .help("Bullpen: this player's name in netplay");
+  parser->add_option("--bullpen-netplay-golf")
+      .action("store_true")
+      .help("Bullpen: host the netplay game in Auto Golf Mode");
+  parser->add_option("--bullpen-replay")
+      .action("store")
+      .help("Bullpen: run the stat tracker over a recording of a game, instead of running a game");
+
   optparse::Values& options = CommandLineParse::ParseArguments(parser.get(), argc, argv);
   std::vector<std::string> args = parser->args();
+
+  if (options.is_set("bullpen_replay"))
+  {
+    Bullpen::ReplayOptions replay;
+    replay.recording = static_cast<const char*>(options.get("bullpen_replay"));
+    if (options.is_set("bullpen_hud"))
+      replay.hud_path = static_cast<const char*>(options.get("bullpen_hud"));
+    if (options.is_set("bullpen_capture"))
+      replay.capture_dir = static_cast<const char*>(options.get("bullpen_capture"));
+    UICommon::SetUserDirectory(
+        options.is_set("user") ? static_cast<const char*>(options.get("user")) : "");
+    UICommon::Init();
+    UICommon::InitControllers(WindowSystemInfo{});  // UICommon::Shutdown expects them
+    const int result = Bullpen::Replay(replay);
+    UICommon::ShutdownControllers();
+    UICommon::Shutdown();
+    return result;
+  }
 
   std::optional<std::string> save_state_path;
   if (options.is_set("save_state"))
@@ -302,6 +367,58 @@ int main(int argc, char* argv[])
   sigaction(SIGTERM, &sa, nullptr);
 #endif
 
+  if (options.is_set("bullpen_port"))
+  {
+    Bullpen::Options pen;
+    pen.port = static_cast<u16>(std::stoi(static_cast<const char*>(options.get("bullpen_port"))));
+    if (options.is_set("bullpen_hud"))
+      pen.hud_path = static_cast<const char*>(options.get("bullpen_hud"));
+    pen.start_paused = options.is_set("bullpen_paused");
+    pen.no_replays = options.is_set("bullpen_no_replays");
+    pen.draw = options.is_set("bullpen_draw");
+    if (options.is_set("bullpen_capture"))
+      pen.capture_dir = static_cast<const char*>(options.get("bullpen_capture"));
+    if (options.is_set("bullpen_rio_web"))
+      pen.rio_web = static_cast<const char*>(options.get("bullpen_rio_web"));
+    if (options.is_set("bullpen_rio_keys"))
+      pen.rio_keys = SplitString(static_cast<const char*>(options.get("bullpen_rio_keys")), ',');
+    if (options.is_set("bullpen_tag_set"))
+      pen.tag_set = static_cast<int>(options.get("bullpen_tag_set"));
+    if (!Bullpen::Start(pen))
+      return 1;
+  }
+  Common::ScopeGuard bullpen_guard([] { Bullpen::Shutdown(); });
+
+  Common::ScopeGuard netplay_guard([] { BullpenNetPlay::Shutdown(); });
+  const bool netplay_host = options.is_set("bullpen_netplay_host");
+  if (netplay_host || options.is_set("bullpen_netplay_join"))
+  {
+    // Bullpen is what keeps a test off the live Rio Web, which netplay asks about its players
+    if (!options.is_set("bullpen_port") || !options.is_set("exec"))
+    {
+      fprintf(stderr, "Bullpen netplay needs --bullpen-port and --exec\n");
+      return 1;
+    }
+    BullpenNetPlay::Options net;
+    net.host = netplay_host;
+    net.port = static_cast<u16>(std::stoi(static_cast<const char*>(
+        options.get(netplay_host ? "bullpen_netplay_host" : "bullpen_netplay_join"))));
+    net.player_name = options.is_set("bullpen_netplay_name") ?
+                          static_cast<const char*>(options.get("bullpen_netplay_name")) :
+                          (netplay_host ? "Bullpen" : "Bullpen 2");
+    net.game_path = options.all("exec").front();
+    net.from_hud = options.is_set("bullpen_hud");
+    net.no_replays = options.is_set("bullpen_no_replays");
+    net.golf = options.is_set("bullpen_netplay_golf");
+    net.on_end = [] {
+      if (s_platform)
+        s_platform->Stop();
+    };
+    boot = BullpenNetPlay::Join(std::move(net));
+    if (!boot)
+      return 1;
+  }
+
   DolphinAnalytics::Instance().ReportDolphinStart("nogui");
 
   if (!BootManager::BootCore(std::move(boot), wsi))
@@ -315,6 +432,7 @@ int main(int argc, char* argv[])
 #endif
 
   s_platform->MainLoop();
+  BullpenNetPlay::Stop();
   Core::Stop();
 
   Core::Shutdown();

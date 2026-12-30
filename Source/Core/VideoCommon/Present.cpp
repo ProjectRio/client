@@ -16,6 +16,7 @@
 #include "VideoCommon/FrameDumper.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/OnScreenUI.h"
+#include "VideoCommon/OpcodeDecoding.h"
 #include "VideoCommon/PostProcessing.h"
 #include "VideoCommon/Statistics.h"
 #include "VideoCommon/VertexManagerBase.h"
@@ -107,6 +108,9 @@ bool Presenter::Initialize()
 
 bool Presenter::FetchXFB(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height, u64 ticks)
 {
+  if (OpcodeDecoder::g_skip_drawing)
+    return false;
+
   ReleaseXFBContentLock();
   u64 old_xfb_id = m_last_xfb_id;
 

@@ -19,6 +19,7 @@
 #include "Core/HW/SystemTimers.h"
 #include "Core/Movie.h"
 #include "Core/NetPlayProto.h"
+#include "Core/Bullpen.h"
 #include "Core/System.h"
 #include "InputCommon/GCPadStatus.h"
 
@@ -152,6 +153,7 @@ GCPadStatus CSIDevice_GCController::GetPadStatus()
   if (!NetPlay::IsNetPlayRunning())
   {
     pad_status = Pad::GetStatus(m_device_number);
+    Bullpen::ApplyPadOverride(m_device_number, &pad_status);
   }
 
   HandleMoviePadStatus(m_system.GetMovie(), m_device_number, &pad_status);

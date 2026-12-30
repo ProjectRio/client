@@ -1,0 +1,45 @@
+{
+  "about": "MoonShot 'Moonshot'",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "kind": "charge",
+        "star": true,
+        "contact_frame": 4,
+        "aim": 100
+      },
+      "field": {
+        "inputs": []
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "target": "value.MoonShot.Moonshot"
+    }
+  ],
+  "categories": [
+    "at-bat"
+  ],
+  "made_by": {
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "lead": 6,
+      "home_player": "Bullpen 2",
+      "outs": 0,
+      "runners": "none",
+      "stars": [
+        5,
+        5
+      ],
+      "batter": 0
+    }
+  }
+}

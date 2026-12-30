@@ -1,0 +1,49 @@
+{
+  "about": "a pickoff throw to first, right after a strikeout",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "perfect"
+    },
+    {
+      "do": "at_bat",
+      "pickoff": "FIRST",
+      "field": {
+        "inputs": []
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Strikeout"
+      }
+    }
+  ],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {},
+  "known": [
+    {
+      "rule": "pickoff",
+      "about": "A pickoff right after a walk or strikeout is given that result again: runners move up, or an out is added",
+      "random": "pickoff after"
+    },
+    {
+      "rule": "outs",
+      "about": "A pickoff right after a walk or strikeout is given that result again: runners move up, or an out is added",
+      "random": "pickoff after"
+    },
+    {
+      "rule": "box/Outs Pitched",
+      "about": "A pickoff right after a walk or strikeout is given that result again: runners move up, or an out is added",
+      "random": "pickoff after"
+    }
+  ]
+}

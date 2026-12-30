@@ -1,0 +1,44 @@
+{
+  "about": "A single on a star swing, then a pickoff attempt: the second event has no pitch",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "kind": "slap",
+        "contact_frame": 2,
+        "star": true,
+        "aim": 100
+      }
+    },
+    {
+      "do": "at_bat",
+      "pause": true,
+      "pickoff": "FIRST"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "event": {
+        "Pitch/Type of Swing": "Star"
+      }
+    }
+  ],
+  "categories": [
+    "web"
+  ],
+  "made_by": {},
+  "known": [
+    {
+      "rule": "web",
+      "about": "Rio Web counts the last pitch's star swing again on a pickoff, for whoever is batting"
+    }
+  ]
+}

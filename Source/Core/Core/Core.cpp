@@ -89,6 +89,8 @@
 
 #include "DiscIO/RiivolutionPatcher.h"
 #include "Core/MSB_StatTracker.h"
+#include "Core/Bullpen.h"
+#include "Core/BullpenRecording.h"
 #include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
 
 #include "InputCommon/ControlReference/ControlReference.h"
@@ -184,6 +186,11 @@ const std::map<std::string, GameName> mGameMap = {{"GYQE01", GameName::MarioBase
                                                   {"GFTE01", GameName::ToadstoolTour}};
 
 
+StatTracker* GetStatTracker()
+{
+  return s_stat_tracker.get();
+}
+
 bool GetIsThrottlerTempDisabled()
 {
   return s_is_throttler_temp_disabled;
@@ -237,7 +244,9 @@ void RunRioFunctions(const Core::CPUThreadGuard& guard)
 
   if (mGameBeingPlayed == GameName::MarioBaseball)
   {
+    Bullpen::BeforeTracker(guard);
     s_stat_tracker->Run(guard);
+    Bullpen::AfterTracker();
 
     // Boot to main menu if there is an active tagset
     if (PowerPC::MMU::HostRead_U16(guard, aRelState) == 0 && isTagSetActive())
@@ -274,6 +283,7 @@ void RunRioFunctions(const Core::CPUThreadGuard& guard)
     MSBQuickMatchBattingOrderMsg(guard, Gecko::HUDState);
   AutoGolfMode(guard);
   TrainingMode(guard);
+  Bullpen::OnFrame(guard);
 }
 
 void OnFrameEnd()

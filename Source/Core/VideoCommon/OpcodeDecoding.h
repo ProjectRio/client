@@ -21,6 +21,11 @@ namespace OpcodeDecoder
 // Global flag to signal if FifoRecorder is active.
 extern bool g_record_fifo_data;
 
+// Do none of the work of drawing, for a run nobody watches (see Bullpen). Commands still count the
+// same cycles and still load registers, so the game sees the same timing, fences and tokens. Set it
+// before emulation starts.
+extern bool g_skip_drawing;
+
 enum class Opcode
 {
   GX_NOP = 0x00,

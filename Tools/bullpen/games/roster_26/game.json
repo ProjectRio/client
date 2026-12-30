@@ -1,0 +1,84 @@
+{
+  "about": "every character, logo and stadium, part 26 of 27",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          -30,
+          110
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          -30,
+          110
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          400,
+          250
+        ]
+      },
+      "field": {
+        "inputs": []
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "event": {
+        "Half Inning": 0,
+        "Result of AB": "Out",
+        "Pitch/Pitcher Char Id": "Dry Bones(R)",
+        "Pitch/Contact/First Fielder/Fielder Character": "Dry Bones(R)",
+        "Runner Batter/Runner Char Id": "Baby Luigi",
+        "Runner 1B/Runner Char Id": "Paratroopa(R)",
+        "Runner 2B/Runner Char Id": "Pianta(B)"
+      }
+    },
+    {
+      "event": {
+        "Half Inning": 1,
+        "Result of AB": "Out",
+        "Pitch/Pitcher Char Id": "Dry Bones(B)",
+        "Pitch/Contact/First Fielder/Fielder Character": "Dry Bones(B)",
+        "Runner Batter/Runner Char Id": "Bowser"
+      }
+    },
+    {
+      "check": "walk_off"
+    }
+  ],
+  "categories": [
+    "roster"
+  ],
+  "made_by": {
+    "rosters.py": 25
+  }
+}

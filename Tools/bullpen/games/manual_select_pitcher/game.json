@@ -1,0 +1,33 @@
+{
+  "about": "a fielder picked with Y, by Manual Fielder Select 4.0",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          60,
+          150
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND",
+        "select": "Y"
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Pitch/Contact/First Fielder/Fielder Manual Selected": "Pitcher"
+      }
+    }
+  ],
+  "categories": [
+    "fielding"
+  ],
+  "made_by": {}
+}

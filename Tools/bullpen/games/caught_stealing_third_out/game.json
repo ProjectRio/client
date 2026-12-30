@@ -1,0 +1,39 @@
+{
+  "about": "a runner caught stealing for the third out, ending the game (fix 4)",
+  "plan": [
+    {
+      "do": "steal",
+      "when": "release",
+      "delay": 0,
+      "middle": true
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Runner 1B/Out Type": {
+          "not": "None"
+        }
+      }
+    }
+  ],
+  "categories": [
+    "baserunning",
+    "game-flow"
+  ],
+  "made_by": {
+    "from": "pr181.caught_stealing_third_out",
+    "hud_args": {
+      "lead": 4,
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "outs": 2,
+      "balls": 0,
+      "strikes": 0,
+      "runners": "1"
+    },
+    "boot": false
+  }
+}
