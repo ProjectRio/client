@@ -61,6 +61,12 @@ struct MSBQuickMatchGameState
     std::optional<uint8_t> isCpuMatch;
     std::optional<uint8_t> p2Port;
 
+    // The CPU plays both teams. isCpuMatch and p2Port still say who the players are.
+    bool cpuVsCpu = false;
+    // 0=Special, 1=Strong, 2=Normal, 3=Weak. Only matters for a team the CPU plays, and the game
+    // picks the level if it isn't set.
+    std::optional<uint8_t> cpuLevelP1;
+    std::optional<uint8_t> cpuLevelP2;
 
     // In-game constants
     std::optional<uint32_t> inning;

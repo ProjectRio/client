@@ -397,6 +397,18 @@ bool LoadStateFromHudJson(const std::string& json_str, MSBQuickMatchGameState& o
 
     if (!TryGetOptionalInt(j, "Mercy On", &state.mercy))
         return false;
+
+    // null for a team that a person plays. HUD files from before 2.3.2 don't have these.
+    const auto read_cpu_level = [&j](const std::string& key, std::optional<uint8_t>* level) {
+        const auto it = j.find(key);
+        return (it != j.end() && it->second.is<picojson::null>()) || TryGetOptionalInt(j, key, level);
+    };
+    if (!read_cpu_level("Away CPU Level", p1IsAway ? &state.cpuLevelP1 : &state.cpuLevelP2) ||
+        !read_cpu_level("Home CPU Level", p1IsAway ? &state.cpuLevelP2 : &state.cpuLevelP1))
+    {
+        return false;
+    }
+    state.cpuVsCpu = state.cpuLevelP1.has_value() && state.cpuLevelP2.has_value();
     INFO_LOG_FMT(COMMON, "Mercy: {}", state.mercy.has_value() ? std::to_string(state.mercy.value()) : "not set");
 
     // === IN-GAME STATE ===

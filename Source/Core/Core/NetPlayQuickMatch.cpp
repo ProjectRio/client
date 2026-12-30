@@ -12,7 +12,7 @@ namespace NetPlay
 {
 namespace
 {
-// A roster is about 1 KB
+// A roster is about 1 KB, plus any fields that other tools added to it
 constexpr size_t MAX_ROSTER_SIZE = 16 * 1024;
 
 std::optional<MSBRoster::Roster> ReadRoster(const std::string& json)
@@ -23,6 +23,9 @@ std::optional<MSBRoster::Roster> ReadRoster(const std::string& json)
   std::optional<MSBRoster::Roster> roster = MSBRoster::FromJson(json, &error);
   if (!roster || roster->IsReadOnly() || !MSBRoster::GetProblems(*roster).empty())
     return std::nullopt;
+  // It's written again to send it on, which can make it longer. The others would refuse it then.
+  if (MSBRoster::ToJson(*roster).size() > MAX_ROSTER_SIZE)
+    return std::nullopt;
   return roster;
 }
 }  // namespace
@@ -32,6 +35,11 @@ std::string GetQuickMatchRosterJson(const MSBRoster::Roster& roster)
   if (roster.IsReadOnly() || !MSBRoster::GetProblems(roster).empty())
     return {};
 
+  std::string json = MSBRoster::ToJson(roster);
+  if (json.size() <= MAX_ROSTER_SIZE)
+    return json;
+
+  // The match doesn't need the fields this version doesn't know
   MSBRoster::Roster sent = roster;
   sent.unknown_fields.clear();
   for (MSBRoster::Player& player : sent.players)
@@ -170,7 +178,8 @@ std::optional<MSBQuickMatchGameState> QuickMatch::CreateMatch() const
     return std::nullopt;
 
   MSBNewMatch::Settings settings = m_settings;
-  settings.against_cpu = false;
+  settings.player1_cpu_level.reset();
+  settings.player2_cpu_level.reset();
   settings.player2_port = m_sides[1].port;
   return MSBNewMatch::Create(*m_sides[0].roster, *m_sides[1].roster, settings);
 }

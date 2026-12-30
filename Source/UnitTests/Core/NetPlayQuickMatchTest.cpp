@@ -183,6 +183,45 @@ TEST(NetPlayQuickMatch, SuperstarsReachTheMatch)
   EXPECT_EQ(state->superstarP1ByPosition[6], 0);
 }
 
+TEST(NetPlayQuickMatch, KeepsFieldsFromOtherTools)
+{
+  MSBRoster::Roster roster = MakeRoster("One");
+  roster.unknown_fields["League"] = picojson::value("Test League");
+  roster.players[2].unknown_fields["Player ID"] = picojson::value(1234.0);
+  roster.players[2].unknown_fields["Player Name"] = picojson::value("Ren\u00e9 \"Ace\"");
+  const std::string json = NetPlay::GetQuickMatchRosterJson(roster);
+
+  QuickMatch match = MakeReadyMatch();
+  EXPECT_TRUE(match.SetRoster(1, 0, json));
+  sf::Packet packet;
+  match.Write(packet);
+  QuickMatch read;
+  ASSERT_TRUE(read.Read(packet));
+  ASSERT_TRUE(read.GetSide(0).roster);
+  EXPECT_EQ(read.GetSide(0).roster->unknown_fields, roster.unknown_fields);
+  EXPECT_EQ(read.GetSide(0).roster->players[2].unknown_fields, roster.players[2].unknown_fields);
+  // The lobby compares these before it lets the player ready up
+  EXPECT_EQ(NetPlay::GetQuickMatchRosterJson(*read.GetSide(0).roster), json);
+}
+
+TEST(NetPlayQuickMatch, DropsFieldsThatMakeTheRosterTooBig)
+{
+  MSBRoster::Roster roster = MakeRoster("One");
+  roster.players[0].unknown_fields["Look"] = picojson::value(std::string(20000, 'x'));
+  EXPECT_EQ(NetPlay::GetQuickMatchRosterJson(roster), MakeJson("One"));
+
+  // Small enough as it arrives, but not once it's indented to send it on
+  QuickMatch match = MakeReadyMatch();
+  std::string json = MakeJson("Two");
+  std::string list = "0";
+  for (int i = 0; i < 6000; i++)
+    list += ",0";
+  json.insert(json.find('{') + 1, "\"List\":[" + list + "],");
+  EXPECT_LT(json.size(), 16u * 1024);
+  EXPECT_TRUE(match.SetRoster(1, 0, json));
+  EXPECT_FALSE(match.GetSide(0).roster);
+}
+
 TEST(NetPlayQuickMatch, NothingChangesWhileLocked)
 {
   QuickMatch match = MakeReadyMatch();

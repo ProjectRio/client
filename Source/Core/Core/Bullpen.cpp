@@ -1311,7 +1311,7 @@ bool PrepareQuickMatch(const std::string& path)
 
   LocalPlayers::m_local_player_1 = LocalPlayers::LocalPlayers::Player{"Bullpen", "0"};
   LocalPlayers::m_local_player_2 = LocalPlayers::LocalPlayers::Player{
-      match->settings.against_cpu ? "No Player Selected" : "Bullpen 2", "0"};
+      match->settings.player2_cpu_level ? "No Player Selected" : "Bullpen 2", "0"};
   fprintf(stderr, "Bullpen: Quick Match from %s\n", path.c_str());
   return true;
 }
@@ -1413,13 +1413,18 @@ std::optional<QuickMatch> LoadQuickMatch(const std::string& path)
     if (v.get(key).is<bool>())
       *to = v.get(key).get<bool>();
   };
+  const auto level = [&](const char* key, std::optional<u8>* to) {
+    if (v.get(key).is<double>())
+      *to = static_cast<u8>(v.get(key).get<double>());
+  };
   number("stadium", &match.settings.stadium);
   number("innings", &match.settings.innings);
   number("player2_port", &match.settings.player2_port);
   flag("star_skills", &match.settings.star_skills);
   flag("mercy", &match.settings.mercy);
   flag("player1_is_home", &match.settings.player1_is_home);
-  flag("against_cpu", &match.settings.against_cpu);
+  level("player1_cpu_level", &match.settings.player1_cpu_level);
+  level("player2_cpu_level", &match.settings.player2_cpu_level);
   return match;
 }
 

@@ -126,6 +126,25 @@ TEST(MSBNewMatch, NeedsCompleteRostersAndValidSettings)
   EXPECT_FALSE(MSBNewMatch::Create(roster, roster, {.player2_port = 1}));
 }
 
+TEST(MSBNewMatch, SetsWhoTheCpuPlaysForAndItsLevels)
+{
+  const MSBRoster::Roster roster = MakeRoster(10);
+  const auto get_players = [&](const MSBNewMatch::Settings& settings) {
+    const auto state = MSBNewMatch::Create(roster, roster, settings);
+    EXPECT_TRUE(state);
+    const std::vector<u8> payload = GetPayload(*state);
+    // Whether player 2 is the CPU, whether both are, and the levels
+    return std::vector<u8>{payload.at(87), payload.at(336), payload.at(337), payload.at(338)};
+  };
+  EXPECT_EQ(get_players({}), (std::vector<u8>{0, 0, 0xFF, 0xFF}));
+  EXPECT_EQ(get_players({.player2_cpu_level = 0}), (std::vector<u8>{1, 0, 0xFF, 0}));
+  EXPECT_EQ(get_players({.player1_cpu_level = 3, .player2_cpu_level = 1}),
+            (std::vector<u8>{1, 1, 3, 1}));
+
+  EXPECT_FALSE(MSBNewMatch::Create(roster, roster, {.player2_cpu_level = 4}));
+  EXPECT_FALSE(MSBNewMatch::Create(roster, roster, {.player1_cpu_level = 2}));
+}
+
 // A HUD file without stars or logos still resumes with 0, as before
 TEST(MSBNewMatch, ResumedMatchesAreUnchanged)
 {

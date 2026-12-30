@@ -73,6 +73,11 @@ std::optional<MSBQuickMatchGameState> Create(const MSBRoster::Roster& player1,
   {
     return std::nullopt;
   }
+  if (settings.player1_cpu_level.value_or(0) > 3 || settings.player2_cpu_level.value_or(0) > 3 ||
+      (settings.player1_cpu_level && !settings.player2_cpu_level))
+  {
+    return std::nullopt;
+  }
 
   MSBQuickMatchGameState state;
   state.isNewMatch = true;
@@ -94,7 +99,10 @@ std::optional<MSBQuickMatchGameState> Create(const MSBRoster::Roster& player1,
   state.inningsSelected = settings.innings;
   state.starSkills = settings.star_skills ? 1 : 0;
   state.mercy = settings.mercy ? 1 : 0;
-  state.isCpuMatch = settings.against_cpu ? 1 : 0;
+  state.isCpuMatch = settings.player2_cpu_level ? 1 : 0;
+  state.cpuVsCpu = settings.player1_cpu_level && settings.player2_cpu_level;
+  state.cpuLevelP1 = settings.player1_cpu_level;
+  state.cpuLevelP2 = settings.player2_cpu_level;
   state.p2Port = settings.player2_port;
 
   // The away team's leadoff hitter bats first, with nothing on the board
