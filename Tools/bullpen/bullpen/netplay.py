@@ -39,8 +39,10 @@ class NetPlay:
     def __init__(self, hud: str | None = None, log_dir: Path | None = None, no_replays: bool = True,
                  names: tuple[str, str] = ("Bullpen", "Bullpen 2"), capture: Path | None = None,
                  user_dir: Path | None = None, paused: bool = True, golf: bool = False, ping: float = 0,
-                 jitter: float = 0, **pen_args):
-        """ping: milliseconds there and back between the two; jitter: up to this many more each way, at random."""
+                 jitter: float = 0, quick_match: Path | None = None, **pen_args):
+        """ping: milliseconds there and back between the two; jitter: up to this many more each way, at random.
+        quick_match: a file for the lobby's Quick Match (quick_match.quick_args writes one). The host turns it on
+        with the file's settings, and each player sends their own roster and readies up."""
         port = _free_port()
         self.golf, self.ping, self.jitter = golf, ping, jitter
         # The guest joins through lag.py, when there's any
@@ -54,7 +56,8 @@ class NetPlay:
             # the same frame
             self.pens.append(Bullpen(hud=hud, no_replays=no_replays, paused=True, input_delay=0 if golf else INPUT_DELAY, **sub, **pen_args, extra_args=[
                 f"--bullpen-netplay-{'host' if who == 'host' else 'join'}", str(at),
-                "--bullpen-netplay-name", name, *(["--bullpen-netplay-golf"] if golf and who == "host" else [])]))
+                "--bullpen-netplay-name", name, *(["--bullpen-netplay-golf"] if golf and who == "host" else []),
+                *(["--bullpen-quick-match", str(Path(quick_match).resolve())] if quick_match else [])]))
         self.host, self.guest = self.pens
         self.paused = paused
         self._pool = ThreadPoolExecutor(2)

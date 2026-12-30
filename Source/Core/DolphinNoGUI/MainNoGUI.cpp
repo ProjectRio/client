@@ -220,6 +220,9 @@ int main(int argc, char* argv[])
   parser->add_option("--bullpen-hud")
       .action("store")
       .help("Bullpen: boot straight into the game state in this HUD file");
+  parser->add_option("--bullpen-quick-match")
+      .action("store")
+      .help("Bullpen: start the Quick Match in this file: two rosters and the match's settings");
   parser->add_option("--bullpen-paused")
       .action("store_true")
       .help("Bullpen: pause before the first frame, until a client runs the game");
@@ -373,6 +376,12 @@ int main(int argc, char* argv[])
     pen.port = static_cast<u16>(std::stoi(static_cast<const char*>(options.get("bullpen_port"))));
     if (options.is_set("bullpen_hud"))
       pen.hud_path = static_cast<const char*>(options.get("bullpen_hud"));
+    // In netplay the lobby starts it
+    if (options.is_set("bullpen_quick_match") && !options.is_set("bullpen_netplay_host") &&
+        !options.is_set("bullpen_netplay_join"))
+    {
+      pen.quick_match_path = static_cast<const char*>(options.get("bullpen_quick_match"));
+    }
     pen.start_paused = options.is_set("bullpen_paused");
     pen.no_replays = options.is_set("bullpen_no_replays");
     pen.draw = options.is_set("bullpen_draw");
@@ -408,6 +417,8 @@ int main(int argc, char* argv[])
                           (netplay_host ? "Bullpen" : "Bullpen 2");
     net.game_path = options.all("exec").front();
     net.from_hud = options.is_set("bullpen_hud");
+    if (options.is_set("bullpen_quick_match"))
+      net.quick_match_path = static_cast<const char*>(options.get("bullpen_quick_match"));
     net.no_replays = options.is_set("bullpen_no_replays");
     net.golf = options.is_set("bullpen_netplay_golf");
     net.on_end = [] {

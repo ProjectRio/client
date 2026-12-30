@@ -141,6 +141,9 @@ class Bullpen:
     tag_set: int | None = None          # and the id of the game mode to play, from that server
     # Frames between a pad being set and the game reading it, beyond the usual
     input_delay: int = 0
+    # How many controllers are plugged in. The game's menus act on the ones that are, so leave it at the
+    # usual two unless a test needs controller 3 or 4
+    controllers: int = 2
     # More command line options, e.g. netplay.py's
     extra_args: list[str] = field(default_factory=list)
 
@@ -163,7 +166,8 @@ class Bullpen:
             self.own_user_dir("bullpen-user-")
         self.user_dir = Path(self.user_dir)
         (self.user_dir / "Config").mkdir(parents=True, exist_ok=True)
-        (self.user_dir / "Config" / "Dolphin.ini").write_text(_DOLPHIN_INI)
+        (self.user_dir / "Config" / "Dolphin.ini").write_text(
+            re.sub(r"(SIDevice(\d) = )\d", lambda m: m[1] + ("6" if int(m[2]) < self.controllers else "0"), _DOLPHIN_INI))
         if self.codes:
             text = Path(self.codes).read_text(encoding="utf-8").strip()
             names = [re.sub(r"\s*\[[^\]]*\]\s*$", "", line) for line in text.splitlines() if line.startswith("$")]

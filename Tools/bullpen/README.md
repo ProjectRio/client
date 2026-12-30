@@ -67,6 +67,8 @@ There are two halves:
 | `mcp_server.py` | The MCP server: one emulator kept between calls, for agents |
 | `pr181.py` | Tests for ProjectRio PR #181's stat tracker fixes, on any number of builds |
 | `moves_check.py` | Checks each pitch, swing, bunt, quit and mode against what the stat tracker records |
+| `draft.py` | Drafts a match on the game's own screens from two saved rosters: captains, characters, colours, order, hands, superstars, positions, stadium and settings |
+| `quick_match.py` | Starts the client's Quick Match, and checks it against the same match drafted in the menus |
 | `boot_check.py` | Checks Fast Reset boots against their HUD: who controls each side, the batter, the pitcher and every fielder |
 | `compare.py` | Plays the kept games on two builds and reports every difference in the stat tracker's output |
 | `capture.py` | Reads what `--bullpen-capture` kept: each stat file, HUD and Rio Web write, in order |
@@ -415,6 +417,38 @@ quick to collect: play a few pitches, then quit.
 - The menus REL is loaded in the game REL's slot, so its symbols move. `symbols.rel_sections(pen)`
   reads each loaded REL's sections from the game's module list, and `symbols.lookup(name, pen=pen)`
   gives REL symbols their live address.
+
+### Draft a match
+
+`draft.start_match` picks two teams on the game's own screens with the controllers, as two players would, or one against the CPU. Use it when a test needs a normal game with particular teams.
+
+```python
+from bullpen import Bullpen, draft, menus, quick_match as qm
+
+one = qm.roster([1, 0, 4, 11, 6, 9, 13, 39, 7], captain=1, positions=[3, 1, 0, 2, 8, 7, 6, 5, 4],
+                hands={0: (1, 1)}, superstars=(1, 3))     # character ids, in batting order
+two = qm.roster([2, 5, 17, 8, 3, 18, 48, 15, 41], captain=1)
+with Bullpen() as pen:
+    menus.wait_for_main_menu(pen)
+    draft.start_match(pen, one, two, draft.Settings(stadium=5, innings=3, player1_is_home=True))
+```
+
+- A roster is the client's saved roster file, so one from the `Rosters` user folder works as it is.
+- The menus' own rules hold: each character once, in one colour, and the game picks the logos.
+- The CPU level is the menu's first choice.
+- For player 2 on controller 3 or 4, use `Settings(player2_port=3)` and `Bullpen(controllers=3)`.
+- It writes the unlocks to memory, because a fresh memory card has no superstars and no Bowser's Castle.
+- `draft.Steer` learns where each press takes a cursor, so it can drive a menu nobody has mapped yet.
+
+### Check Quick Match
+
+This needs a client with Quick Match. `--bullpen-quick-match <file>` starts one the way the Quick Match window does, and `NetPlay(quick_match=<file>)` goes through the netplay lobby: rosters, Ready, start. `quick_match.quick_args` writes the file.
+
+```
+python -m bullpen.quick_match --binary <new build> --draft-binary <release build> --out qm
+```
+
+It starts nine matches that cover every stadium, number of innings, controller and switch. It checks each first pitch against the rosters, and against the same match drafted in the menus where they allow it. Two differences are expected: the CPU level (the menus' first choice is 3, and Quick Match uses 2), and where a player's good-chemistry teammates sit in their list, which moves when the batting order is changed in the menus.
 
 ## Check the moves
 

@@ -14,11 +14,14 @@
 
 #pragma once
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
 
 #include "Common/CommonTypes.h"
+#include "Core/MSB_NewMatch.h"
+#include "Core/MSB_Roster.h"
 
 struct GCPadStatus;
 
@@ -34,6 +37,8 @@ struct Options
   u16 port = 0;
   // A HUD file (hud.json or decoded.hud.json) to boot into, via the Fast Reset boot code
   std::string hud_path;
+  // A Quick Match to start instead of a HUD: see LoadQuickMatch
+  std::string quick_match_path;
   // Break before the first frame runs, so a client controls the game from frame 0
   bool start_paused = false;
   // Turn on the client's Disable Replays option (its built-in gecko code), as players can
@@ -50,6 +55,16 @@ struct Options
   std::vector<std::string> rio_keys;
   int tag_set = 0;
 };
+
+// What the client's Quick Match window holds
+struct QuickMatch
+{
+  std::array<MSBRoster::Roster, 2> rosters;
+  MSBNewMatch::Settings settings;
+};
+// Reads {"player1": roster, "player2": roster} and any of MSBNewMatch::Settings by name. A roster is
+// what the client saves (see MSBRoster). Returns nullopt with a message on stderr if it can't
+std::optional<QuickMatch> LoadQuickMatch(const std::string& path);
 
 // Host thread, before boot. Returns false (with a message on stderr) if the HUD can't be loaded
 // or the port can't be bound.

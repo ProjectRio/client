@@ -1286,6 +1286,36 @@ bool PrepareHudBoot(const std::string& path)
   return true;
 }
 
+// What the Quick Match window's Start button does (MainWindow::StartMatch)
+bool PrepareQuickMatch(const std::string& path)
+{
+  const std::optional<QuickMatch> match = LoadQuickMatch(path);
+  if (!match)
+    return false;
+  if (!Tag::AllowsQuickMatch(Core::GetActiveTagSet(false)))
+  {
+    fprintf(stderr, "Bullpen: the game mode doesn't allow Quick Match\n");
+    return false;
+  }
+  const std::optional<MSBQuickMatchGameState> state =
+      MSBNewMatch::Create(match->rosters[0], match->rosters[1], match->settings);
+  if (!state)
+  {
+    fprintf(stderr, "Bullpen: Quick Match refused the rosters or settings (roster problems: %zu, %zu)\n",
+            MSBRoster::GetProblems(match->rosters[0]).size(),
+            MSBRoster::GetProblems(match->rosters[1]).size());
+    return false;
+  }
+  Gecko::HUDState = *state;
+  Gecko::setFastResetFromHUD(true);
+
+  LocalPlayers::m_local_player_1 = LocalPlayers::LocalPlayers::Player{"Bullpen", "0"};
+  LocalPlayers::m_local_player_2 = LocalPlayers::LocalPlayers::Player{
+      match->settings.against_cpu ? "No Player Selected" : "Bullpen 2", "0"};
+  fprintf(stderr, "Bullpen: Quick Match from %s\n", path.c_str());
+  return true;
+}
+
 // ---- Capture: a copy of every stat tracker output, in write order ----
 //
 // Each output goes to <capture dir>/<seq>_<group>_<name>, and index.jsonl gets a line
@@ -1349,6 +1379,49 @@ bool SetCaptureDir(std::string dir)
   return true;
 }
 }  // namespace
+
+std::optional<QuickMatch> LoadQuickMatch(const std::string& path)
+{
+  std::string json;
+  picojson::value v;
+  if (!File::ReadFileToString(path, json) || !picojson::parse(v, json).empty() ||
+      !v.is<picojson::object>())
+  {
+    fprintf(stderr, "Bullpen: can't read a Quick Match from %s\n", path.c_str());
+    return std::nullopt;
+  }
+
+  QuickMatch match;
+  for (size_t i = 0; i < match.rosters.size(); i++)
+  {
+    const picojson::value& roster = v.get(i == 0 ? "player1" : "player2");
+    std::string error;
+    std::optional<MSBRoster::Roster> read = MSBRoster::FromJson(roster.serialize(), &error);
+    if (!read)
+    {
+      fprintf(stderr, "Bullpen: player %zu's roster can't be read: %s\n", i + 1, error.c_str());
+      return std::nullopt;
+    }
+    match.rosters[i] = std::move(*read);
+  }
+
+  const auto number = [&](const char* key, u8* to) {
+    if (v.get(key).is<double>())
+      *to = static_cast<u8>(v.get(key).get<double>());
+  };
+  const auto flag = [&](const char* key, bool* to) {
+    if (v.get(key).is<bool>())
+      *to = v.get(key).get<bool>();
+  };
+  number("stadium", &match.settings.stadium);
+  number("innings", &match.settings.innings);
+  number("player2_port", &match.settings.player2_port);
+  flag("star_skills", &match.settings.star_skills);
+  flag("mercy", &match.settings.mercy);
+  flag("player1_is_home", &match.settings.player1_is_home);
+  flag("against_cpu", &match.settings.against_cpu);
+  return match;
+}
 
 bool PrepareOutputs(const std::string& hud_path, const std::string& capture_dir)
 {
@@ -1432,6 +1505,8 @@ bool Start(const Options& options)
     return false;
   // After the game mode, which a HUD has to match
   if (!options.hud_path.empty() && !PrepareHudBoot(options.hud_path))
+    return false;
+  if (!options.quick_match_path.empty() && !PrepareQuickMatch(options.quick_match_path))
     return false;
   if (!options.rio_keys.empty())
   {

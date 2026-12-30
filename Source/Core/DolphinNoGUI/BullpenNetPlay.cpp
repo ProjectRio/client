@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <thread>
 #include <utility>
@@ -16,6 +17,7 @@
 #include "Common/Config/Config.h"
 #include "Common/TagSet.h"
 #include "Core/Boot/Boot.h"
+#include "Core/Bullpen.h"
 #include "Core/Config/NetplaySettings.h"
 #include "Core/Core.h"
 #include "Core/LocalPlayers.h"
@@ -99,6 +101,11 @@ public:
   void OnActiveGeckoCodes(std::string) override {}
   void OnRandomStadiumResult(int) override {}
   void OnCourseResult(std::string) override {}
+  void OnQuickMatchChanged(const NetPlay::QuickMatch& match) override
+  {
+    std::lock_guard lk(m_quick_match_mutex);
+    m_quick_match = match;
+  }
   bool IsSpectating() override { return false; }
   void SetSpectating(bool) override {}
   void OnTtlDetermined(u8) override {}
@@ -134,6 +141,8 @@ public:
   std::unique_ptr<BootParameters> m_boot;
   std::atomic<bool> m_start = false;
   std::atomic<bool> m_playing = false;
+  std::mutex m_quick_match_mutex;
+  std::optional<NetPlay::QuickMatch> m_quick_match;  // as the server last sent it
   std::atomic<int> m_fast_reset = -1;  // OnFastResetFromHUDResult's code: 0 is ready
 
 private:
@@ -150,6 +159,33 @@ std::unique_ptr<NetPlay::NetPlayClient> s_client;
 LocalPlayers::LocalPlayers::Player s_player;
 std::map<int, Tag::TagSet> s_tag_sets;
 
+std::optional<Bullpen::QuickMatch> s_quick_match;
+
+// What a player does in the lobby's Quick Match box: picks their roster, then presses Ready
+void PlayQuickMatchLobby()
+{
+  if (!s_quick_match)
+    return;
+  std::lock_guard lk(s_lobby->m_quick_match_mutex);
+  if (!s_lobby->m_quick_match || !s_lobby->m_quick_match->IsEnabled() ||
+      s_lobby->m_quick_match->IsLocked())
+  {
+    return;
+  }
+  const NetPlay::QuickMatch& match = *s_lobby->m_quick_match;
+  for (u8 i = 0; i < NetPlay::QuickMatch::NUM_SIDES; i++)
+  {
+    const auto& side = match.GetSide(i);
+    if (side.pid == 0 || side.pid != s_client->GetLocalPlayerId())
+      continue;
+    if (!side.roster)
+      s_client->SendQuickMatchRoster(i,
+                                     NetPlay::GetQuickMatchRosterJson(s_quick_match->rosters[i]));
+    else if (!side.ready)
+      s_client->SendQuickMatchReady(i, match.GetRevision(), true);
+  }
+}
+
 using Clock = std::chrono::steady_clock;
 
 // Runs the lobby until `done`, or false once time is up
@@ -164,6 +200,8 @@ bool Wait(Clock::time_point deadline, const char* what, Done done)
       return false;
     }
     Core::HostDispatchJobs();
+    if (s_client)
+      PlayQuickMatchLobby();
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
   return true;
@@ -182,6 +220,12 @@ std::unique_ptr<BootParameters> Join(Options options)
   const Options& o = s_lobby->m_options;
   s_player.username = o.player_name;
   s_player.userid = "bullpen-" + o.player_name;
+  if (!o.quick_match_path.empty())
+  {
+    s_quick_match = Bullpen::LoadQuickMatch(o.quick_match_path);
+    if (!s_quick_match)
+      return nullptr;
+  }
   // The game mode given with --bullpen-tag-set, as this player's client got it from Rio Web
   const std::optional<Tag::TagSet> game_mode = Core::GetActiveTagSet(false);
   if (game_mode)
@@ -198,9 +242,7 @@ std::unique_ptr<BootParameters> Join(Options options)
     }
     s_server->SetHostInputAuthority(o.golf);
     s_server->AdjustPadBufferSize(0);  // the least Rio allows, which is 8: four frames
-    s_server->SetTagSet(game_mode.has_value(), game_mode ? game_mode->id : 0,
-                        game_mode ? s_tag_sets[game_mode->id].gecko_code_version_ids() :
-                                    std::vector<int>{});
+    s_server->SetTagSet(game_mode);
     s_server->ChangeGame(s_lobby->m_game->GetSyncIdentifier(), "Mario Superstar Baseball");
   }
 
@@ -234,6 +276,23 @@ std::unique_ptr<BootParameters> Join(Options options)
       {
         fprintf(stderr, "Bullpen: netplay can't Fast Reset from the HUD (result %d)\n",
                 s_lobby->m_fast_reset.load());
+        return nullptr;
+      }
+    }
+    if (s_quick_match)
+    {
+      s_server->SetQuickMatchEnabled(true);
+      s_server->SetQuickMatchSettings(s_quick_match->settings);
+      if (!Wait(deadline, "Quick Match to be ready", [] {
+            std::lock_guard lk(s_lobby->m_quick_match_mutex);
+            return s_lobby->m_quick_match && s_lobby->m_quick_match->IsEnabled() &&
+                   s_lobby->m_quick_match->GetProblem().empty();
+          }))
+      {
+        std::lock_guard lk(s_lobby->m_quick_match_mutex);
+        fprintf(stderr, "Bullpen: %s\n",
+                s_lobby->m_quick_match ? s_lobby->m_quick_match->GetProblem().c_str() :
+                                         "the server never sent a Quick Match");
         return nullptr;
       }
     }

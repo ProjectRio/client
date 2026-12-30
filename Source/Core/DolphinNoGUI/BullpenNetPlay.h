@@ -24,6 +24,9 @@ struct Options
   std::string game_path;
   // The host's: resume from the HUD in its user folder with Fast Reset, and Disable Replays
   bool from_hud = false;
+  // Everyone's: a Quick Match file (Bullpen::LoadQuickMatch). The host turns Quick Match on with its
+  // settings, and each player sends the roster of the side they play and readies up
+  std::string quick_match_path;
   bool no_replays = false;
   // The host's: Auto Golf Mode, as in the client's netplay window, instead of Fair Input Delay
   bool golf = false;
