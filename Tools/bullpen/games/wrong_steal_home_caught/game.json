@@ -1,0 +1,61 @@
+{
+  "about": "A runner stealing home on a fly ball caught for the third out",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "steal": true,
+      "swing": {
+        "kind": "slap",
+        "contact_frame": 6,
+        "direction": "none",
+        "aim": null,
+        "star": false,
+        "hit": [
+          895,
+          650,
+          130
+        ]
+      },
+      "field": {
+        "inputs": []
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {
+    "from": "explore.py",
+    "found": "score: the game ended #-#, but the last event started #-# and # scored | Caught, stealing",
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "outs": 2,
+      "balls": 0,
+      "strikes": 0,
+      "runners": "3",
+      "lead": -5,
+      "batter": 4,
+      "stars": [
+        0,
+        0
+      ],
+      "stadium": 0,
+      "seed": 284754,
+      "home_player": "Bullpen 2"
+    }
+  },
+  "known": [
+    {
+      "rule": "score",
+      "about": "A runner who crosses the plate on the pitch that ends the inning is recorded as scoring",
+      "random": "^score: .*\\| (Caught|Foul catch).*, stealing"
+    }
+  ]
+}

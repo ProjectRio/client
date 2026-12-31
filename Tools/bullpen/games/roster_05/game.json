@@ -1,0 +1,84 @@
+{
+  "about": "every character, logo and stadium, part 5 of 27",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          -30,
+          110
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          -30,
+          110
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          400,
+          250
+        ]
+      },
+      "field": {
+        "inputs": []
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "event": {
+        "Half Inning": 0,
+        "Result of AB": "Out",
+        "Pitch/Pitcher Char Id": "Baby Luigi",
+        "Pitch/Contact/First Fielder/Fielder Character": "Baby Luigi",
+        "Runner Batter/Runner Char Id": "Paratroopa(R)",
+        "Runner 1B/Runner Char Id": "Toad(P)",
+        "Runner 2B/Runner Char Id": "Magikoopa(B)"
+      }
+    },
+    {
+      "event": {
+        "Half Inning": 1,
+        "Result of AB": "Out",
+        "Pitch/Pitcher Char Id": "Bowser",
+        "Pitch/Contact/First Fielder/Fielder Character": "Bowser",
+        "Runner Batter/Runner Char Id": "Pianta(B)"
+      }
+    },
+    {
+      "check": "walk_off"
+    }
+  ],
+  "categories": [
+    "roster"
+  ],
+  "made_by": {
+    "rosters.py": 4
+  }
+}

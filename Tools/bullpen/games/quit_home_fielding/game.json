@@ -1,0 +1,38 @@
+{
+  "about": "The home team quits while fielding, before the first pitch",
+  "plan": [
+    {
+      "do": "quit",
+      "port": 1
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "game": {
+        "Quitter Team": "Home"
+      }
+    },
+    {
+      "stream": "stat/quit.decode.<time>_Bullpen-Vs-Bullpen 2_<GameID>.json",
+      "writes": 1
+    }
+  ],
+  "categories": [
+    "game-flow"
+  ],
+  "made_by": {
+    "by": "leaving.py",
+    "situation": {
+      "innings_selected": 3,
+      "inning": 2,
+      "half": "top",
+      "outs": 1,
+      "runners": "1",
+      "lead": 1,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

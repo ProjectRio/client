@@ -1290,6 +1290,29 @@ public:
         std::optional<int> tag_set_id_netplay = std::nullopt;
     } m_state;
 
+    // Everything the tracker remembers about the game in progress, for Bullpen's snapshots: a save
+    // state restores the game's memory but not the tracker, which would then log a game that never
+    // happened. A member added to the tracker that a game changes belongs here too.
+    struct Snapshot
+    {
+        GameInfo game_info;
+        std::array<FielderTracker, cNumOfTeams> fielder_tracker;
+        bool game_has_started_prev = false;
+        bool saw_game_start_movie = false;
+        u64 pending_netplay_game_id = 0;
+        GAME_STATE game_state = GAME_STATE::PREGAME;
+        GAME_STATE game_state_prev = GAME_STATE::UNDEFINED;
+        EVENT_STATE event_state = EVENT_STATE::INIT_EVENT;
+        EVENT_STATE event_state_prev = EVENT_STATE::UNDEFINED;
+        state_members state;
+    };
+    Snapshot takeSnapshot() const;
+    void restoreSnapshot(const Snapshot& snapshot);
+
+    // The stat file as it would be if the game ended now, without ending it: finished events only.
+    // Empty if no game is in progress
+    std::string getStatJSONNow(const Core::CPUThreadGuard& guard, bool inDecode);
+
     union
     {
         u32 num;
@@ -1380,8 +1403,6 @@ public:
         void EnsureThreadStarted();
         void Enqueue(Item&& item);
         void ThreadLoop();
-
-        static constexpr char s_url[] = "https://api.projectrio.app/populate_db/ongoing_game/";
 
         // Short timeout: these are fire-and-forget telemetry, so a stalled request
         // should be abandoned quickly rather than holding up later submissions.

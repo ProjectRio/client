@@ -1,0 +1,36 @@
+{
+  "about": "A game started from the main menu, against the CPU",
+  "plan": [
+    {
+      "do": "menu_game"
+    },
+    {
+      "do": "take"
+    },
+    {
+      "do": "take"
+    },
+    {
+      "do": "quit"
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "target": "path.game.booted_normally"
+    },
+    {
+      "game": {
+        "Quitter Team": "Home"
+      }
+    }
+  ],
+  "categories": [
+    "game-flow"
+  ],
+  "made_by": {
+    "by": "leaving.py"
+  }
+}

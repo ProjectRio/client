@@ -1,0 +1,16 @@
+{
+  "name": "CPU levels",
+  "why": "Stat files and hud.json record how well the CPU plays each team, so that Fast Reset can restore it.",
+  "changes": [
+    {"path": "*:Away CPU Level", "kinds": ["added"]},
+    {"path": "*:Home CPU Level", "kinds": ["added"]}
+  ],
+  "must_change": [
+    {"game": "walk_off", "path": "hud/hud.json:* CPU Level", "kinds": ["added"]},
+    {"game": "walk_off", "path": "stat/decoded.*:* CPU Level", "kinds": ["added"]},
+    {"game": "walk_off", "path": "web/populate_db:* CPU Level", "kinds": ["added"]}
+  ],
+  "release_notes": [
+    "- Stat files and hud.json now have `Away CPU Level` and `Home CPU Level`: 0 Special, 1 Strong, 2 Normal, 3 Weak, or `null` for a team a person plays."
+  ]
+}

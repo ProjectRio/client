@@ -1,0 +1,84 @@
+{
+  "about": "every character, logo and stadium, part 24 of 27",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          -30,
+          110
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          -30,
+          110
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          400,
+          250
+        ]
+      },
+      "field": {
+        "inputs": []
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "event": {
+        "Half Inning": 0,
+        "Result of AB": "Out",
+        "Pitch/Pitcher Char Id": "Shy Guy(G)",
+        "Pitch/Contact/First Fielder/Fielder Character": "Shy Guy(G)",
+        "Runner Batter/Runner Char Id": "Peach",
+        "Runner 1B/Runner Char Id": "Shy Guy(R)",
+        "Runner 2B/Runner Char Id": "Birdo"
+      }
+    },
+    {
+      "event": {
+        "Half Inning": 1,
+        "Result of AB": "Out",
+        "Pitch/Pitcher Char Id": "Shy Guy(Bk)",
+        "Pitch/Contact/First Fielder/Fielder Character": "Shy Guy(Bk)",
+        "Runner Batter/Runner Char Id": "Daisy"
+      }
+    },
+    {
+      "check": "walk_off"
+    }
+  ],
+  "categories": [
+    "roster"
+  ],
+  "made_by": {
+    "rosters.py": 23
+  }
+}

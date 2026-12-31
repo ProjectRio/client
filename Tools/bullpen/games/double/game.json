@@ -1,0 +1,70 @@
+{
+  "about": "AtBatResult 'Double'; ChargePitch 'Charged Captain Star'; DeadBallReason 'Ground Rule Double'; SecondaryContactResult 'Double'; 1 more",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "charged star",
+      "curve": "right",
+      "swing": {
+        "kind": "slap",
+        "contact_frame": 6,
+        "direction": "push",
+        "aim": 100,
+        "star": false,
+        "hit": [
+          952,
+          251,
+          228
+        ]
+      },
+      "bobble": false,
+      "field": {
+        "throw_to": null
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "target": "value.AtBatResult.Double"
+    },
+    {
+      "target": "value.ChargePitch.Charged Captain Star"
+    },
+    {
+      "target": "value.DeadBallReason.Ground Rule Double"
+    },
+    {
+      "target": "value.SecondaryContactResult.Double"
+    },
+    {
+      "target": "path.logRunnerEvents.ground_rule_double"
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "baserunning"
+  ],
+  "made_by": {
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "bottom",
+      "outs": 0,
+      "balls": 1,
+      "strikes": 2,
+      "runners": "2,3",
+      "lead": -6,
+      "batter": 8,
+      "stars": [
+        4,
+        1
+      ],
+      "stadium": 4,
+      "seed": 140430,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

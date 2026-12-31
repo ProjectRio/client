@@ -1,0 +1,56 @@
+{
+  "about": "The two sides differ: no HUD is written once the client notices",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    },
+    {
+      "do": "desync"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          200,
+          150
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND"
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true,
+    "netplay": true
+  },
+  "expect": [
+    {
+      "target": "path.hud.desync_skip"
+    },
+    {
+      "game": {
+        "Netplay": 1
+      }
+    }
+  ],
+  "categories": [
+    "game-flow"
+  ],
+  "made_by": {
+    "by": "leaving.py",
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "outs": 1,
+      "runners": "1",
+      "lead": 1,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

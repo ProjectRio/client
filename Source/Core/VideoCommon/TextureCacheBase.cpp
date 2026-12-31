@@ -2188,6 +2188,9 @@ void TextureCacheBase::CopyRenderTargetToTexture(
     float gamma, bool clamp_top, bool clamp_bottom,
     const CopyFilterCoefficients::Values& filter_coefficients)
 {
+  if (OpcodeDecoder::g_skip_drawing)
+    return;
+
   // Emulation methods:
   //
   // - EFB to RAM:

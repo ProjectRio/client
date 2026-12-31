@@ -1,0 +1,56 @@
+{
+  "about": "The batter called out as caught without a catch (infield fly)",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          768,
+          850,
+          90
+        ]
+      },
+      "field": {
+        "inputs": [
+          [
+            1,
+            [],
+            [
+              128,
+              0
+            ]
+          ],
+          [
+            400,
+            []
+          ]
+        ]
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "target": "path.logFinalResults.called_caught"
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "fielding"
+  ],
+  "made_by": {
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "lead": 6,
+      "home_player": "Bullpen 2",
+      "outs": 0,
+      "runners": "1,2"
+    }
+  }
+}

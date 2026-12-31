@@ -1,0 +1,18 @@
+{
+  "name": "Example: fielder throws",
+  "why": "An example to copy, not a real change. The fielding module would add a Throws list to each fielder of an event's contact, and bump Format Version.",
+  "categories": ["fielding"],
+  "changes": [
+    {"path": "stat/*:Events/*/Pitch/Contact/* Fielder/Throws", "kinds": ["added"],
+     "why": "the new list"},
+    {"path": "*:Format Version", "kinds": ["changed"]}
+  ],
+  "must_change": [
+    {"path": "stat/decoded.*:Events/*/Pitch/Contact/* Fielder/Throws", "kinds": ["added"],
+     "why": "some game with a throw must show it"}
+  ],
+  "release_notes": [
+    "- Each fielder in an event's contact now has `Throws`: the throws they made on the play, in order.",
+    "- `Format Version` is now 2."
+  ]
+}

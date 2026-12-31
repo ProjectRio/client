@@ -1,0 +1,57 @@
+{
+  "about": "AtBatResult 'Triple'; SecondaryContactResult 'Triple'",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          560,
+          110,
+          200
+        ]
+      },
+      "field": {
+        "inputs": []
+      },
+      "run": [
+        [
+          5,
+          [
+            "Y"
+          ]
+        ],
+        [
+          600,
+          []
+        ]
+      ]
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "target": "value.AtBatResult.Triple"
+    },
+    {
+      "target": "value.SecondaryContactResult.Triple"
+    }
+  ],
+  "categories": [
+    "at-bat"
+  ],
+  "made_by": {
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "lead": 6,
+      "home_player": "Bullpen 2",
+      "outs": 0,
+      "runners": "none"
+    }
+  }
+}

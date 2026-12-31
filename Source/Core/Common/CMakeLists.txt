@@ -77,6 +77,8 @@ add_library(common
   HookableEvent.h
   HttpRequest.cpp
   HttpRequest.h
+  RioWeb.cpp
+  RioWeb.h
   Image.cpp
   Image.h
   IniFile.cpp

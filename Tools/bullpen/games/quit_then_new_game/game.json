@@ -1,0 +1,57 @@
+{
+  "about": "A quit, then a fresh game from the menus: the second isn't marked as loaded from a HUD",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          200,
+          150
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND"
+      }
+    },
+    {
+      "do": "quit"
+    },
+    {
+      "do": "menu_game"
+    },
+    {
+      "do": "quit"
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "target": "path.game.hud_flag_cleared"
+    },
+    {
+      "game": {
+        "Loaded from HUD": 0
+      }
+    }
+  ],
+  "categories": [
+    "game-flow"
+  ],
+  "made_by": {
+    "by": "leaving.py",
+    "situation": {
+      "innings_selected": 3,
+      "inning": 2,
+      "half": "top",
+      "outs": 1,
+      "runners": "1",
+      "lead": 1,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

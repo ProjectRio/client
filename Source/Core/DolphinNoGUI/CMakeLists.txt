@@ -2,6 +2,8 @@ add_executable(dolphin-nogui
   Platform.cpp
   Platform.h
   PlatformHeadless.cpp
+  BullpenNetPlay.cpp
+  BullpenNetPlay.h
   MainNoGUI.cpp
 )
 

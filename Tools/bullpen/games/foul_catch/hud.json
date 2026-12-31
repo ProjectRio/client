@@ -1,0 +1,234 @@
+{
+  "GameID": "b0071d",
+  "TagSetID": -1,
+  "Loaded from HUD": 0,
+  "StadiumID": 2,
+  "Innings Selected": 3,
+  "First Batting Team": 0,
+  "Star Skills On": 1,
+  "Mercy On": 1,
+  "Event Num": "0a",
+  "Away Player": "Bullpen",
+  "Home Player": "Bullpen 2",
+  "Inning": 3,
+  "Half Inning": 1,
+  "Away Score": 6,
+  "Home Score": 0,
+  "Away Hits": 0,
+  "Home Hits": 0,
+  "Away Inning Scores": [
+    6,
+    0,
+    0
+  ],
+  "Home Inning Scores": [
+    0,
+    0,
+    0
+  ],
+  "Balls": 0,
+  "Strikes": 0,
+  "Outs": 0,
+  "Star Chance": 0,
+  "Away Stars": 3,
+  "Home Stars": 1,
+  "Away Batter Roster Loc": 0,
+  "Home Batter Roster Loc": 4,
+  "Away Port": 0,
+  "Away Logo": 27,
+  "Away Roster 0": {
+    "Team": "0",
+    "RosterID": 0,
+    "CharID": 10,
+    "Superstar": 0,
+    "Captain": 1,
+    "Fielding Hand": 0,
+    "Batting Hand": 0,
+    "Fielding Position": 7
+  },
+  "Away Roster 1": {
+    "Team": "0",
+    "RosterID": 1,
+    "CharID": 44,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 1,
+    "Batting Hand": 1,
+    "Fielding Position": 3
+  },
+  "Away Roster 2": {
+    "Team": "0",
+    "RosterID": 2,
+    "CharID": 15,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 0,
+    "Fielding Position": 5
+  },
+  "Away Roster 3": {
+    "Team": "0",
+    "RosterID": 3,
+    "CharID": 0,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 0,
+    "Fielding Position": 2
+  },
+  "Away Roster 4": {
+    "Team": "0",
+    "RosterID": 4,
+    "CharID": 14,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 1,
+    "Batting Hand": 1,
+    "Fielding Position": 4
+  },
+  "Away Roster 5": {
+    "Team": "0",
+    "RosterID": 5,
+    "CharID": 5,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 1,
+    "Fielding Position": 6
+  },
+  "Away Roster 6": {
+    "Team": "0",
+    "RosterID": 6,
+    "CharID": 22,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 0,
+    "Fielding Position": 8
+  },
+  "Away Roster 7": {
+    "Team": "0",
+    "RosterID": 7,
+    "CharID": 16,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 1,
+    "Batting Hand": 1,
+    "Fielding Position": 1
+  },
+  "Away Roster 8": {
+    "Team": "0",
+    "RosterID": 8,
+    "CharID": 31,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 0,
+    "Fielding Position": 0
+  },
+  "Home Port": 1,
+  "Home Logo": 39,
+  "Home Roster 0": {
+    "Team": "1",
+    "RosterID": 0,
+    "CharID": 3,
+    "Superstar": 0,
+    "Captain": 1,
+    "Fielding Hand": 0,
+    "Batting Hand": 1,
+    "Fielding Position": 7
+  },
+  "Home Roster 1": {
+    "Team": "1",
+    "RosterID": 1,
+    "CharID": 32,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 0,
+    "Fielding Position": 3
+  },
+  "Home Roster 2": {
+    "Team": "1",
+    "RosterID": 2,
+    "CharID": 41,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 0,
+    "Fielding Position": 5
+  },
+  "Home Roster 3": {
+    "Team": "1",
+    "RosterID": 3,
+    "CharID": 12,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 1,
+    "Fielding Position": 2
+  },
+  "Home Roster 4": {
+    "Team": "1",
+    "RosterID": 4,
+    "CharID": 20,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 1,
+    "Fielding Position": 4
+  },
+  "Home Roster 5": {
+    "Team": "1",
+    "RosterID": 5,
+    "CharID": 38,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 1,
+    "Batting Hand": 1,
+    "Fielding Position": 6
+  },
+  "Home Roster 6": {
+    "Team": "1",
+    "RosterID": 6,
+    "CharID": 42,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 1,
+    "Fielding Position": 8
+  },
+  "Home Roster 7": {
+    "Team": "1",
+    "RosterID": 7,
+    "CharID": 50,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 1,
+    "Batting Hand": 1,
+    "Fielding Position": 1
+  },
+  "Home Roster 8": {
+    "Team": "1",
+    "RosterID": 8,
+    "CharID": 52,
+    "Superstar": 0,
+    "Captain": 0,
+    "Fielding Hand": 0,
+    "Batting Hand": 0,
+    "Fielding Position": 0
+  },
+  "Pitcher Roster Loc": 8,
+  "Runner 1B": {
+    "Runner Roster Loc": 3,
+    "Runner Char Id": 12,
+    "Runner Initial Base": 1,
+    "Runner Result Base": 1
+  },
+  "Runner 2B": {
+    "Runner Roster Loc": 2,
+    "Runner Char Id": 41,
+    "Runner Initial Base": 2,
+    "Runner Result Base": 2
+  }
+}
