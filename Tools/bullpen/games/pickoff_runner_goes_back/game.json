@@ -1,0 +1,76 @@
+{
+  "about": "the runner on first runs halfway to second during a pickoff to third, and goes back",
+  "plan": [
+    {
+      "do": "at_bat",
+      "steal": true,
+      "field": {
+        "inputs": []
+      },
+      "pickoff": "THIRD",
+      "steal_stick": [
+        128,
+        255
+      ],
+      "run": [
+        [
+          60,
+          [
+            "X"
+          ]
+        ],
+        [
+          64,
+          []
+        ],
+        [
+          70,
+          [
+            "X"
+          ]
+        ],
+        [
+          74,
+          []
+        ],
+        [
+          80,
+          [
+            "X"
+          ]
+        ],
+        [
+          84,
+          []
+        ]
+      ]
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "event": {
+        "Event Num": 1,
+        "Outs": 0,
+        "Runner 1B/Out Type": "None",
+        "Runner 3B/Out Type": "None"
+      }
+    }
+  ],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {},
+  "known": [
+    {
+      "rule": "web",
+      "about": "Rio Web can't store a game whose first event is a pickoff"
+    }
+  ]
+}

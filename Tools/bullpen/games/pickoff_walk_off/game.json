@@ -1,0 +1,31 @@
+{
+  "about": "the winning run steals home on a pickoff, and the runner on first reaches second after it",
+  "plan": [
+    {
+      "do": "at_bat",
+      "steal": true,
+      "field": {
+        "inputs": []
+      },
+      "pickoff": "THIRD"
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "check": "walk_off"
+    }
+  ],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {},
+  "known": [
+    {
+      "rule": "web",
+      "about": "Rio Web can't store a game whose first event is a pickoff"
+    }
+  ]
+}

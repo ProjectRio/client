@@ -164,6 +164,21 @@ def _pickoff_after(name: str, result: str, count: dict, first: dict, runners: st
         [{"event": {"Result of AB": result}}], ["baserunning"])
 
 
+def _runners_go_on_pickoff(name: str, about: str, situation: dict, pickoff: dict, expect: list[dict],
+                           then: bool = True) -> Scenario:
+    return Scenario(
+        f"pickoff_{name}", about,
+        both(dict(innings_selected=3, inning=3, **situation),
+             [{"do": "at_bat", "steal": True, "field": {"inputs": []}, **pickoff}]
+             + [{"do": "at_bat", "pitch": "curve"}] * then),
+        expect, ["baserunning"], pen={"no_replays": True},
+        known=[{"rule": "web", "about": "Rio Web can't store a game whose first event is a pickoff"}])
+
+
+# The fielder who takes the throw at second throws on to third
+_ON_TO_THIRD = {"pickoff": "SECOND", "field": {"inputs": [[45, ["A"], [0, 128]], [50, []]]}}
+
+
 SCENARIOS: list[Scenario] = [
     _from_pr181("foul_runners_on", [{"event": {"Pitch/Contact/Contact Result - Primary": "Foul"}}],
                 ["at-bat", "baserunning"]),
@@ -265,6 +280,31 @@ SCENARIOS: list[Scenario] = [
     _pickoff_after("hit_by_pitch", "Walk (HBP)", dict(balls=0, strikes=0),
                    {"do": "at_bat", "pitch": "curve", "curve": "right"}, runners="1,2"),
     _pickoff_after("strikeout", "Strikeout", dict(balls=0, strikes=2), {"do": "at_bat", "pitch": "perfect"}),
+
+    # The runners go on a pickoff. The game puts them back on the bases they start the next at-bat from
+    # before it clears the pickoff, so a tracker that reads them until then loses the bases they took
+    _runners_go_on_pickoff(
+        "all_advance", "three runners each take a base on a pickoff throw to first, and one scores",
+        dict(half="top", outs=0, runners="1,2,3", lead=5), {"pickoff": "FIRST"},
+        [{"event": {"Event Num": 1, "Away Score": 1, "Runner 2B/Out Type": "None", "Runner 3B/Out Type": "None"}}]),
+    _runners_go_on_pickoff(
+        "one_out_one_safe", "a runner is tagged out at third on a pickoff while the one behind takes second",
+        dict(half="top", outs=0, runners="1,2", lead=5), _ON_TO_THIRD,
+        [{"event": {"Event Num": 0, "Runner 2B/Out Type": "Tag", "Runner 1B/Out Type": "None"}},
+         {"event": {"Event Num": 1, "Outs": 1, "Runner 2B/Out Type": "None"}}]),
+    _runners_go_on_pickoff(
+        "runner_goes_back", "the runner on first runs halfway to second during a pickoff to third, and goes back",
+        dict(half="top", outs=0, runners="1,3", lead=5),
+        {"pickoff": "THIRD", "steal_stick": [128, 255],
+         "run": [[60, ["X"]], [64, []], [70, ["X"]], [74, []], [80, ["X"]], [84, []]]},
+        [{"event": {"Event Num": 1, "Outs": 0, "Runner 1B/Out Type": "None", "Runner 3B/Out Type": "None"}}]),
+    _runners_go_on_pickoff(
+        "walk_off", "the winning run steals home on a pickoff, and the runner on first reaches second after it",
+        dict(half="bottom", outs=1, runners="1,3", lead=0), {"pickoff": "THIRD"}, [{"check": "walk_off"}], then=False),
+    _runners_go_on_pickoff(
+        "last_out", "a pickoff play ends the game: a runner is tagged out at third for the last out",
+        dict(half="top", outs=2, runners="1,2", lead=4), _ON_TO_THIRD,
+        [{"event": {"Event Num": 0, "Outs": 2, "Runner 2B/Out Type": "Tag"}}], then=False),
 
     # The game doesn't clear its steal until the next batter is up. A tracker that waits for that misses
     # the change of batter and loses the whole next at bat, as 2.2.0 did

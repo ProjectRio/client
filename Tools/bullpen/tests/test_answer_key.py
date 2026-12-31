@@ -82,6 +82,21 @@ class AnswerKey(unittest.TestCase):
             with self.subTest(change.__name__):
                 self.assertIn(rule, self.rules(change))
 
+    def test_a_pickoff_credits_the_runners_who_took_a_base(self):
+        def pickoff(start, end, steal, stolen, out="None"):
+            def change(s):
+                e = s["Events"][1]
+                del e["Pitch"]
+                e["Runner 1B"] = {**runner(0, start, end, out), "Steal": steal}
+                s["Character Game Stats"]["Away Roster 0"]["Offensive Stats"]["Bases Stolen"] = stolen
+            return {r for r in self.rules(change) if r in ("pickoff-steal", "box/Bases Stolen")}
+        self.assertEqual(pickoff(1, 2, "Normal", 1), set())
+        self.assertEqual(pickoff(1, 1, "None", 0), set())
+        self.assertEqual(pickoff(1, 255, "None", 0, "Tag"), set())
+        self.assertEqual(pickoff(1, 2, "None", 1), {"pickoff-steal"})
+        self.assertEqual(pickoff(1, 1, "Normal", 0), {"pickoff-steal"})
+        self.assertEqual(pickoff(1, 2, "Normal", 0), {"box/Bases Stolen"})
+
     def test_the_games_log_catches_a_result_the_totals_agree_on(self):
         log = right_log()
         log["away"]["at_bats"][0]["result"] = "Error"

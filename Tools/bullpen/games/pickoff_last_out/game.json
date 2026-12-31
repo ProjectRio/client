@@ -1,0 +1,50 @@
+{
+  "about": "a pickoff play ends the game: a runner is tagged out at third for the last out",
+  "plan": [
+    {
+      "do": "at_bat",
+      "steal": true,
+      "field": {
+        "inputs": [
+          [
+            45,
+            [
+              "A"
+            ],
+            [
+              0,
+              128
+            ]
+          ],
+          [
+            50,
+            []
+          ]
+        ]
+      },
+      "pickoff": "SECOND"
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "event": {
+        "Event Num": 0,
+        "Outs": 2,
+        "Runner 2B/Out Type": "Tag"
+      }
+    }
+  ],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {},
+  "known": [
+    {
+      "rule": "web",
+      "about": "Rio Web can't store a game whose first event is a pickoff"
+    }
+  ]
+}

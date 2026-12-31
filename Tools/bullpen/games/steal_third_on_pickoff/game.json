@@ -44,10 +44,6 @@
   },
   "known": [
     {
-      "rule": "runners",
-      "about": "A runner who advances on a pickoff play is recorded at the wrong base"
-    },
-    {
       "rule": "web",
       "about": "Rio Web can't store a game whose first event is a pickoff"
     }

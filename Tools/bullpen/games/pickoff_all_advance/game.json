@@ -1,0 +1,40 @@
+{
+  "about": "three runners each take a base on a pickoff throw to first, and one scores",
+  "plan": [
+    {
+      "do": "at_bat",
+      "steal": true,
+      "field": {
+        "inputs": []
+      },
+      "pickoff": "FIRST"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "event": {
+        "Event Num": 1,
+        "Away Score": 1,
+        "Runner 2B/Out Type": "None",
+        "Runner 3B/Out Type": "None"
+      }
+    }
+  ],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {},
+  "known": [
+    {
+      "rule": "web",
+      "about": "Rio Web can't store a game whose first event is a pickoff"
+    }
+  ]
+}

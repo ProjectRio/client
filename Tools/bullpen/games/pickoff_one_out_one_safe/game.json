@@ -1,0 +1,61 @@
+{
+  "about": "a runner is tagged out at third on a pickoff while the one behind takes second",
+  "plan": [
+    {
+      "do": "at_bat",
+      "steal": true,
+      "field": {
+        "inputs": [
+          [
+            45,
+            [
+              "A"
+            ],
+            [
+              0,
+              128
+            ]
+          ],
+          [
+            50,
+            []
+          ]
+        ]
+      },
+      "pickoff": "SECOND"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "event": {
+        "Event Num": 0,
+        "Runner 2B/Out Type": "Tag",
+        "Runner 1B/Out Type": "None"
+      }
+    },
+    {
+      "event": {
+        "Event Num": 1,
+        "Outs": 1,
+        "Runner 2B/Out Type": "None"
+      }
+    }
+  ],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {},
+  "known": [
+    {
+      "rule": "web",
+      "about": "Rio Web can't store a game whose first event is a pickoff"
+    }
+  ]
+}

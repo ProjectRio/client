@@ -120,6 +120,10 @@ def _outs(event: dict) -> int:
     return sum(r["Out Type"] != "None" for _, r in _runners(event))
 
 
+def _took_base(runner: dict) -> bool:
+    return runner["Out Type"] == "None" and runner["Runner Result Base"] > runner["Runner Initial Base"]
+
+
 def _left_on(event: dict) -> dict[int, int]:
     """Who stands on each base after the event, by base."""
     on = {}
@@ -168,6 +172,13 @@ def check_event(event: dict) -> list[Problem]:
     if "Pitch" not in event and (batter["Out Type"] != "None" or batter["Runner Result Base"] != 0):
         bad("pickoff", f"nobody pitched, but the batter has out type {batter['Out Type']} and result base "
                        f"{batter['Runner Result Base']}")
+    if "Pitch" not in event:
+        # The game credits a stolen base to each runner a pickoff leaves on a later base, and to nobody
+        # else (steal_pickoff_incrementSteal_runsStats)
+        for key, r in _runners(event):
+            if (r["Steal"] != "None") != _took_base(r):
+                bad("pickoff-steal", f"{key} went from {r['Runner Initial Base']} to {r['Runner Result Base']} "
+                                     f"with steal {r['Steal']}")
     return problems
 
 
@@ -322,6 +333,16 @@ def check_box_score(stat: dict) -> list[Problem]:
                         problems.append(Problem(f"box/{name.strip()}", f"{team} {roster} "
                                                 f"({player['CharID']}) {name.strip()}: the events add "
                                                 f"up to {mine[name]}, the game counted {total}"))
+    # Only what pickoffs give: the game has more rules for a steal on a pitch
+    stolen = Counter((e["Half Inning"], r["Runner Roster Loc"]) for e in stat["Events"] if "Pitch" not in e
+                     for _, r in _runners(e) if _took_base(r))
+    for (side, roster), n in stolen.items():
+        player = stat["Character Game Stats"][f"{'Home' if side else 'Away'} Roster {roster}"]
+        total = player["Offensive Stats"]["Bases Stolen"]
+        if total < n:
+            problems.append(Problem("box/Bases Stolen", f"{'Home' if side else 'Away'} {roster} "
+                                    f"({player['CharID']}) took a base on {n} pickoffs, the game counted "
+                                    f"{total} stolen bases"))
     return problems
 
 
