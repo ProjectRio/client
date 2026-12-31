@@ -399,8 +399,10 @@ def _at_bat(pen: Bullpen, step: dict) -> tuple[list[dict], dict]:
            "swing": {"contact_frame": 6, "kind": "slap", "direction": "pull", "aim": 100}
                     (batting.swing's arguments; "kind": "charge" holds A from the windup, and
                     "hit": [direction, launch angle, power] places the hit exactly),
-                    or "bunt": {"aim": ...} (batting.bunt's);
-                    leave both out to take,
+                    or "bunt": {"aim": ...} (batting.bunt's),
+                    or "batter": [[30, ["A"]], [32, []]] (the batter's inputs from the windup on, as in
+                    "inputs" below, for a swing that comes too early or anything else out of time);
+                    leave them all out to take,
            "field": {"throw_to": "FIRST", "hold": "runner 3 home"} (GoodFielder's; "hold" waits
                     for that runner to touch home, or "runner 0 first" for the batter to touch first,
                     before throwing), or
@@ -448,12 +450,13 @@ def _at_bat(pen: Bullpen, step: dict) -> tuple[list[dict], dict]:
             pen.run(frames=3)
         if charge:
             pen.pad(bat, buttons=["A"])
+        fielding.script(pen, bat, step.get("batter", []))
     batting.pitch(pen, 1 - bat, step.get("pitch", "curve"), curve=step.get("curve"), on_windup=on_windup)
     if "bunt" in step:
         batting.bunt(pen, port=bat, **step["bunt"])
     elif "swing" in step:
         batting.swing(pen, port=bat, **step["swing"])
-    else:
+    elif "batter" not in step:
         return [], {}
     if not fielding.wait_for_contact(pen):
         return [], {}

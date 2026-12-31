@@ -19,7 +19,7 @@ def event(num, batter, result, outs, during, runners, balls=0, strikes=0, away=0
     e = {"Event Num": num, "Inning": 1, "Half Inning": 0, "Away Score": away, "Home Score": 0,
          "Balls": balls, "Strikes": strikes, "Outs": outs, "Pitcher Roster Loc": 0,
          "Batter Roster Loc": batter, "RBI": rbi, "Num Outs During Play": during,
-         "Result of AB": result, "Pitch": {"Star Pitch": 0}}
+         "Result of AB": result, "Pitch": {"Star Pitch": 0, "Type of Swing": "None", "In Strikezone": 1}}
     e.update(runners)
     return e
 
@@ -81,6 +81,19 @@ class AnswerKey(unittest.TestCase):
                              (lost_run, "home-run"), (wrong_total, "box/Hits")):
             with self.subTest(change.__name__):
                 self.assertIn(rule, self.rules(change))
+
+    def test_a_missed_swing_is_a_strike(self):
+        def missed_early_swing(s): s["Events"][1]["Pitch"]["In Strikezone"] = 0
+        def missed_early_swing_at_strike_three(s): s["Events"][3]["Pitch"]["In Strikezone"] = 0
+        def bunt_pulled_back(s):
+            s["Events"][1]["Pitch"].update({"In Strikezone": 0, "Type of Swing": "Bunt"})
+            s["Events"][2].update({"Strikes": 0, "Balls": 1})
+        for change in (missed_early_swing, missed_early_swing_at_strike_three, bunt_pulled_back):
+            with self.subTest(change.__name__):
+                self.assertEqual(self.rules(change), {"swing"})
+
+        def swing_out_of_the_zone(s): s["Events"][3]["Pitch"].update({"In Strikezone": 0, "Type of Swing": "Slap"})
+        self.assertEqual(self.rules(swing_out_of_the_zone), set())
 
     def test_the_games_log_catches_a_result_the_totals_agree_on(self):
         log = right_log()

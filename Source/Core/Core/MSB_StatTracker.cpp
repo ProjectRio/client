@@ -376,6 +376,10 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                         m_game_info.getCurrentEvent().pitch->potential_db = false;
                     }
                 }
+                //The game resets the kind of swing to slap once the swing ends, so keep it while it lasts
+                if (PowerPC::MMU::HostRead_U8(guard, aAB_AnySwing) != 0) {
+                    m_game_info.getCurrentEvent().pitch->last_swing_kind = PowerPC::MMU::HostRead_U8(guard, aAB_TypeOfSwing);
+                }
                 //While pitch is in flight, record runner activity 
                 //Log if runners are stealing
                 if (m_game_info.getCurrentEvent().runner_1) {
@@ -403,8 +407,10 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     m_event_state = EVENT_STATE::MONITOR_RUNNERS;
                 }
                 else if (PowerPC::MMU::HostRead_U8(guard, aAB_HitByPitch) == 1){
-                    //Log HBP
-                    logPitch(guard, m_game_info.getCurrentEvent());
+                    //Log HBP. Only on the frame of the hit, as the game still lets the batter swing afterwards
+                    if (!m_game_info.getCurrentEvent().pitch->logged) {
+                        logPitch(guard, m_game_info.getCurrentEvent());
+                    }
                     if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown)) {
                         m_game_info.getCurrentEvent().result_of_atbat = PowerPC::MMU::HostRead_U8(guard, aAB_FinalResult);
                         m_game_info.getCurrentEvent().dead_ball_reason = PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason);
@@ -918,29 +924,26 @@ void StatTracker::logPitch(const Core::CPUThreadGuard& guard, Event& in_event){
     
     // === Batter info ===
 
-    //First slap,charge,star,bunt
-    u8 swing_type = PowerPC::MMU::HostRead_U8(guard, aAB_TypeOfSwing);  // 0=Slap, 1=charge, 3=bunt
+    //0=no swing, 1=slap, 2=charge, 3=star, 4=bunt
+    u8 swing_type = in_event.pitch->last_swing_kind;
     u8 miss_type = PowerPC::MMU::HostRead_U8(guard, aAB_Miss_SwingOrBunt); // 0=NoSwing, 1=Swing, 2=Bunt
     u8 star_swing = PowerPC::MMU::HostRead_U8(guard, aAB_StarSwing);
-    u8 adjusted_swing = 0; //0=miss, 1=slap, 2=charge, 3=star, 4=bunt
-    //Adjust swing to definition
-    if (star_swing != 0 && hasEnoughStarsForStarSwing(guard, in_event)){
-        adjusted_swing = 3;
-    }
-    else if (miss_type == 2) { // non-contact bunts don't set swing type, causing the need for this extra check
-        adjusted_swing = 4;
-    }
-    else {
-        adjusted_swing = swing_type + 1;
-    }
-    if (star_swing != 0 && adjusted_swing != 3)
-        Bullpen::Trace("star swing without enough stars");
-
-    //Use adjusted swing if the batter swung, else 0. Bunts are the exception: aAB_AnySwing
-    //only reports slap/charge/star swings, so every bunt reads 0 there and must be kept.
     u8 any_swing = PowerPC::MMU::HostRead_U8(guard, aAB_AnySwing);  // 0=No swing, 1=swing
-    if (any_swing >= 1 || adjusted_swing == 4) {
-        in_event.pitch->type_of_swing = adjusted_swing;
+    //Checked first, as the batter can bunt after an early swing
+    if (PowerPC::MMU::HostRead_U8(guard, aAB_BuntStatus) == cBuntStatus_Bunted) {
+        in_event.pitch->type_of_swing = 4;
+    }
+    //aAB_AnySwing clears when the swing ends, and an early swing ends before the ball arrives.
+    //The miss stays set until the next pitch, but a late swing hasn't set it yet
+    else if (any_swing != 0 || miss_type == 1) {
+        if (star_swing != 0 && hasEnoughStarsForStarSwing(guard, in_event)) {
+            in_event.pitch->type_of_swing = 3;
+        }
+        else {
+            if (star_swing != 0)
+                Bullpen::Trace("star swing without enough stars");
+            in_event.pitch->type_of_swing = swing_type + 1;
+        }
     }
     else {
         in_event.pitch->type_of_swing = 0;
@@ -948,7 +951,7 @@ void StatTracker::logPitch(const Core::CPUThreadGuard& guard, Event& in_event){
 
     std::cout << "SWING: Swing Type=" << std::to_string(swing_type) << " Star Swing=" << std::to_string(star_swing) 
               << " Miss type=" << std::to_string(miss_type) 
-              << " AnySwing=" << std::to_string(PowerPC::MMU::HostRead_U8(guard, aAB_AnySwing)) << " Final=" << std::to_string(in_event.pitch->type_of_swing) << "\n";
+              << " AnySwing=" << std::to_string(any_swing) << " Final=" << std::to_string(in_event.pitch->type_of_swing) << "\n";
 }
 
 void StatTracker::logContactResult(const Core::CPUThreadGuard& guard, Contact* in_contact){

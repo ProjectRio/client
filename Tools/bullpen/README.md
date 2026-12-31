@@ -601,7 +601,8 @@ on both controllers. The fielding team's controller pitches (`"pitch"`), the bat
 (`"swing"`, batting.swing's arguments) or bunts (`"bunt"`), and a GoodFielder fields (`"field"`,
 its arguments, with `"hold": "runner 3 home"` to wait for a runner before throwing; runner 0 is the batter). It works in either half, with a slap or a charge:
 a charge holds A from the windup, so `batting.pitch(..., on_windup=)` starts it before the pitch
-returns at the release. Builds with Boot To
+returns at the release. `"batter": [[30, ["A"]], [32, []]]` gives the batter's inputs frame by frame from
+the windup instead, for a swing that's too early to hit anything. Builds with Boot To
 Match from ProjectRio-Modding e2d0cf6 on have the HUD's outs on the board from the load, so the
 first pitch after a Fast Reset boot can come at once. Older builds put the outs on 180 frames
 after the start and skip them if a pitch comes first: on those, give the first pitch

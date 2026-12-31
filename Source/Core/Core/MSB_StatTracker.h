@@ -719,7 +719,9 @@ static const u8 cControl_Offset = 0x10;
 //At-Bat Miss
 static const u32 aAB_Miss_SwingOrBunt = 0x808909A9; //(0=NoSwing, 1=Swing, 2=Bunt)
 static const u32 aAB_Miss_AnyStrike = 0x80890B17;
-static const u32 aAB_AnySwing = 0x8089099D; //1=Charge, Star, or Slap swing
+static const u32 aAB_AnySwing = 0x8089099D; //1=Charge, Star, or Slap swing, until it ends
+static const u32 aAB_BuntStatus = 0x8089099F; //g_Batter.buntStatus
+static const u8 cBuntStatus_Bunted = 3; //Set when a bunt hits or misses the ball, until the next pitch. A bunt pulled back never gets here
 
 //At-Bat Contact Result
 static const u32 aAB_BallPos_X = 0x80890B38;
@@ -942,6 +944,7 @@ public:
 
         //Info about the batter.
         u8 type_of_swing;
+        u8 last_swing_kind = 0; //aAB_TypeOfSwing during the pitch's last swing
         std::optional<Contact> contact;
     };
 

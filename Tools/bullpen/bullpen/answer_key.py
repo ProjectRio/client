@@ -229,6 +229,35 @@ def check_sequence(events: list[dict], stat: dict | None = None) -> list[Problem
     return problems
 
 
+def _call(event: dict, following: dict | None) -> str | None:
+    """"strike" or "ball" for a pitch nobody hit, by the result or the count after it. None if neither
+    says: a hit by pitch, or a runner's out that ended the half inning."""
+    pitch = event.get("Pitch")
+    if not pitch or "Contact" in pitch:
+        return None
+    if event["Result of AB"] != "None":
+        return {"Strikeout": "strike", "Walk (BB)": "ball"}.get(event["Result of AB"])
+    if following is None or any(following[k] != event[k] for k in ("Inning", "Half Inning", "Batter Roster Loc")):
+        return None
+    if following["Strikes"] > event["Strikes"]:
+        return "strike"
+    return "ball" if following["Balls"] > event["Balls"] else None
+
+
+def check_swings(events: list[dict]) -> list[Problem]:
+    """A swing or a bunt that misses is a strike, and a pitch out of the zone is only a strike if the
+    batter offered at it. An early swing at a pitch in the zone can't be told from a called strike."""
+    problems = []
+    for e, following in zip(events, [*events[1:], None]):
+        call = _call(e, following)
+        swing = e["Pitch"]["Type of Swing"] if call else None
+        if call == "ball" and swing != "None":
+            problems.append(Problem("swing", f"{swing} at a pitch that was called a ball", e["Event Num"]))
+        if call == "strike" and swing == "None" and not e["Pitch"]["In Strikezone"]:
+            problems.append(Problem("swing", "a strike out of the zone, but no swing", e["Event Num"]))
+    return problems
+
+
 def _pitcher_side(event: dict) -> int:
     return 1 - event["Half Inning"]
 
@@ -331,6 +360,7 @@ def check(stat: dict, log: dict | None = None) -> list[Problem]:
     problems = [p for e in events for p in check_event(e)]
     gone = memory_gone(stat)
     problems += check_sequence(events, None if gone else stat)
+    problems += check_swings(events)
     problems += [] if gone else check_box_score(stat)
     if log is not None:
         problems += check_game_log(stat, log)
