@@ -104,6 +104,17 @@ class AnswerKey(unittest.TestCase):
         self.assertEqual(pickoff(1, 3, "None", 1), {"box/Bases Stolen"})
         self.assertEqual(pickoff(1, 4, "None", 1), {"pickoff-steal"})
 
+    def test_a_pickoff_that_ends_the_game_says_if_the_ball_was_thrown_away(self):
+        def last(reason):
+            def change(s):
+                e = s["Events"][3]
+                del e["Pitch"]
+                e.update({"Dead Ball Reason": reason, "Runner 3B": runner(0, 3, 4)})
+                s["Character Game Stats"]["Away Roster 0"]["Offensive Stats"]["Bases Stolen"] = 0
+            return "pickoff-steal" in self.rules(change)
+        self.assertFalse(last("Ball Dead"))
+        self.assertTrue(last("N/A"))
+
     def test_the_games_log_catches_a_result_the_totals_agree_on(self):
         log = right_log()
         log["away"]["at_bats"][0]["result"] = "Error"
