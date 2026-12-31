@@ -1,0 +1,33 @@
+{
+  "about": "a pickoff throw to first, right after a hit by pitch",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "curve": "right"
+    },
+    {
+      "do": "at_bat",
+      "pickoff": "FIRST",
+      "field": {
+        "inputs": []
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Walk (HBP)"
+      }
+    }
+  ],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {}
+}

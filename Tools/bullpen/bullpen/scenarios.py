@@ -156,14 +156,12 @@ _WALK_OFF = dict(innings_selected=3, inning=3, half="bottom", outs=1, runners="3
 _TWO_OUTS_EMPTY = dict(innings_selected=3, inning=3, half="top", outs=2, balls=0, strikes=0, runners="none")
 
 
-def _pickoff_after(name: str, result: str, count: dict, first: dict, rules: tuple) -> Scenario:
+def _pickoff_after(name: str, result: str, count: dict, first: dict, runners: str = "1") -> Scenario:
     return Scenario(
-        f"wrong_pickoff_after_{name}", f"a pickoff throw to first, right after a {name}",
-        both(dict(_ONE_OUT_EMPTY, outs=0, runners="1", **count),
+        f"pickoff_after_{name}", f"a pickoff throw to first, right after a {name.replace('_', ' ')}",
+        both(dict(_ONE_OUT_EMPTY, outs=0, runners=runners, **count),
              [first, {"do": "at_bat", "pickoff": "FIRST", "field": {"inputs": []}}, {"do": "at_bat", "pitch": "curve"}]),
-        [{"event": {"Result of AB": result}}], ["baserunning"],
-        known=[{"rule": r, "about": "A pickoff right after a walk or strikeout is given that result again: runners move "
-                                    "up, or an out is added", "random": "pickoff after"} for r in rules])
+        [{"event": {"Result of AB": result}}], ["baserunning"])
 
 
 SCENARIOS: list[Scenario] = [
@@ -261,11 +259,12 @@ SCENARIOS: list[Scenario] = [
                      "random": ", ball dead"}
                     for r in ("runners", "score")]),
 
-    # A pickoff thrown to the next batter: until the pitch, the game still holds the last one's result
-    _pickoff_after("walk", "Walk (BB)", dict(balls=3, strikes=0), {"do": "at_bat", "pitch": "curve", "curve": "left"},
-                   ("pickoff", "runners")),
-    _pickoff_after("strikeout", "Strikeout", dict(balls=0, strikes=2), {"do": "at_bat", "pitch": "perfect"},
-                   ("pickoff", "outs", "box/Outs Pitched")),
+    # A pickoff thrown to the next batter: until the pitch, the game still holds the last one's result, which
+    # isn't the pickoff's. With the bases loaded, giving it to the pickoff would score a run too
+    _pickoff_after("walk", "Walk (BB)", dict(balls=3, strikes=0), {"do": "at_bat", "pitch": "curve", "curve": "left"}),
+    _pickoff_after("hit_by_pitch", "Walk (HBP)", dict(balls=0, strikes=0),
+                   {"do": "at_bat", "pitch": "curve", "curve": "right"}, runners="1,2"),
+    _pickoff_after("strikeout", "Strikeout", dict(balls=0, strikes=2), {"do": "at_bat", "pitch": "perfect"}),
 
     # The game doesn't clear its steal until the next batter is up. A tracker that waits for that misses
     # the change of batter and loses the whole next at bat, as 2.2.0 did

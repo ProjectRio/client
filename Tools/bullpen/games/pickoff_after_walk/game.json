@@ -29,17 +29,5 @@
   "categories": [
     "baserunning"
   ],
-  "made_by": {},
-  "known": [
-    {
-      "rule": "pickoff",
-      "about": "A pickoff right after a walk or strikeout is given that result again: runners move up, or an out is added",
-      "random": "pickoff after"
-    },
-    {
-      "rule": "runners",
-      "about": "A pickoff right after a walk or strikeout is given that result again: runners move up, or an out is added",
-      "random": "pickoff after"
-    }
-  ]
+  "made_by": {}
 }

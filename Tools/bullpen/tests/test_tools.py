@@ -8,10 +8,11 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bullpen import answer_key, capture, compare, cover, explore, games, shrink, summary, test, upload  # noqa: E402
+from bullpen import answer_key, capture, client, compare, cover, explore, games, shrink, summary, test, upload  # noqa: E402
 
 
 def game(**fields):
@@ -226,6 +227,56 @@ class Summary(unittest.TestCase):
         text = summary.markdown([good, bad], build, [])
         self.assertIn("**Not passed.**", text)
         self.assertIn("Not stated", text)
+
+
+class Ports(unittest.TestCase):
+    """Two emulators given one port: a test could reach the other's game."""
+
+    def start(self, stderr: list[str], **pen):
+        """Start a Bullpen whose emulators print these in turn, exiting unless they're ready. Returns the
+        ports they were given."""
+        ports = []
+
+        def popen(args, stdout, stderr: object, stdin):
+            text = said.pop(0)
+            stderr.write(text)
+            stderr.close()
+            stdout.close()
+            ports.append(int(args[args.index("--bullpen-port") + 1]))
+            return mock.Mock(poll=lambda: None if "READY" in text else 1)
+
+        said = list(stderr)
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(client.subprocess, "Popen", popen), \
+                mock.patch.object(client, "_ensure_sys_dir"), \
+                mock.patch.object(client.socket, "create_connection") as connect, \
+                mock.patch.object(client.Bullpen, "call", return_value={"started": True, "state": "running"}):
+            here = Path(__file__)
+            started = client.Bullpen(binary=here, iso=here, user_dir=Path(folder), **pen)
+            try:
+                started.start(timeout=2)
+            finally:
+                self.connected = [c.args[0][1] for c in connect.call_args_list]
+        return ports
+
+    def test_no_port_is_given_twice(self):
+        offered = iter([5001, 5001, 5002])
+        with mock.patch.object(client.socket, "socket") as s:
+            s.return_value.__enter__.return_value.getsockname.side_effect = lambda: ("127.0.0.1", next(offered))
+            self.assertEqual([client._free_port(), client._free_port()], [5001, 5002])
+
+    def test_a_taken_port_is_swapped_for_another(self):
+        ports = self.start(["Bullpen: can't listen on 127.0.0.1:1\n", "BULLPEN READY\n"])
+        self.assertEqual(len(set(ports)), 2)
+        self.assertEqual(self.connected, ports[1:])     # never to whoever has the first
+
+    def test_a_port_asked_for_is_not_swapped(self):
+        with self.assertRaisesRegex(client.BullpenError, "can't listen"):
+            self.start(["Bullpen: can't listen on 127.0.0.1:4000\n"], port=4000)
+
+    def test_any_other_exit_is_not_tried_again(self):
+        with self.assertRaisesRegex(client.BullpenError, "no such disc"):
+            self.start(["no such disc\n"])
 
 
 if __name__ == "__main__":

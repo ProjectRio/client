@@ -15,7 +15,9 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -102,10 +104,20 @@ def _ensure_sys_dir(binary: Path) -> None:
         pass
 
 
+# The system can offer a port again before the emulator given it has opened it, so remember the latest
+_ports_given: deque[int] = deque(maxlen=500)
+_ports_lock = threading.Lock()
+
+
 def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    with _ports_lock:
+        while True:
+            with socket.socket() as s:
+                s.bind(("127.0.0.1", 0))
+                port = s.getsockname()[1]
+            if port not in _ports_given:
+                _ports_given.append(port)
+                return port
 
 
 @dataclass
@@ -152,6 +164,7 @@ class Bullpen:
     _file = None
     _next_id: int = 0
     _own_user_dir: bool = False
+    _own_port: bool = False
     # The stat files there were at each snapshot, so a restore can drop the later ones
     _snapshot_files: dict[str, set[str]] = field(default_factory=dict)
 
@@ -177,10 +190,10 @@ class Bullpen:
                                                  encoding="utf-8")
         self.log_dir = Path(self.log_dir or self.user_dir)
         self.log_dir.mkdir(parents=True, exist_ok=True)
-        self.port = self.port or _free_port()
+        self._own_port = self._own_port or not self.port
 
         args = [str(self.binary), "-p", "headless", "-u", str(self.user_dir), "-v", self.video,
-                "-e", str(self.iso), "--bullpen-port", str(self.port)]
+                "-e", str(self.iso)]
         if self.hud:
             args += ["--bullpen-hud", str(self.hud)]
         if self.paused:
@@ -200,14 +213,20 @@ class Bullpen:
         args += self.extra_args
         self.stdout_path = self.log_dir / "emulator_stdout.log"
         self.stderr_path = self.log_dir / "emulator_stderr.log"
-        self.proc = subprocess.Popen(args, stdout=open(self.stdout_path, "w"),
-                                     stderr=open(self.stderr_path, "w"),
-                                     stdin=subprocess.DEVNULL)
+        self._launch(args)
+        tries = 5   # another program can take the port before the emulator opens it
         deadline = time.time() + timeout
         while True:
             if self.proc.poll() is not None:
+                if self._own_port and tries > 1 and "can't listen on" in self.stderr_tail():
+                    tries -= 1
+                    self._launch(args)
+                    continue
                 raise BullpenError("the emulator exited during startup:\n" + self.stderr_tail())
             try:
+                # Not before this emulator has the port, or the one that answers could be another
+                if "BULLPEN READY" not in self.stderr_tail(10000):
+                    raise ConnectionError
                 self._sock = socket.create_connection(("127.0.0.1", self.port), timeout=1)
                 break
             except OSError:
@@ -223,6 +242,13 @@ class Bullpen:
                 raise BullpenError("the game never started")
             time.sleep(0.05)
         return self
+
+    def _launch(self, args: list[str]) -> None:
+        if self._own_port:
+            self.port = _free_port()
+        self.proc = subprocess.Popen([*args, "--bullpen-port", str(self.port)], stdout=open(self.stdout_path, "w"),
+                                     stderr=open(self.stderr_path, "w"),
+                                     stdin=subprocess.DEVNULL)
 
     def stderr_tail(self, lines: int = 30) -> str:
         try:

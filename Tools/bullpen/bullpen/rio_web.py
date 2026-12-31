@@ -30,7 +30,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from .client import REPO, BullpenError
+from .client import REPO, BullpenError, _free_port
 
 SERVER = Path(__file__).resolve().parent / "rio_web_server.py"
 CHECKOUT = Path(os.environ.get("BULLPEN_RIO_WEB", REPO.parent / "ProjectRio-web"))
@@ -45,12 +45,6 @@ def _postgres_bin() -> Path:
         if (place / "initdb").exists() and (place / "postgres").exists():
             return place
     raise BullpenError("a local Rio Web needs Postgres's initdb and postgres, and they weren't found")
-
-
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 class LocalRioWeb:

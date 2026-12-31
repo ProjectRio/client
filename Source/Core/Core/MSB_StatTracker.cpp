@@ -486,6 +486,12 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown)){
                     m_game_info.getCurrentEvent().rbi = PowerPC::MMU::HostRead_U8(guard, aAB_RBI);
 
+                    // Clear result of AB for pickoffs. Until the next pitch the game still holds the last
+                    // batter's result, so this has to come before logFinalResults, which acts on it
+                    if (m_game_info.getCurrentEvent().pick_off_attempt) {
+                        m_game_info.getCurrentEvent().result_of_atbat = static_cast<u8>(AT_BAT_RESULT::NONE);
+                    }
+
                     //runner_batter out, contact_secondary
                     logFinalResults(guard, m_game_info.getCurrentEvent());
 
@@ -493,11 +499,6 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     if (m_game_info.getCurrentEvent().pitch.has_value() && m_game_info.getCurrentEvent().pitch->potential_db){
                         m_game_info.getCurrentEvent().pitch->db = 1;
                         std::cout << "Logging DB!\n";
-                    }
-
-                    // Clear result of AB for pickoffs
-                    if (m_game_info.getCurrentEvent().pick_off_attempt) {
-                        m_game_info.getCurrentEvent().result_of_atbat = static_cast<u8>(AT_BAT_RESULT::NONE);
                     }
 
                     m_event_state = EVENT_STATE::FINAL_RESULT;
