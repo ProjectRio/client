@@ -1,0 +1,28 @@
+{
+  "about": "a bases loaded walk wins the game",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "curve": "left"
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Walk (BB)",
+        "RBI": 1
+      }
+    },
+    {
+      "game": {
+        "Home Score": 1
+      }
+    }
+  ],
+  "categories": [
+    "game-flow"
+  ],
+  "made_by": {}
+}

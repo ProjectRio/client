@@ -564,7 +564,6 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     ++m_game_info.event_num;
                     //Save position as prev position
                     u8 fielding_team_id = (m_game_info.previous_state.value().half_inning == 1) ? 0 : 1;
-                    m_fielder_tracker[fielding_team_id].incrementBattersForPosition();
                     m_fielder_tracker[fielding_team_id].newBatter();
                     m_event_state = EVENT_STATE::INIT_EVENT;
                     m_game_info.update_ongoing_game = true;
@@ -1084,6 +1083,10 @@ void StatTracker::logFinalResults(const Core::CPUThreadGuard& guard, Event& in_e
     }
     std::cout << "Num outs for play=" << std::to_string(num_outs) << "\n";
     m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].incrementBatterOutForPosition(num_outs);
+    //The at-bat is over, even if there is no next one because the game ended
+    if (in_event.result_of_atbat != static_cast<u8>(AT_BAT_RESULT::NONE)){
+        m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].incrementBattersForPosition();
+    }
 
     //If the runner got out at first (forced), increment outs for the fielder who first touched the ball
     if (in_event.runner_batter->out_type == static_cast<u8>(OUT_TYPE::FORCE)) {
