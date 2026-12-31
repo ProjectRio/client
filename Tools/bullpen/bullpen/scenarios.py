@@ -301,6 +301,13 @@ SCENARIOS: list[Scenario] = [
     _runners_go_on_pickoff(
         "walk_off", "the winning run steals home on a pickoff, and the runner on first reaches second after it",
         dict(half="bottom", outs=1, runners="1,3", lead=0), {"pickoff": "THIRD"}, [{"check": "walk_off"}], then=False),
+    # The game counts steals when the play is over, and the second runner home is off the field by then
+    _runners_go_on_pickoff(
+        "walk_off_second_runner_home", "the winning run steals home on a pickoff, and the runner behind it gets home too late",
+        dict(half="bottom", outs=2, runners="2,3", lead=0, strikes=1, batter=2, seed=138828),
+        {"pickoff": "FIRST", "steal": False, "field": {"inputs": [[30, ["A"], None], [58, []]]},
+         "run": [[8, ["X"], [0, 128]], [34, []], [64, ["Y"], [0, 128]], [88, []]]},
+        [{"check": "walk_off"}, {"event": {"Event Num": 0, "Runner 3B/Runner Result Base": 4}}], then=False),
     _runners_go_on_pickoff(
         "last_out", "a pickoff play ends the game: a runner is tagged out at third for the last out",
         dict(half="top", outs=2, runners="1,2", lead=4), _ON_TO_THIRD,

@@ -479,11 +479,13 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     if (pickoff) {
                         // The game clears the steal input as a pickoff starts, and credits a stolen base to
                         // every runner whose own base is past where they started. That leaves out bases it
-                        // gives them for a ball thrown out of play, which are in result_base
+                        // gives them for a ball thrown out of play, which are in result_base, and runners who
+                        // get home after the winning run, who are off the play by the time it counts
                         for (std::optional<Runner>* runner : {&m_game_info.getCurrentEvent().runner_1, &m_game_info.getCurrentEvent().runner_2, &m_game_info.getCurrentEvent().runner_3}){
                             if (!runner->has_value()) { continue; }
                             const u8 current_base = PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + ((*runner)->initial_base * cRunner_Offset));
-                            const bool stole = (*runner)->out_type == static_cast<u8>(OUT_TYPE::NONE) && current_base > (*runner)->initial_base;
+                            const u8 status = PowerPC::MMU::HostRead_U8(guard, aRunner_Status + ((*runner)->initial_base * cRunner_Offset));
+                            const bool stole = (*runner)->out_type == static_cast<u8>(OUT_TYPE::NONE) && current_base > (*runner)->initial_base && (status == 1 || status == 3);
                             (*runner)->steal = stole ? 2 : 0; // Normal or None
                         }
                         m_game_info.getCurrentEvent().pick_off_over = !live_ball;

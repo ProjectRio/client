@@ -115,6 +115,26 @@ class AnswerKey(unittest.TestCase):
         self.assertFalse(last("Ball Dead"))
         self.assertTrue(last("N/A"))
 
+    def test_two_runners_can_have_the_same_last_base_when_the_winning_run_ends_the_play(self):
+        def on(home):
+            e = event(0, 3, "Single", 2, 0, {"Runner Batter": runner(3, 0, 1), "Runner 1B": runner(2, 1, 2),
+                                             "Runner 2B": runner(1, 2, 2), "Runner 3B": runner(0, 3, 4)}, rbi=1)
+            e.update({"Half Inning": 1, "Home Score": home, "Away Score": 1})
+            return "one-per-base" in {p.rule for p in answer_key.check_event(e)}
+        self.assertFalse(on(1))
+        self.assertTrue(on(0))
+
+    def test_a_runner_home_after_the_winning_run_on_a_pickoff_stole_nothing(self):
+        def on(steal, home=0, half=1):
+            first, second = {**runner(0, 3, 4), "Steal": "Normal"}, {**runner(1, 2, 4), "Steal": steal}
+            e = event(0, 2, "None", 2, 0, {"Runner Batter": runner(2, 0, 0), "Runner 3B": first, "Runner 2B": second})
+            del e["Pitch"]
+            e.update({"Half Inning": half, "Home Score": home, "Away Score": 0})
+            return "pickoff-steal" in {p.rule for p in answer_key.check_event(e)}
+        self.assertFalse(on("None"))
+        self.assertTrue(on("Normal"))
+        self.assertFalse(on("Normal", half=0))
+
     def test_the_games_log_catches_a_result_the_totals_agree_on(self):
         log = right_log()
         log["away"]["at_bats"][0]["result"] = "Error"

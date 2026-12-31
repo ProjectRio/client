@@ -768,6 +768,7 @@ static const u32 aRunner_OutType = 0x8088EF44; //OUT_TYPE
 static const u32 aRunner_OutLoc = 0x8088EF3F; //Technically holds the next base
 static const u32 aRunner_CurrentBase = 0x8088EF3D;
 static const u32 aRunner_Stealing = 0x8088EF66;
+static const u32 aRunner_Status = 0x8088EF3B; //0=None, 1=On the bases, 2=Out, 3=Scored, 4=Off the play, 5=Batter walked during a steal
 static const u32 cRunner_Offset = 0x154;
 
 

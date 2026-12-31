@@ -130,6 +130,14 @@ def _may_be_award(runner: dict) -> bool:
             runner["Runner Result Base"] == min(runner["Runner Initial Base"] + 2, HOME))
 
 
+def _home_too_late(event: dict, runner: dict) -> bool:
+    """Whether they got home after a runner ahead of them had won the game. The game counts nothing they did."""
+    ahead = sum(r["Runner Result Base"] == HOME and r["Runner Initial Base"] > runner["Runner Initial Base"]
+                for _, r in _runners(event))
+    return (runner["Runner Result Base"] == HOME and event["Half Inning"] == 1 and
+            event["Home Score"] <= event["Away Score"] < event["Home Score"] + ahead)
+
+
 def _left_on(event: dict) -> dict[int, int]:
     """Who stands on each base after the event, by base."""
     on = {}
@@ -159,7 +167,10 @@ def check_event(event: dict) -> list[Problem]:
         bad("outs-runners", f"{outs} outs during the play, but {listed} runners are out")
     places = Counter(r["Runner Result Base"] for _, r in _runners(event)
                      if r["Out Type"] == "None" and 1 <= r["Runner Result Base"] <= 3)
-    if event["Outs"] + outs < 3:
+    # The game is over at the winning run, wherever the others are: a runner between bases still has the last
+    # one they touched, which the runner behind them may have reached
+    won = event["Half Inning"] == 1 and event["Home Score"] <= event["Away Score"] < event["Home Score"] + _scored(event)
+    if event["Outs"] + outs < 3 and not won:
         for base, n in places.items():
             if n > 1:
                 bad("one-per-base", f"{n} runners end on base {base}")
@@ -182,7 +193,8 @@ def check_event(event: dict) -> list[Problem]:
         # The game credits a stolen base to each runner who ran to a later base on a pickoff, and to nobody
         # else (steal_pickoff_incrementSteal_runsStats). check_box_score judges what may be an award
         for key, r in _runners(event):
-            if key != "Runner Batter" and (r["Steal"] != "None") != _took_base(r) and not _may_be_award(r):
+            ran = _took_base(r) and not _home_too_late(event, r)
+            if key != "Runner Batter" and (r["Steal"] != "None") != ran and not _may_be_award(r):
                 bad("pickoff-steal", f"{key} went from {r['Runner Initial Base']} to {r['Runner Result Base']} "
                                      f"with steal {r['Steal']}")
     return problems
@@ -350,7 +362,7 @@ def check_box_score(stat: dict) -> list[Problem]:
                 on_pitches[who] += r["Steal"] != "None" or ("Contact" not in e["Pitch"] and _took_base(r))
             else:
                 stolen[who] += r["Steal"] != "None" and _took_base(r)
-                awarded[who] += _may_be_award(r)
+                awarded[who] += _may_be_award(r) and not _home_too_late(e, r)
     for who in stolen:
         side, roster = who
         if not stolen[who] and not awarded[who]:
@@ -365,7 +377,7 @@ def check_box_score(stat: dict) -> list[Problem]:
     last = stat["Events"][-1] if stat["Events"] else None
     if last and "Pitch" not in last and stat.get("Quitter Team") == "None" and last["Dead Ball Reason"] != "Ball Dead":
         for key, r in _runners(last):
-            if key != "Runner Batter" and _may_be_award(r):
+            if key != "Runner Batter" and _may_be_award(r) and not _home_too_late(last, r):
                 problems.append(Problem("pickoff-steal", f"{key} went from {r['Runner Initial Base']} to "
                                         f"{r['Runner Result Base']} with no steal, and the ball wasn't thrown "
                                         "out of play", last["Event Num"]))
