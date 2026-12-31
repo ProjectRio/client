@@ -64,7 +64,7 @@ def event_line(e: dict) -> str:
     what = "pickoff" if "Pitch" not in e else " ".join(x for x in (e["Result of AB"], f"({how})" if how else "") if x)
     dead = e.get("Dead Ball Reason", "None")
     runners = [f"{who[7:]} {r['Runner Initial Base']}>{r['Runner Result Base']}"
-               + (f" {r['Out Type']} out" if r["Out Type"] != "None" else "")
+               + (f" {r['Out Type']} out at {r['Out Location']}" if r["Out Type"] != "None" else "")
                + (f" steal {r['Steal']}" if r.get("Steal", "None") != "None" else "")
                for who in answer_key.RUNNERS if (r := e.get(who))]
     return " | ".join([

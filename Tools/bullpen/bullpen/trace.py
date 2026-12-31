@@ -9,6 +9,7 @@
 A field is one of:
     g_Pitcher.anyCurveInput         a global and its member, as in the decomp's headers. Members of
                                     members and indices work: g_Scores.scores[0].total
+    g_Runners[*].currentBase        the same for the batter and the three runners
     HomeScore                       a name from msb.A
     0x80890B2A:u8                   an address and a type (u8, s8, u16, s16, u32, s32, f32)
     runners, outs, play, score      a group (GROUPS)
@@ -149,7 +150,12 @@ def field(text: str) -> Field:
 
 
 def fields(texts: list[str]) -> list[Field]:
-    return [field(t) for text in texts for t in GROUPS.get(text, [text])]
+    out = []
+    for text in texts:
+        for t in GROUPS.get(text, [text]):
+            # g_Runners[*].x is all four runners' x
+            out += [field(t.replace("[*]", f"[{i}]", 1)) for i in range(4)] if "[*]" in t else [field(t)]
+    return out
 
 
 def search(word: str) -> list[str]:
