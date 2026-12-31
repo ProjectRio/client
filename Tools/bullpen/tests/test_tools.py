@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bullpen import answer_key, capture, compare, cover, explore, games, shrink, test, upload  # noqa: E402
+from bullpen import answer_key, capture, compare, cover, explore, games, shrink, summary, test, upload  # noqa: E402
 
 
 def game(**fields):
@@ -166,11 +166,60 @@ class Lag(unittest.TestCase):
                         pass
                 sent = time.perf_counter()
                 far.sendto(b"pong", back)
-                self.assertEqual(near.recvfrom(100)[0], b"pong")
+                while True:
+                    try:
+                        answer, _ = near.recvfrom(100)
+                        break
+                    except ConnectionResetError:    # Windows says here that nothing took an early "there?"
+                        pass
+                self.assertEqual(answer, b"pong")
                 self.assertGreaterEqual(time.perf_counter() - sent, 0.029)
             finally:
                 lag.communicate(timeout=5)
             self.assertEqual(lag.returncode, 0)
+
+
+class Summary(unittest.TestCase):
+    def check(self, text):
+        return summary.read_check("a check", text)
+
+    def test_counts_and_passes(self):
+        c = self.check("PASS one\nSAME two\n      a detail\nPASS  three\nexit 0\n")
+        self.assertEqual((c.result, c.passed, c.failed), ("Passed", 3, 0))
+
+    def test_a_failure_is_named(self):
+        c = self.check("PASS one\nDIFF two\nexit 1\n")
+        self.assertEqual((c.result, c.passed, c.failed, c.failures), ("Failed", 1, 1, ["two"]))
+
+    def test_a_run_that_stopped_partway_isnt_a_pass(self):
+        self.assertEqual(self.check("PASS one\n").result, "Not finished")
+        self.assertEqual(self.check("PASS one\nTraceback (most recent call last):\nexit 1\n").result, "Failed")
+        self.assertEqual(self.check("exit 0\n").result, "No results")
+
+    def test_pytest(self):
+        c = self.check("FAILED tests/test_a.py::B::test_c - Error\n1 failed, 89 passed, 1 warning in 2.0s\nexit 1\n")
+        self.assertEqual((c.result, c.passed, c.failed), ("Failed", 89, 1))
+        self.assertEqual(c.failures, ["tests/test_a.py::B::test_c - Error"])
+
+    def test_bullpen_test(self):
+        c = self.check("ok    unit tests  90 tests  (2.0 s)\nskip  upload      no Postgres  (0.0 s)\n\nPASS in 40 s\nexit 0\n")
+        self.assertEqual((c.result, c.passed, c.skipped), ("Passed", 1, 1))
+
+    def test_a_changed_test_needs_a_reason(self):
+        tests = [summary.Changed("games/new", "added"), summary.Changed("games/mercy", "changed", "`expect`"),
+                 summary.Changed("games/old", "removed")]
+        lines = summary._changed_lines(tests, "main", {"games/mercy": "the reason was missing"})
+        self.assertEqual(lines[4:], ["| games/mercy | changed | `expect` | the reason was missing |",
+                                     "| games/old | removed |  | **No reason given** |",
+                                     "| games/new | added |  |  |"])
+
+    def test_the_summary_passes_only_if_every_check_did(self):
+        build = {"version": "Project Rio [x] 2.3.3", "commit": "a" * 40, "branch": "x", "sha256": "b" * 64}
+        good, bad = self.check("PASS one\nexit 0\n"), self.check("PASS one\n")
+        self.assertIn("**Passed.**", summary.markdown([good], build, ["the desktop app"]))
+        text = summary.markdown([good, bad], build, [])
+        self.assertIn("**Not passed.**", text)
+        self.assertIn("Not stated", text)
 
 
 if __name__ == "__main__":

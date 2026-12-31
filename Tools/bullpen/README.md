@@ -82,6 +82,7 @@ There are two halves:
 | `changes.py` | Change manifests: the changes a piece of work means to make, so each difference is intended or unexpected |
 | `situations.py` | Tags each event of a game (inning, outs, runners, result, contact, pitch...) and ties each output write to its event |
 | `report.py` | The report of a compare run: `report.html`, `report.md` to paste into a PR, `report.json` and `bullpen-report.zip` |
+| `summary.py` | One summary of every check run on a build, to paste into a PR: results, versions, changed tests and what wasn't tested |
 | `inventory.py` | The testing inventory ([inventory.json](inventory.json), [inventory.md](inventory.md)): every coded value, state machine path, branch and fixed bug of the stat tracker a game should reach, and the detectors that tell a run reached it |
 
 ## Build
@@ -712,6 +713,20 @@ For a PR that changes the stat tracker:
    Tools/bullpen/.venv/bin/python -m bullpen.compare --binary base=<base build> --binary new=<PR build> --changes Tools/bullpen/changes/<work>.json --out bullpen-compare
    ```
 3. Paste `report.md` into the PR, and attach `bullpen-report.zip`.
+
+### One summary of every check
+
+`compare`'s report covers stat files. To put every check in one table for a PR, save each one's output with its exit code, then make the summary:
+
+```bash
+Tools/bullpen/.venv/bin/python -m bullpen.boot_check --binary <build> > boot.log 2>&1; echo "exit $?" >> boot.log
+```
+
+```bash
+Tools/bullpen/.venv/bin/python -m bullpen.summary --binary <build> --check "Fast Reset=boot.log" --compare bullpen-compare --target <the PR's target> --not-tested "the desktop app"
+```
+
+It gives the passes and failures, the version and commit read from the build, the tests added, changed or removed since the target branch, and what wasn't tested. A changed or removed test needs a reason, given with `--why "<test>=<reason>"`.
 
 ### The kept games
 
