@@ -52,6 +52,7 @@ class StraightDownTheMiddle(unittest.TestCase):
                   "Out Location": 0}
         event = {"Event Num": 0, "Result of AB": "None", "RBI": 0, "Outs": 0, "Balls": 0, "Strikes": 0,
                  "Num Outs During Play": 0, "Dead Ball Reason": "N/A", "Runner Batter": runner,
+                 "Half Inning": 0, "Away Score": 0, "Home Score": 0,
                  "Pitch": {"DB": 1, "Star Pitch": 0, "Ball Position - Strikezone": 0.01, **pitch}}
         return [p.rule for p in answer_key.check_event(event)]
 
