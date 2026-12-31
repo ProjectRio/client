@@ -165,7 +165,7 @@
   ],
   "release_notes": [
     "- When runners advance on a pickoff play, the pickoff's event now has the base each one reached in `Runner Result Base` (4 for a run). Before, it had their starting base, so runners moved and runs scored between two events.",
-    "- Those runners now have `Steal` set to `Normal`, since the game credits them with a stolen base. A runner who gets back safely, or is out, still has `None`.",
+    "- Those runners now have `Steal` set to `Normal`, since the game credits them with a stolen base. A runner who gets back safely, is out, or is only given bases for a pickoff thrown out of play still has `None`.",
     "- A game that ends on a pickoff now counts that play's stolen bases and outs in `Bases Stolen` and `Outs Pitched`, and no longer gives the batter an `RBI` for a run that scores on it."
   ]
 }

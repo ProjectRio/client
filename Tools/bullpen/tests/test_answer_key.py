@@ -87,6 +87,7 @@ class AnswerKey(unittest.TestCase):
             def change(s):
                 e = s["Events"][1]
                 del e["Pitch"]
+                s["Events"][2]["Pitch"]["Contact"] = {}   # the homer isn't a steal
                 e["Runner 1B"] = {**runner(0, start, end, out), "Steal": steal}
                 s["Character Game Stats"]["Away Roster 0"]["Offensive Stats"]["Bases Stolen"] = stolen
             return {r for r in self.rules(change) if r in ("pickoff-steal", "box/Bases Stolen")}
@@ -96,6 +97,12 @@ class AnswerKey(unittest.TestCase):
         self.assertEqual(pickoff(1, 2, "None", 1), {"pickoff-steal"})
         self.assertEqual(pickoff(1, 1, "Normal", 0), {"pickoff-steal"})
         self.assertEqual(pickoff(1, 2, "Normal", 0), {"box/Bases Stolen"})
+        # Two bases for a pickoff thrown out of play aren't a steal, unless the game counted one
+        self.assertEqual(pickoff(1, 3, "None", 0), set())
+        self.assertEqual(pickoff(1, 3, "Normal", 1), set())
+        self.assertEqual(pickoff(1, 3, "Normal", 0), {"box/Bases Stolen"})
+        self.assertEqual(pickoff(1, 3, "None", 1), {"box/Bases Stolen"})
+        self.assertEqual(pickoff(1, 4, "None", 1), {"pickoff-steal"})
 
     def test_the_games_log_catches_a_result_the_totals_agree_on(self):
         log = right_log()
