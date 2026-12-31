@@ -174,6 +174,9 @@ def check_event(event: dict) -> list[Problem]:
         bad("home-run", f"{_scored(event)} of {len(_runners(event))} runners scored")
     if event["Result of AB"] != "None" and event["RBI"] > _scored(event):
         bad("rbi", f"{event['RBI']} RBI with {_scored(event)} runs")
+    # postPlayTrackStats: only an at bat that ends earns RBI, and a double play earns none
+    if event["Result of AB"] in ("None", "Ground ball double Play") and event["RBI"]:
+        bad("rbi", f"{event['RBI']} RBI on result {event['Result of AB']}")
     batter = event["Runner Batter"]
     if "Pitch" not in event and (batter["Out Type"] != "None" or batter["Runner Result Base"] != 0):
         bad("pickoff", f"nobody pitched, but the batter has out type {batter['Out Type']} and result base "

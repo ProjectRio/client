@@ -330,6 +330,13 @@ SCENARIOS: list[Scenario] = [
     _pickoff_after("hit_by_pitch", "Walk (HBP)", dict(balls=0, strikes=0),
                    {"do": "at_bat", "pitch": "curve", "curve": "right"}, runners="1,2"),
     _pickoff_after("strikeout", "Strikeout", dict(balls=0, strikes=2), {"do": "at_bat", "pitch": "perfect"}),
+    # The game keeps that batter's RBI too, and gives none for a run on the pickoff
+    Scenario("pickoff_walk_off_after_an_rbi", "a walk ties the game, then the winning run steals home on a pickoff",
+             both(dict(innings_selected=3, inning=3, half="bottom", outs=1, balls=3, runners="1,2,3", lead=-1),
+                  [{"do": "at_bat", "pitch": "curve", "curve": "left"},
+                   {"do": "at_bat", "pickoff": "THIRD", "steal": True, "field": {"inputs": []}}]),
+             [{"event": {"Result of AB": "Walk (BB)", "RBI": 1}}, {"check": "walk_off"}], ["baserunning", "game-flow"],
+             pen={"no_replays": True}),
 
     # The runners go on a pickoff. The game puts them back on the bases they start the next at-bat from
     # before it clears the pickoff, so a tracker that reads them until then loses the bases they took

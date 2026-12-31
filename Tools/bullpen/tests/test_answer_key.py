@@ -115,6 +115,15 @@ class AnswerKey(unittest.TestCase):
         self.assertFalse(last("Ball Dead"))
         self.assertTrue(last("N/A"))
 
+    def test_only_a_finished_at_bat_that_is_no_double_play_has_rbi(self):
+        def on(result, rbi):
+            runners = {"Runner Batter": runner(0, 0, 0), "Runner 3B": runner(1, 3, 4)}
+            return {p.rule for p in answer_key.check_event(event(0, 0, result, 0, 0, runners, rbi=rbi))}
+        for result, rbi, wrong in (("None", 1, True), ("Ground ball double Play", 1, True), ("Out", 1, False),
+                                   ("None", 0, False), ("Ground ball double Play", 0, False)):
+            with self.subTest(result=result, rbi=rbi):
+                self.assertEqual("rbi" in on(result, rbi), wrong)
+
     def test_the_games_log_catches_a_result_the_totals_agree_on(self):
         log = right_log()
         log["away"]["at_bats"][0]["result"] = "Error"

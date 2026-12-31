@@ -495,13 +495,15 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
             }
             case (EVENT_STATE::PLAY_OVER):
                 if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown)){
-                    m_game_info.getCurrentEvent().rbi = PowerPC::MMU::HostRead_U8(guard, aAB_RBI);
-
                     // Clear result of AB for pickoffs. Until the next pitch the game still holds the last
                     // batter's result, so this has to come before logFinalResults, which acts on it
                     if (m_game_info.getCurrentEvent().pick_off_attempt) {
                         m_game_info.getCurrentEvent().result_of_atbat = static_cast<u8>(AT_BAT_RESULT::NONE);
                     }
+
+                    // If the at-bat goes on, the game still holds the RBI of the one before
+                    m_game_info.getCurrentEvent().rbi = m_game_info.getCurrentEvent().result_of_atbat == static_cast<u8>(AT_BAT_RESULT::NONE) ?
+                        0 : PowerPC::MMU::HostRead_U8(guard, aAB_RBI);
 
                     //runner_batter out, contact_secondary
                     logFinalResults(guard, m_game_info.getCurrentEvent());
