@@ -237,13 +237,14 @@ SCENARIOS: list[Scenario] = [
                      "about": "The Manual Fielder Select code players have now numbers its buttons differently, so "
                               "R is recorded as Pitcher, Y as Catcher and X as Closest to Ball"}]),
 
-    # Diddy's pitches pass the mound a frame later than most, so the byte that says the ball is in flight is 2, not 1
-    Scenario("double_ball", "pitches from the middle of the mound: only the straight one is a DB",
+    # Diddy's curves used to be DBs too: his pitches pass the mound a frame later than most. The last pitch is straight
+    # again, so a curve that isn't forgotten before the next pitch shows
+    Scenario("double_ball", "pitches from the middle of the mound: only the straight ones are DBs",
              both(dict(_ONE_OUT_EMPTY, balls=0, strikes=0,
                        roster_home=["Mario", "Luigi", "Peach", "Daisy", "Yoshi", "Birdo", "Wario", "Waluigi", "Diddy"]),
                   [{"do": "at_bat", "pitch": "curve"}, {"do": "at_bat", "pitch": "curve", "curve": "left"},
-                   {"do": "at_bat", "pitch": "curve", "curve": "right"}]),
-             [{"event": {"Event Num": 0, "Pitch/DB": 1}},
+                   {"do": "at_bat", "pitch": "curve", "curve": "right"}, {"do": "at_bat", "pitch": "curve"}]),
+             [{"event": {"Event Num": 0, "Pitch/DB": 1}}, {"event": {"Event Num": 3, "Pitch/DB": 1}},
               {"event": {"Event Num": 1, "Pitch/Ball Position - Strikezone": {"<=": -1}}},
               {"event": {"Event Num": 2, "Pitch/Ball Position - Strikezone": {">=": 1}}}], ["at-bat"]),
 

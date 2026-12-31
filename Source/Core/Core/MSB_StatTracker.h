@@ -662,8 +662,7 @@ static const u32 aAB_ChargePitchType       = 0x80890B1F; //1=Charged Captain Sta
 static const u32 aAB_StarPitch_Captain     = 0x80890B25;
 static const u32 aAB_StarPitch_NonCaptain  = 0x80890B34;
 static const u32 aAB_PitchSpeed            = 0x80890B0A;
-static const u32 aAB_PitchCurveInput       = 0x80890A24; //0 if no curve is applied, otherwise its non-zero
-static const u32 aAB_PitcherHasCtrlofPitch = 0x80890B12; //Above addr is valid when this addr isn't 0. It's the frame the ball passes the mound, not a flag
+static const u32 aAB_AnyCurveInput         = 0x80890B2A; //anyCurveInput in the decomp. 1 once the pitcher (or the CPU) curves the pitch, cleared before the next one
 static const u32 aAB_PitchBallPosZStrikezone  = 0x80890A14;
 static const u32 aAB_PitchStrikezoneEdgeLeft  = 0x80890A3C;
 static const u32 aAB_PitchStrikezoneEdgeRight = 0x80890A40;

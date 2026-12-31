@@ -1,6 +1,6 @@
 {
   "name": "DB flag and lost fielders",
-  "why": "DB was set on pitches that curve, for pitchers whose pitches pass the mound on a later frame than most (Diddy and Dixie, say): the tracker took the frame number for a flag that is 1. A fielder the game has lost has nan for a position, which isn't JSON, so the game's file couldn't be read. It's now null.",
+  "why": "DB was set on pitches that curve, for pitchers whose pitches pass the mound on a later frame than most (Diddy and Dixie, say): the tracker took the frame number for a flag that is 1. It now reads the game's own record of whether the pitcher curved the pitch (anyCurveInput). A fielder the game has lost has nan for a position, which isn't JSON, so the game's file couldn't be read. It's now null.",
   "changes": [
     {
       "path": "*:*Pitch/DB",

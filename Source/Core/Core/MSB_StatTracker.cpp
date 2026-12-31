@@ -369,12 +369,10 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 // === Monitor ===
                 //DBs
                 //If the pitcher started in the center of the mound this is a potential DB
-                //If the ball curves at any point it is no longer a DB
-                if (m_game_info.getCurrentEvent().pitch->potential_db && (PowerPC::MMU::HostRead_U8(guard, aAB_PitcherHasCtrlofPitch) != 0)) {
-                    if (floatConverter(PowerPC::MMU::HostRead_U32(guard, aAB_PitchCurveInput)) != 0) {
-                        std::cout << "No longer potential DB!\n";
-                        m_game_info.getCurrentEvent().pitch->potential_db = false;
-                    }
+                //If the pitcher curves it at any point it is no longer a DB
+                if (m_game_info.getCurrentEvent().pitch->potential_db && PowerPC::MMU::HostRead_U8(guard, aAB_AnyCurveInput) != 0) {
+                    std::cout << "No longer potential DB!\n";
+                    m_game_info.getCurrentEvent().pitch->potential_db = false;
                 }
                 //While pitch is in flight, record runner activity 
                 //Log if runners are stealing
