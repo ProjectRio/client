@@ -39,6 +39,9 @@ There are two halves:
 | `fork.py` | Tries many things from one moment of a game, in parallel, from snapshots |
 | `answer_key.py` | Checks a stat file against the game's own record of each at bat and against the rules, with no other build to compare to |
 | `replay.py` | Runs the stat tracker over recorded games, with no game or disc. `tracker_memory.py` lists the memory a recording keeps |
+| `lab.py` | The play lab: plays something in seconds, judges what the stat file says, compares builds, and goes on from the middle of a play |
+| `plays.py` | Plays by name to start from, and kept games as plays, with any part changed |
+| `trace.py` | Values in the game's memory frame by frame, by their names in mssb-dtk |
 | `explore.py` | Random play from both controllers, judged by the answer key. `aimed.py` has plays for what random play hardly ever reaches |
 | `shrink.py` | Makes a failing random play as small as it goes and keeps it as a game |
 | `cover.py` | Keeps the random plays that reach testing targets no kept game reaches |
@@ -195,6 +198,32 @@ Results go in `bullpen-test/`, with each game's files in its folder there.
 **The answer key.** The game keeps its own log of every at bat and a line score, which the tracker doesn't read. `answer_key.py` checks the stat file against both, and against the rules: outs, counts, runners and runs follow from one event to the next and add up to the box score. A few of the game's own oddities are allowed for there, each with its reason.
 
 **Replay.** The recordings hold what the tracker read on each frame, so the tracker runs over all of them in a few seconds with no disc. They can't show a change to the game, a Gecko code or the HUD loader; the games stage does. They hold game memory, so git ignores `recordings/`. The first run makes them.
+
+### The play lab
+
+For finding the play that shows a bug, before it's worth a kept game:
+
+```bash
+python -m bullpen.lab find tag third                   # plays and kept games with these words in them
+python -m bullpen.lab run grounder_to_short sac_fly    # play them, and judge them by the answer key
+python -m bullpen.lab run force_at_second --set "situation.half=top|bottom" --set "situation.outs=0|1|2"
+python -m bullpen.lab run steal --binary old=<exe> --binary new=<exe>      # what differs between builds
+python -m bullpen.lab run steal --trace runners g_Pitcher.anyCurveInput    # each value as it changes
+```
+
+`--set` changes one part of a play and leaves the rest, for the library's plays (`plays.py`) and kept games alike: `python -m bullpen.lab show <name>` prints the parts. Plays from the same situation share an emulator, and the rest of the game isn't played, so a dozen take well under a minute.
+
+`branch` plays up to a moment inside a play, then tries different things from exactly there:
+
+```bash
+python -m bullpen.lab branch grounder_to_short --set situation.runners=1,3 --at fielded+5 \
+    --try '{"throw_to": "SECOND"}' --try '{"throw_to": "HOME"}' \
+    --try '{"field": [[0, ["A"], [0, 128]], [5, []]], "run": [[0, ["Y"]], [200, []]]}' --save tries
+```
+
+`--save` writes each as a play from the start and plays it from a fresh boot to check it goes the same way. To keep one as a game, give its situation and plan to `both` in `scenarios.py`. `find` reads what happens in each kept game from `plays-index.json`; after adding games, `python -m bullpen.lab index <a comparison's folder>` writes it again.
+
+A name in the decomp only says what someone thought a value was, so watch it change before relying on it: `python -m bullpen.trace --search steal` lists the fields with a word in their name.
 
 ### Find new failures
 
