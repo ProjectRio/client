@@ -28,10 +28,7 @@ from .netplay import NetPlay
 
 NAMES = ("Bullpen", "Bullpen 2")
 # Bugs the client still has, by check. Once one is fixed its check fails until the entry is taken out
-KNOWN = {
-    "double pause": "The pause menu opens again when the fielder leaves it in Auto Golf Mode: the batter's client "
-                    "replays the START it last saw held (NetPlayClient::OnPadData, since ProjectRio 19ba3e5676)",
-}
+KNOWN: dict[str, str] = {}
 
 
 def double_pause(folder: Path, binary: Path, fielder: int, ping: float = 40, hold: int = 30) -> list[int]:
