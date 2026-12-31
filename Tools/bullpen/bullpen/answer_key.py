@@ -145,6 +145,13 @@ def _on_base(event: dict) -> dict[int, int]:
             if k != "Runner Batter"}
 
 
+def _out_bases(runner: dict) -> range:
+    """Where the runner's out can have been made, 0 if it isn't made at a base."""
+    start = runner["Runner Initial Base"]
+    return {"Force": range(start + 1, start + 2), "Force Back": range(start, start + 1),
+            "Tag": range(max(start, 1), HOME + 1)}.get(runner["Out Type"], range(1))
+
+
 def check_event(event: dict) -> list[Problem]:
     """What one event can get wrong by itself."""
     problems = []
@@ -170,6 +177,9 @@ def check_event(event: dict) -> list[Problem]:
             bad("runner-result", f"{key} has out type {r['Out Type']} and result base {base}")
         elif not out and base < r["Runner Initial Base"]:
             bad("runner-result", f"{key} went back from {r['Runner Initial Base']} to {base}")
+        if r["Out Location"] not in _out_bases(r):
+            bad("out-location", f"{key}, who started on {r['Runner Initial Base']}, has out type {r['Out Type']} "
+                                f"at base {r['Out Location']}")
     if event["Result of AB"] == "HR" and _scored(event) != len(_runners(event)):
         bad("home-run", f"{_scored(event)} of {len(_runners(event))} runners scored")
     if event["Result of AB"] != "None" and event["RBI"] > _scored(event):

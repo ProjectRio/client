@@ -219,6 +219,24 @@ SCENARIOS: list[Scenario] = [
              [{"event": {"Runner 1B/Steal": {"not": "None"}, "Runner 1B/Out Type": "None",
                          "Runner 1B/Runner Result Base": {">=": 2}}}],
              ["baserunning"]),
+    # Where each kind of out is made. The runners' own bases don't say: a runner who is forced or tagged
+    # hasn't reached the base, and a batter can be past first when their fly is caught
+    Scenario("outs_forced_and_caught", "a force at home with the bases loaded, a high fly caught once the batter is past "
+                                       "first, and a force at second",
+             both(dict(_ONE_OUT_EMPTY, outs=0, runners="1,2,3"),
+                  [_placed(0x400, -40, 60, field={"throw_to": "HOME"}), _placed(0x400, 600, 130, field={"throw_to": "SECOND"}),
+                   _placed(0x4C0, -20, 90, field={"throw_to": "SECOND"})]),
+             [{"event": {"Runner 3B/Out Type": "Force"}}, {"event": {"Runner Batter/Out Type": "Caught"}},
+              {"event": {"Runner 1B/Out Type": "Force"}}], ["fielding", "baserunning"]),
+    Scenario("outs_tagged", "a runner steps off first and is tagged by the fielder on the base; the next one is chased "
+                            "down between first and second",
+             both(dict(_ONE_OUT_EMPTY, outs=0, runners="1"),
+                  [{"do": "at_bat", "pickoff": "FIRST", "run": [[60, ["Y"]], [63, []], [500, []]], "field": {"inputs": []}},
+                   _placed(0x400, 60, 170, field={"throw_to": "SECOND"}),
+                   {"do": "at_bat", "pickoff": "FIRST", "steal": True, "run": [[40, ["X"]], [44, []], [500, []]],
+                    "field": {"inputs": [[20, [], [56, 200]], [500, []]]}}]),
+             [{"event": {"Outs": 0, "Runner 1B/Out Type": "Tag"}}, {"event": {"Outs": 1, "Runner 1B/Out Type": "Tag"}}],
+             ["fielding", "baserunning"]),
     Scenario("double_play", "a ground ball turned into a double play",
              search(dict(innings_selected=3, inning=3, half="top", outs=0, runners="1"),
                     _swings(), lambda o: _runner_outs(o) >= 2, tries=12, max_takes=0),

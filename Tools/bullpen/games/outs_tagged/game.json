@@ -1,0 +1,100 @@
+{
+  "about": "a runner steps off first and is tagged by the fielder on the base; the next one is chased down between first and second",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pickoff": "FIRST",
+      "run": [
+        [
+          60,
+          [
+            "Y"
+          ]
+        ],
+        [
+          63,
+          []
+        ],
+        [
+          500,
+          []
+        ]
+      ],
+      "field": {
+        "inputs": []
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          60,
+          170
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pickoff": "FIRST",
+      "steal": true,
+      "run": [
+        [
+          40,
+          [
+            "X"
+          ]
+        ],
+        [
+          44,
+          []
+        ],
+        [
+          500,
+          []
+        ]
+      ],
+      "field": {
+        "inputs": [
+          [
+            20,
+            [],
+            [
+              56,
+              200
+            ]
+          ],
+          [
+            500,
+            []
+          ]
+        ]
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Outs": 0,
+        "Runner 1B/Out Type": "Tag"
+      }
+    },
+    {
+      "event": {
+        "Outs": 1,
+        "Runner 1B/Out Type": "Tag"
+      }
+    }
+  ],
+  "categories": [
+    "fielding",
+    "baserunning"
+  ],
+  "made_by": {}
+}

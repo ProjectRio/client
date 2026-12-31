@@ -1,0 +1,23 @@
+{
+  "name": "Out Location is where the out was made",
+  "why": "Out Location held the last base the runner had passed. A runner who is forced hasn't reached the base, so every force out was recorded one base short, as were most tags between bases. A batter who had rounded first when their fly was caught was recorded out at first. The tracker now records the base where the game made the out.",
+  "changes": [
+    {"path": "*:*Runner */Out Location", "kinds": ["changed"]}
+  ],
+  "must_change": [
+    {"game": "outs_forced_and_caught", "path": "stat/decoded.*:Events/0/Runner 3B/Out Location", "kinds": ["changed"], "why": "forced at home: 4, was 3"},
+    {"game": "outs_forced_and_caught", "path": "stat/decoded.*:Events/1/Runner Batter/Out Location", "kinds": ["changed"], "why": "caught once past first: 0, was 1"},
+    {"game": "outs_forced_and_caught", "path": "stat/decoded.*:Events/2/Runner 1B/Out Location", "kinds": ["changed"], "why": "forced at second: 2, was 1"},
+    {"game": "outs_tagged", "path": "stat/decoded.*:Events/2/Runner 1B/Out Location", "kinds": ["changed"], "why": "tagged running to second: 2, was 1"},
+    {"game": "batter_tagged_out", "path": "stat/decoded.*:Events/0/Runner Batter/Out Location", "kinds": ["changed"], "why": "tagged running to first: 1, was 0"},
+    {"game": "outs_forced_and_caught", "path": "hud/decoded.hud.json:Runner 3B/Out Location", "kinds": ["changed"], "why": "the same force in the HUD"}
+  ],
+  "release_notes": [
+    "- `Out Location` is now the base where the runner's out was made: 1 to 3, or 4 for home. Before, it was the last base the runner had passed.",
+    "  - Force outs were one base short: a batter forced at first was 0 and is now 1, and a runner from first forced at second was 1 and is now 2.",
+    "  - A tag by a fielder standing on a base is at that base. A tag between bases is at the base the runner was running to, so the one behind them if they were going back. Before, it was always the one behind them.",
+    "  - A runner put out for not getting back after a catch (`Force Back`) is out at the base they started on. Before, it was the last base they had passed, which was nearly always the same.",
+    "  - It is always 0 when the batter is caught or strikes out. Before, it was 1 for a fly caught after the batter had passed first.",
+    "- To compare with files from older versions, work force outs out from `Runner Initial Base` + 1, which is right for every version, and read a caught batter as 0. Older tags between bases can't be corrected, because the file doesn't say which way the runner was going."
+  ]
+}

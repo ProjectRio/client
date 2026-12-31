@@ -10,8 +10,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bullpen import answer_key  # noqa: E402
 
 
-def runner(roster, start, end, out="None"):
-    return {"Runner Roster Loc": roster, "Runner Initial Base": start, "Out Type": out,
+def runner(roster, start, end, out="None", at=None):
+    if at is None:
+        at = {"Force": start + 1, "Tag": start + 1, "Force Back": start}.get(out, 0)
+    return {"Runner Roster Loc": roster, "Runner Initial Base": start, "Out Type": out, "Out Location": at,
             "Runner Result Base": end, "Steal": "None"}
 
 
@@ -61,6 +63,17 @@ class AnswerKey(unittest.TestCase):
         stat = right_stat()
         change(stat)
         return {p.rule for p in answer_key.check(stat, log)}
+
+    def test_an_out_is_at_a_base_its_kind_can_be_made_at(self):
+        def wrong(start, out, at):
+            e = event(0, 0, "None", 0, 1, {"Runner Batter": runner(0, 0, 0), "Runner 1B": runner(1, start, 255, out, at)})
+            return "out-location" in {p.rule for p in answer_key.check_event(e)}
+        for start, out, at in ((1, "Force", 2), (3, "Force", 4), (2, "Force Back", 2), (2, "Tag", 2), (2, "Tag", 4),
+                               (0, "Tag", 1), (0, "Caught", 0), (0, "Strike-out", 0)):
+            self.assertFalse(wrong(start, out, at), (start, out, at))
+        for start, out, at in ((1, "Force", 1), (2, "Force Back", 3), (2, "Tag", 1), (0, "Tag", 0), (0, "Caught", 1),
+                               (1, "Tag", 255), (1, "None", 1)):
+            self.assertTrue(wrong(start, out, at), (start, out, at))
 
     def test_a_right_file_passes(self):
         self.assertEqual(answer_key.check(right_stat(), right_log()), [])
