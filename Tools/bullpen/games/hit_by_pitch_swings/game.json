@@ -1,0 +1,60 @@
+{
+  "about": "a batter hit by the pitch after an early swing, and one who swings after being hit",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "batter": [
+        [
+          12,
+          [
+            "A"
+          ]
+        ],
+        [
+          14,
+          []
+        ]
+      ],
+      "curve": "left"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "batter": [
+        [
+          126,
+          [
+            "A"
+          ]
+        ],
+        [
+          128,
+          []
+        ]
+      ],
+      "curve": "right"
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Walk (HBP)",
+        "Balls": 1,
+        "Strikes": 1
+      }
+    },
+    {
+      "event": {
+        "Result of AB": "Walk (HBP)",
+        "Runner 1B/Runner Result Base": 2,
+        "Pitch/Type of Swing": "None"
+      }
+    }
+  ],
+  "categories": [
+    "at-bat"
+  ],
+  "made_by": {}
+}

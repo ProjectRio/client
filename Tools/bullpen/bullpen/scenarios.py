@@ -80,15 +80,24 @@ def fixed(hud_args: dict, plan: list[dict], boot: bool = False):
 
 def both(situation: dict, plan: list[dict]):
     """A set plan with both teams played by controllers, so nothing hangs on what a CPU does or on the
-    game's luck: hits are placed (see batting.swing's hit), and the fielders throw where the plan says."""
+    game's luck: hits are placed (see batting.swing's hit), and the fielders throw where the plan says.
+    home_player="CPU" gives that team back to the CPU."""
     def find(work: Path, binary: Path) -> tuple[str, list[dict]]:
-        return str(hud.boot_hud(work / "hud", home_player="Bullpen 2", **situation)), plan
+        return str(hud.boot_hud(work / "hud", **{"home_player": "Bullpen 2", **situation})), plan
     return find
 
 
 def _placed(horizontal: int, vertical: int, power: int, **step) -> dict:
     """A pitch hit to a set place: 0x200 is down the first base line, 0x400 to center, 0x600 to third."""
     return {"do": "at_bat", "pitch": "curve", "swing": {"aim": 100, "hit": [horizontal, vertical, power]}, **step}
+
+
+def _offer(inputs: list, **step) -> dict:
+    """A pitch with the batter's inputs from the windup on."""
+    return {"do": "at_bat", "pitch": "curve", "batter": inputs, **step}
+
+
+_SLAP_EARLY = [[30, ["A"]], [32, []]]
 
 
 def search(hud_args: dict, candidates: list[dict], want: Callable[[dict], bool], tries: int = 10,
@@ -397,6 +406,33 @@ SCENARIOS: list[Scenario] = [
                                              [154, ["A"], [255, 128]], [159, []]]})]),
              [{"event": {"Runner 2B/Out Type": "Tag", "Runner Batter/Out Type": "Force", "RBI": 1}},
               {"game": {"Away Score": 1}}], ["baserunning", "fielding"]),
+    # The game drops its swing flag when a swing ends, and an early one ends before the ball arrives. Each
+    # kind of early swing, then pitches that are taken after them, and last a bunt after a star swing
+    Scenario("early_swings", "swings that are over before the ball arrives, and the pitches after them",
+             both(dict(_ONE_OUT_EMPTY, outs=0, strikes=2, stars=(5, 5)),
+                  [_offer(_SLAP_EARLY),
+                   _offer([[0, ["A"]], [30, []]], pitch="change-up", curve="left"),
+                   _offer([[30, ["A", "R"]], [32, ["R"]], [35, []]], curve="left"),
+                   {"do": "at_bat", "pitch": "curve", "curve": "left", "bunt": {"pull_back": True}},
+                   _offer(_SLAP_EARLY, curve="left"),
+                   {"do": "at_bat", "pitch": "curve"},
+                   _offer([[0, ["A", "R"]], [2, ["R"]], [5, []], [68, ["B"]], [400, []]], pitch="change-up",
+                          field={"throw_to": "FIRST"})]),
+             [{"event": {"Result of AB": "Strikeout", "Pitch/In Strikezone": 1}},
+              {"event": {"Result of AB": "Strikeout", "Pitch/In Strikezone": 0}},
+              {"event": {"Balls": 1, "Strikes": 2, "Away Stars": 4}},
+              {"event": {"Strikes": 1, "Pitch/Contact/Contact Result - Primary": {"in": ["Fair", "Fielded"]}}}], ["at-bat"]),
+    Scenario("hit_by_pitch_swings", "a batter hit by the pitch after an early swing, and one who swings after being hit",
+             both(dict(innings_selected=3, inning=3, half="bottom", outs=1, balls=1, strikes=1, lead=-6, stars=(2, 3), seed=203385),
+                  [_offer([[12, ["A"]], [14, []]], curve="left"), _offer([[126, ["A"]], [128, []]], curve="right")]),
+             [{"event": {"Result of AB": "Walk (HBP)", "Balls": 1, "Strikes": 1}},
+              {"event": {"Result of AB": "Walk (HBP)", "Runner 1B/Runner Result Base": 2, "Pitch/Type of Swing": "None"}}],
+             ["at-bat"]),
+    Scenario("cpu_bunt_pulled_back", "a CPU batter shows a bunt and pulls it back, on pitches that are balls",
+             both(dict(innings_selected=3, inning=3, half="bottom", outs=0, lead=-1, runners="1", strikes=2, seed=7,
+                       home_player="CPU"),
+                  [{"do": "at_bat", "pitch": "perfect"}, *[{"do": "at_bat", "pitch": "curve", "curve": "left"}] * 3]),
+             [{"event": {"Result of AB": "None", "Outs": 1, "Balls": 1, "Pitch/In Strikezone": 0}}], ["at-bat"]),
 
     # Trading places in the field, on the pause menu
     Scenario("fielder_swap", "the pitcher and shortstop trade places, and the new pitcher catches a pop-up",
