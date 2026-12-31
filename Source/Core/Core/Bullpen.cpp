@@ -1541,7 +1541,14 @@ bool Start(const Options& options)
     return false;
   }
   int one = 1;
-  setsockopt(s_listen_socket, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&one),
+#ifdef _WIN32
+  // On Windows SO_REUSEADDR would let two emulators listen on one port, and a test could reach the
+  // wrong one
+  constexpr int port_option = SO_EXCLUSIVEADDRUSE;
+#else
+  constexpr int port_option = SO_REUSEADDR;
+#endif
+  setsockopt(s_listen_socket, SOL_SOCKET, port_option, reinterpret_cast<const char*>(&one),
              sizeof(one));
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
