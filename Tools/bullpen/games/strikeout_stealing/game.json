@@ -1,0 +1,27 @@
+{
+  "about": "a strikeout with a runner stealing second safely, then the next batter's at bat",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "perfect",
+      "steal": true
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Strikeout",
+        "Runner 1B/Steal": {
+          "not": "None"
+        },
+        "Runner 1B/Runner Result Base": 2
+      }
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "baserunning"
+  ],
+  "made_by": {}
+}

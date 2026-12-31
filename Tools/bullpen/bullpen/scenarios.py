@@ -267,6 +267,20 @@ SCENARIOS: list[Scenario] = [
     _pickoff_after("strikeout", "Strikeout", dict(balls=0, strikes=2), {"do": "at_bat", "pitch": "perfect"},
                    ("pickoff", "outs", "box/Outs Pitched")),
 
+    # The game doesn't clear its steal until the next batter is up. A tracker that waits for that misses
+    # the change of batter and loses the whole next at bat, as 2.2.0 did
+    Scenario("strikeout_stealing", "a strikeout with a runner stealing second safely, then the next batter's at bat",
+             both(dict(_ONE_OUT_EMPTY, outs=0, runners="1", strikes=2), [{"do": "at_bat", "pitch": "perfect", "steal": True}]),
+             [{"event": {"Result of AB": "Strikeout", "Runner 1B/Steal": {"not": "None"},
+                         "Runner 1B/Runner Result Base": 2}}], ["at-bat", "baserunning"]),
+    Scenario("strikeout_caught_stealing", "a strikeout with a runner caught stealing second, then the next batter's at bat",
+             fixed(dict(innings_selected=3, inning=3, half="top", outs=0, strikes=2, runners="1"),
+                   [{"do": "steal", "when": "release", "delay": 0, "middle": True}]),
+             [{"event": {"Result of AB": "Strikeout", **_RUNNER_OUT}}], ["at-bat", "baserunning"]),
+    Scenario("walk_stealing", "a walk with a runner on second stealing third, then the next batter's at bat",
+             both(dict(_ONE_OUT_EMPTY, runners="2", balls=3), [{"do": "at_bat", "pitch": "curve", "curve": "left", "steal": True}]),
+             [{"event": {"Result of AB": "Walk (BB)", "Runner 2B/Steal": {"not": "None"}}}], ["at-bat", "baserunning"]),
+
     # Trading places in the field, on the pause menu
     Scenario("fielder_swap", "the pitcher and third baseman trade places, and the new pitcher catches a pop-up",
              both(_ONE_OUT_EMPTY, [_placed(0x400, 0x380, 90, field={"throw_to": "FIRST"}, swap="UP")]),

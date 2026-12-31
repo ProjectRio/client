@@ -1,0 +1,27 @@
+{
+  "about": "a walk with a runner on second stealing third, then the next batter's at bat",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "curve": "left",
+      "steal": true
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Walk (BB)",
+        "Runner 2B/Steal": {
+          "not": "None"
+        }
+      }
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "baserunning"
+  ],
+  "made_by": {}
+}
