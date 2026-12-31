@@ -395,7 +395,9 @@ def _load_plays(path: Path) -> list[plays.Play]:
     spec = importlib.util.spec_from_file_location("lab_plays", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return list(module.PLAYS.values() if isinstance(module.PLAYS, dict) else module.PLAYS)
+    if isinstance(module.PLAYS, dict):
+        return [replace(p, name=name) for name, p in module.PLAYS.items()]
+    return list(module.PLAYS)
 
 
 def main(argv=None) -> int:
