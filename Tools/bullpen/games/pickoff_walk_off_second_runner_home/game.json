@@ -1,0 +1,79 @@
+{
+  "about": "the winning run steals home on a pickoff, and the runner behind it gets home too late",
+  "plan": [
+    {
+      "do": "at_bat",
+      "steal": false,
+      "field": {
+        "inputs": [
+          [
+            30,
+            [
+              "A"
+            ],
+            null
+          ],
+          [
+            58,
+            []
+          ]
+        ]
+      },
+      "pickoff": "FIRST",
+      "run": [
+        [
+          8,
+          [
+            "X"
+          ],
+          [
+            0,
+            128
+          ]
+        ],
+        [
+          34,
+          []
+        ],
+        [
+          64,
+          [
+            "Y"
+          ],
+          [
+            0,
+            128
+          ]
+        ],
+        [
+          88,
+          []
+        ]
+      ]
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "check": "walk_off"
+    },
+    {
+      "event": {
+        "Event Num": 0,
+        "Runner 3B/Runner Result Base": 4
+      }
+    }
+  ],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {},
+  "known": [
+    {
+      "rule": "web",
+      "about": "Rio Web can't store a game whose first event is a pickoff"
+    }
+  ]
+}

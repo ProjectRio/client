@@ -196,6 +196,46 @@
       "why": "the game gives no RBI for a run on a pickoff"
     },
     {
+      "game": "pickoff_walk_off_second_runner_home",
+      "path": "*:*Runner 2B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner got home, though too late to count"
+    },
+    {
+      "game": "pickoff_walk_off_second_runner_home",
+      "path": "*:*Runner 3B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_walk_off_second_runner_home",
+      "path": "*:*Bases Stolen",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the totals now include the last play"
+    },
+    {
+      "game": "pickoff_walk_off_second_runner_home",
+      "path": "*:*RBI",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game gives no RBI for a run on a pickoff"
+    },
+    {
+      "game": "pickoff_walk_off_second_runner_home",
+      "path": "*:*",
+      "kinds": [
+        "frame"
+      ],
+      "why": "the game's files are written when the play is over, as after any other play, not at the winning run or last out"
+    },
+    {
       "game": "pickoff_last_out",
       "path": "*:*Outs Pitched",
       "kinds": [
@@ -539,13 +579,94 @@
         "changed"
       ],
       "why": "the HUD after an at-bat includes its batter"
+    },
+    {
+      "game": "pickoff_thrown_away",
+      "path": "*:*Runner Batter/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "nobody pitched, so the batter stays at home"
+    },
+    {
+      "game": "pickoff_walk_off_after_an_rbi",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the winning run's play is recorded to its end, as in pickoff_walk_off"
+    },
+    {
+      "game": "pickoff_walk_off_after_an_rbi",
+      "path": "*:*Runner 1B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the winning run's play is recorded to its end, as in pickoff_walk_off"
+    },
+    {
+      "game": "pickoff_walk_off_after_an_rbi",
+      "path": "*:*Runner 2B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the winning run's play is recorded to its end, as in pickoff_walk_off"
+    },
+    {
+      "game": "pickoff_walk_off_after_an_rbi",
+      "path": "*:*Runner 2B/Out Type",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the winning run's play is recorded to its end, as in pickoff_walk_off"
+    },
+    {
+      "game": "pickoff_walk_off_after_an_rbi",
+      "path": "*:*Runner 3B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the winning run's play is recorded to its end, as in pickoff_walk_off"
+    },
+    {
+      "game": "pickoff_walk_off_after_an_rbi",
+      "path": "*:*Bases Stolen",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the winning run's play is recorded to its end, as in pickoff_walk_off"
+    },
+    {
+      "game": "pickoff_walk_off_after_an_rbi",
+      "path": "*:*Num Outs During Play",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the winning run's play is recorded to its end, as in pickoff_walk_off"
+    },
+    {
+      "game": "pickoff_walk_off_after_an_rbi",
+      "path": "*:*Batter Outs Per Position*",
+      "kinds": [
+        "added",
+        "changed"
+      ],
+      "why": "the winning run's play is recorded to its end, as in pickoff_walk_off"
+    },
+    {
+      "game": "pickoff_walk_off_after_an_rbi",
+      "path": "*:*",
+      "kinds": [
+        "frame"
+      ],
+      "why": "the winning run's play is recorded to its end, as in pickoff_walk_off"
     }
   ],
   "release_notes": [
     "- `DB` is `1` only for pitches thrown from the middle of the mound and not curved. Before, some pitchers, such as Diddy and Dixie, got it on curved pitches too.",
     "- A number the game has lost is `null`, such as the position of a fielder it no longer knows. Before, it was written as `nan`, and the whole file couldn't be read.",
     "- When runners advance on a pickoff play, the pickoff's event now has the base each one reached in `Runner Result Base` (4 for a run). Before, it had their starting base, so runners moved and runs scored between two events.",
-    "- Those runners now have `Steal` set to `Normal`, since the game credits them with a stolen base. A runner who gets back safely, is out, or is only given bases for a pickoff thrown out of play still has `None`.",
+    "- Those runners now have `Steal` set to `Normal`, since the game credits them with a stolen base. A runner who gets back safely, is out, gets home after the winning run, or is only given bases for a pickoff thrown out of play still has `None`.",
     "- A game that ends on a pickoff now counts that play's stolen bases and outs in `Bases Stolen` and `Outs Pitched`, and no longer gives the batter an `RBI` for a run that scores on it.",
     "- `Runner Result Base` is now right when `Dead Ball Reason` is `Ball Dead`, a throw that left the field. The game gives runners two bases from where they were at the throw; the file counted from where they were when the ball went dead, so runners could be a base too far or score a run that didn't happen.",
     "- When the ball is thrown away on a steal or a pickoff, the batter, who is still at bat, no longer has a `Runner Result Base` of 2.",
