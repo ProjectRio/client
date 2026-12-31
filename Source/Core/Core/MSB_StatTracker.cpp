@@ -454,8 +454,10 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 const bool pickoff = static_cast<SPECIAL_LIVE_BALL_REASON>(PowerPC::MMU::HostRead_U8(guard, aAB_SpecialLiveBallReason)) == SPECIAL_LIVE_BALL_REASON::PICKOFF;
                 const bool live_ball = static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr)) == GAME_CONTROL_STATE::LIVE_BALL;
                 const bool game_over_on_pickoff = pickoff && m_game_info.getCurrentEvent().pick_off_over && PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1;
-                if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown) && (!pickoff || game_over_on_pickoff)){
+                // It's cleared together with the dead ball reason, so by the time a pickoff is over its reason is gone
+                if (pickoff || !m_game_info.getCurrentEvent().pick_off_attempt)
                     m_game_info.getCurrentEvent().dead_ball_reason = PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason);
+                if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown) && (!pickoff || game_over_on_pickoff)){
                     m_game_info.getCurrentEvent().result_of_atbat = PowerPC::MMU::HostRead_U8(guard, aAB_FinalResult);
                     m_game_info.getCurrentEvent().final_ball_result = PowerPC::MMU::HostRead_U8(guard, aAB_ContactResult);
                     //Read the score now: a replay can start on the next frame, and puts back the score from before the play
@@ -1074,6 +1076,8 @@ void StatTracker::logFinalResults(const Core::CPUThreadGuard& guard, Event& in_e
                 Bullpen::Trace("foul after landing");
             contact->primary_contact_result = static_cast<u8>(PRIMARY_CONTACT_RESULT::FOUL);
             contact->secondary_contact_result = static_cast<u8>(SECONDARY_CONTACT_RESULT::FOUL);
+            //The game only sets the reason if the foul ball leaves the field
+            in_event.dead_ball_reason = static_cast<u8>(DEAD_BALL_REASON::FOUL_BALL);
 
             //After a foul the game puts every runner back where they started, but logRunnerEvents logged where they ran to
             for (std::optional<Runner>* runner : {&in_event.runner_batter, &in_event.runner_1, &in_event.runner_2, &in_event.runner_3}){
