@@ -280,6 +280,30 @@ SCENARIOS: list[Scenario] = [
              both(dict(_ONE_OUT_EMPTY, runners="2", balls=3), [{"do": "at_bat", "pitch": "curve", "curve": "left", "steal": True}]),
              [{"event": {"Result of AB": "Walk (BB)", "Runner 2B/Steal": {"not": "None"}}}], ["at-bat", "baserunning"]),
 
+    Scenario("wrong_pickoff_thrown_away", "the pitcher throws a pickoff into the stands, and the runner on second scores; the "
+                                          "next pickoff's ball stays in play",
+             both(dict(_ONE_OUT_EMPTY, runners="1,2"),
+                  [{"do": "at_bat", "pitch": "curve"}, {"do": "at_bat", "pickoff": "FIRST", "field": {"wild": [1.2, 0.5, -0.2]}},
+                   {"do": "at_bat", "pickoff": "THIRD", "field": {"inputs": []}}, {"do": "at_bat", "pitch": "curve"}]),
+             [{"event": {"Event Num": 2, "Away Score": 1, "Runner 3B/Out Type": "None", "Dead Ball Reason": "N/A"}}],
+             ["fielding", "baserunning"],
+             known=[{"rule": "pickoff", "about": "On a pickoff thrown out of play, the batter is recorded two bases on",
+                     "random": ", ball dead"}]),
+
+    # The game only gives a reason to a foul that leaves the field, and none to a home run that doesn't
+    Scenario("dead_ball_reasons", "a foul bunt for strike three, a foul that stays on the field with the runner stealing "
+                                  "and one into the stands, then a home run inside the park",
+             both(dict(_ONE_OUT_EMPTY, runners="1", strikes=2),
+                  [{"do": "at_bat", "pitch": "curve", "bunt": {"aim": 198}, "field": {"throw_to": None}},
+                   _placed(0x080, -10, 90, field={"throw_to": None}, steal=True),
+                   _placed(0, 300, 200, field={"throw_to": None}),
+                   _placed(0x2C0, 60, 150, field={"inputs": []}, run=[[20, ["Y"]], [900, []]])]),
+             [{"event": {"Event Num": 0, "Pitch/Contact/Contact Result - Primary": "Foul", "Result of AB": "Strikeout"}},
+              {"event": {"Event Num": 1, "Pitch/Contact/Contact Result - Primary": "Foul", "Runner 1B/Steal": {"not": "None"}}},
+              {"event": {"Event Num": 2, "Dead Ball Reason": "Foul Ball"}},
+              {"event": {"Event Num": 3, "Result of AB": "HR", "Dead Ball Reason": "N/A"}}],
+             ["at-bat", "baserunning"]),
+
     # Trading places in the field, on the pause menu
     Scenario("fielder_swap", "the pitcher and third baseman trade places, and the new pitcher catches a pop-up",
              both(_ONE_OUT_EMPTY, [_placed(0x400, 0x380, 90, field={"throw_to": "FIRST"}, swap="UP")]),

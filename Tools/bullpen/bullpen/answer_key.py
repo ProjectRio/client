@@ -168,6 +168,18 @@ def check_event(event: dict) -> list[Problem]:
     if "Pitch" not in event and (batter["Out Type"] != "None" or batter["Runner Result Base"] != 0):
         bad("pickoff", f"nobody pitched, but the batter has out type {batter['Out Type']} and result base "
                        f"{batter['Runner Result Base']}")
+    reason = event["Dead Ball Reason"]
+    contact = event.get("Pitch", {}).get("Contact")
+    foul = bool(contact) and contact["Contact Result - Primary"] == "Foul"
+    if foul != (reason == "Foul Ball"):
+        bad("dead-ball", f"the ball is {'' if foul else 'not '}foul, but the dead ball reason is {reason}")
+    if "Pitch" not in event and reason != "Ball Dead":
+        # Only a ball thrown out of play moves a runner two bases on a pickoff without a steal
+        for key, r in _runners(event):
+            if r["Out Type"] == "None" and r["Steal"] == "None" and key != "Runner Batter" and \
+                    r["Runner Result Base"] >= min(r["Runner Initial Base"] + 2, HOME):
+                bad("dead-ball", f"{key} went from {r['Runner Initial Base']} to {r['Runner Result Base']} on a "
+                                 f"pickoff with no steal, but the dead ball reason is {reason}")
     return problems
 
 

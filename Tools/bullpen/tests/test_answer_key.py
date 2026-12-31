@@ -19,7 +19,7 @@ def event(num, batter, result, outs, during, runners, balls=0, strikes=0, away=0
     e = {"Event Num": num, "Inning": 1, "Half Inning": 0, "Away Score": away, "Home Score": 0,
          "Balls": balls, "Strikes": strikes, "Outs": outs, "Pitcher Roster Loc": 0,
          "Batter Roster Loc": batter, "RBI": rbi, "Num Outs During Play": during,
-         "Result of AB": result, "Pitch": {"Star Pitch": 0}}
+         "Result of AB": result, "Dead Ball Reason": "N/A", "Pitch": {"Star Pitch": 0}}
     e.update(runners)
     return e
 
@@ -89,6 +89,31 @@ class AnswerKey(unittest.TestCase):
         short = copy.deepcopy(right_log())
         short["away"]["at_bats"].pop()
         self.assertIn("at-bat-log", {p.rule for p in answer_key.check(right_stat(), short)})
+
+    def test_a_dead_ball_has_its_reason(self):
+        def wrong(change, reason):
+            e = right_stat()["Events"][1]
+            change(e)
+            e["Dead Ball Reason"] = reason
+            return "dead-ball" in {p.rule for p in answer_key.check_event(e)}
+
+        def hit(primary):
+            return lambda e: e["Pitch"].update({"Contact": {"Contact Result - Primary": primary}})
+        self.assertFalse(wrong(hit("Foul"), "Foul Ball"))
+        self.assertFalse(wrong(hit("Fair"), "N/A"))
+        self.assertTrue(wrong(hit("Foul"), "N/A"))
+        self.assertTrue(wrong(hit("Fair"), "Foul Ball"))
+
+        def pickoff(start, end, steal="None"):
+            def change(e):
+                del e["Pitch"]
+                e["Runner 1B"] = {**runner(0, start, end), "Steal": steal}
+            return change
+        self.assertFalse(wrong(pickoff(1, 3), "Ball Dead"))
+        self.assertFalse(wrong(pickoff(1, 1), "N/A"))
+        self.assertFalse(wrong(pickoff(1, 3, "Normal"), "N/A"))
+        self.assertTrue(wrong(pickoff(1, 3), "N/A"))
+        self.assertTrue(wrong(pickoff(3, 4), "N/A"))
 
 
 if __name__ == "__main__":

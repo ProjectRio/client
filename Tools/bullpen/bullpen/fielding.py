@@ -23,6 +23,7 @@ FIELDER_SIZE = 0x268
 G_BALL = REL_BSS + 0x2FA58            # InMemBallType
 BALL_VELOCITY = G_BALL + 0x318       # physicsSubstruct.velocity, x y z
 WALL_DISTANCE = G_BALL + 0x19E0      # wallAndBallIntersectionDistFromHome
+BALL_STATE_NOW = G_BALL + 0x1BC9     # ballState, a BALL_STATE
 G_FIELDING_LOGIC = REL_BSS + 0x31670  # g_FieldingLogic_s, 0x150 bytes
 
 POSITIONS = ("P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF")
@@ -319,6 +320,31 @@ def script(pen: Bullpen, port: int, steps: list[list]) -> None:
         if until > at:
             out.append({"frames": until - at, "buttons": buttons, "stick": stick[0] if stick else None})
     pen.pad_script(port, out)
+
+
+# Which way the stick points for a throw to each base, as script() takes it
+THROW_STICK = {"FIRST": [255, 128], "SECOND": [128, 255], "THIRD": [0, 128], "HOME": [128, 0]}
+
+
+def throw_away(pen: Bullpen, velocity: list[float], port: int | None = None, throw_to: str | None = None,
+               watch: list[dict] | None = None, max_frames: int = 240) -> list[dict]:
+    """Run until the next throw and send it off at velocity, as GoodFielder's wild does, on a play with
+    no contact: a pickoff, or a steal. With a port, that controller throws to throw_to as soon as it can
+    (a catcher throwing at a base stealer). Returns the watched changes."""
+    trace: list = []
+    for frame in range(max_frames):
+        if port is not None:
+            pen.pad(port, buttons=["A"] if frame % 8 < 4 else [], stick=THROW_STICK[throw_to])
+        trace += (pen.run(frames=1, watch=watch) if watch else pen.run(frames=1)).get("trace", [])
+        if BALL_STATE.get(pen.read(BALL_STATE_NOW, 1)) == "THROWN":
+            for i, v in enumerate(velocity):
+                pen.write(BALL_VELOCITY + 4 * i, v, type="f32")
+            break
+    else:
+        raise BullpenError("nobody threw the ball")
+    if port is not None:
+        pen.pad_clear(port)
+    return trace
 
 
 class Both:

@@ -1,0 +1,110 @@
+{
+  "about": "a foul bunt for strike three, a foul that stays on the field with the runner stealing and one into the stands, then a home run inside the park",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "bunt": {
+        "aim": 198
+      },
+      "field": {
+        "throw_to": null
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          128,
+          -10,
+          90
+        ]
+      },
+      "field": {
+        "throw_to": null
+      },
+      "steal": true
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          0,
+          300,
+          200
+        ]
+      },
+      "field": {
+        "throw_to": null
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          704,
+          60,
+          150
+        ]
+      },
+      "field": {
+        "inputs": []
+      },
+      "run": [
+        [
+          20,
+          [
+            "Y"
+          ]
+        ],
+        [
+          900,
+          []
+        ]
+      ]
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Event Num": 0,
+        "Pitch/Contact/Contact Result - Primary": "Foul",
+        "Result of AB": "Strikeout"
+      }
+    },
+    {
+      "event": {
+        "Event Num": 1,
+        "Pitch/Contact/Contact Result - Primary": "Foul",
+        "Runner 1B/Steal": {
+          "not": "None"
+        }
+      }
+    },
+    {
+      "event": {
+        "Event Num": 2,
+        "Dead Ball Reason": "Foul Ball"
+      }
+    },
+    {
+      "event": {
+        "Event Num": 3,
+        "Result of AB": "HR",
+        "Dead Ball Reason": "N/A"
+      }
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "baserunning"
+  ],
+  "made_by": {}
+}
