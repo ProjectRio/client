@@ -1,0 +1,38 @@
+{
+  "about": "the pitcher throws a pickoff away, and the runner on first gets third",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    },
+    {
+      "do": "at_bat",
+      "pickoff": "FIRST",
+      "field": {
+        "wild": [
+          1.2,
+          0.5,
+          -0.2
+        ]
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Event Num": 2,
+        "Runner 3B/Out Type": "None"
+      }
+    }
+  ],
+  "categories": [
+    "fielding",
+    "baserunning"
+  ],
+  "made_by": {}
+}

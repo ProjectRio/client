@@ -713,7 +713,7 @@ By source: 6 bug · 72 sweep · 432 tracker
 | A runner out is logged with its type and location | MSB_StatTracker.cpp logRunnerEvents, aRunner_OutType | any runner out | target | search | baserunning | log |
 | A home run puts every runner at base 4 | MSB_StatTracker.cpp logRunnerEvents, DEAD_BALL_REASON::HOME_RUN | a home run | target | search | baserunning | event |
 | A ground rule double moves runners two bases | MSB_StatTracker.cpp logRunnerEvents, DEAD_BALL_REASON::GROUND_RULE_DOUBLE | a ball that bounces out of the park | target | record | baserunning | event |
-| A dead ball moves runners two bases from where they are | MSB_StatTracker.cpp logRunnerEvents, DEAD_BALL_REASON::BALL_DEAD | a thrown ball that leaves the field | target | record | baserunning | event |
+| A ball thrown out of play gives runners two bases from where they were at the throw | MSB_StatTracker.cpp ballDeadAward | a thrown ball that leaves the field | target | record | baserunning | event |
 | A steal is logged with its type | MSB_StatTracker.cpp logRunnerEvents, aRunner_Stealing | a runner steals | target | search | baserunning | log |
 
 ## path.onGameQuit

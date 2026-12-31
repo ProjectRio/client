@@ -1,0 +1,52 @@
+{
+  "about": "a throw goes into the stands with a runner on third, who gets home, and the batter on second",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          704,
+          60,
+          150
+        ]
+      },
+      "run": [
+        [
+          20,
+          [
+            "Y"
+          ]
+        ],
+        [
+          400,
+          []
+        ]
+      ],
+      "field": {
+        "throw_to": "SECOND",
+        "hold": "runner 0 second",
+        "wild": [
+          1.2,
+          0.5,
+          -0.2
+        ]
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Dead Ball Reason": "Ball Dead",
+        "RBI": 2
+      }
+    }
+  ],
+  "categories": [
+    "fielding",
+    "baserunning"
+  ],
+  "made_by": {}
+}

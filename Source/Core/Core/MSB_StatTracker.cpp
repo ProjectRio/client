@@ -2197,6 +2197,29 @@ bool StatTracker::anyRunnerStealing(const Core::CPUThreadGuard& guard, Event& in
     return (runner_1_stealing || runner_2_stealing || runner_3_stealing);
 }
 
+// The base the game gives a runner for a ball thrown out of play, if it gives them one. It scores
+// runners in handleDeadBall and places the others in running_transferRunnerToNextIndex
+std::optional<u8> StatTracker::ballDeadAward(const Core::CPUThreadGuard& guard, u8 initial_base){
+    const auto read = [&guard](u32 address, u8 runner) { return PowerPC::MMU::HostRead_U8(guard, address + (runner * cRunner_Offset)); };
+
+    //After the third out no run counts and nobody is placed
+    if (PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason) != static_cast<u8>(DEAD_BALL_REASON::BALL_DEAD) ||
+        PowerPC::MMU::HostRead_U8(guard, aAB_Outs) >= 3) { return std::nullopt; }
+
+    if (read(aRunner_ScoredOnDeadBall, initial_base) != 0) { return 4; }
+
+    //A runner who had already scored has nothing to gain. The game scores nobody after the winning
+    //run, and after ball four it leaves runners where they got to
+    const u8 base_at_throw = read(aRunner_BaseAtThrow, initial_base);
+    if (base_at_throw == 0xFF || read(aRunner_CurrentBase, initial_base) == 4 ||
+        PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1 ||
+        PowerPC::MMU::HostRead_U8(guard, aAB_StrikeoutOrWalk) == 2) { return std::nullopt; }
+
+    //When the runner from first gets third too, the batter stops at second
+    if (initial_base == 0 && base_at_throw == 1 && read(aRunner_Status, 1) == 1 && read(aRunner_BaseAtThrow, 1) == 1) { return 2; }
+    return std::min<u8>(base_at_throw + 2, 4);
+}
+
 void StatTracker::logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_runner){
     //Return if no runner
     if (in_runner->out_type != static_cast<u8>(OUT_TYPE::NONE) ) { return; }
@@ -2216,10 +2239,8 @@ void StatTracker::logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_
         in_runner->result_base = 4;
     else if (dead_ball_reason == static_cast<u8>(DEAD_BALL_REASON::GROUND_RULE_DOUBLE))
         in_runner->result_base = std::min<u8>(in_runner->initial_base + 2, 4);
-    else if (dead_ball_reason == static_cast<u8>(DEAD_BALL_REASON::BALL_DEAD))
-        // techincally, ball dead is "base reached at time of the throw" + 2 bases.
-        // For simplicity, we are assuming the current base == base reached at time of throw, since they should be very similar.
-        in_runner->result_base = std::min<u8>(PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset)) + 2, 4);
+    else if (std::optional<u8> award = ballDeadAward(guard, in_runner->initial_base))
+        in_runner->result_base = *award;
     else {
         in_runner->result_base = PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset));
         //A runner standing on home plate reads as base 0 until the game counts the run, which makes it 4.

@@ -729,6 +729,7 @@ static const u32 aAB_BallPos_Z = 0x80890B40;
 static const u32 aAB_NumOutsDuringPlay = 0x808938AD;
 static const u32 aAB_HitByPitch = 0x808909A3;
 
+static const u32 aAB_StrikeoutOrWalk = 0x80890B0E; //1=Strikeout, 2=Walk, 3=HBP
 static const u32 aAB_DeadBallReason = 0x80892709; //0 = n/a, 1 = HR, 2=foul, 3=ground rule double, 4 = ball dead
 static const u32 aAB_FinalResult = 0x80893BAA; //AT_BAT_RESULT
 
@@ -768,6 +769,9 @@ static const u32 aRunner_OutType = 0x8088EF44; //OUT_TYPE
 static const u32 aRunner_OutLoc = 0x8088EF3F; //Technically holds the next base
 static const u32 aRunner_CurrentBase = 0x8088EF3D;
 static const u32 aRunner_Stealing = 0x8088EF66;
+static const u32 aRunner_Status = 0x8088EF3B; //0=None, 1=On the bases, 2=Out, 3=Scored, 4=Off the play, 5=Batter walked during a steal
+static const u32 aRunner_BaseAtThrow = 0x8088EF17; //currentBase when the last throw was made, 0xFF if they weren't on the bases
+static const u32 aRunner_ScoredOnDeadBall = 0x8088EF6B; //1=the game scores them on a ground rule double or ball dead
 static const u32 cRunner_Offset = 0x154;
 
 
@@ -1354,6 +1358,7 @@ public:
     bool anyRunnerStealing(const Core::CPUThreadGuard& guard, Event& in_event);
     bool hasEnoughStarsForStarSwing(const Core::CPUThreadGuard& guard, Event& in_event);
     void logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_runner);
+    std::optional<u8> ballDeadAward(const Core::CPUThreadGuard& guard, u8 initial_base);
 
     //TODO Redo these tuple functions
     std::optional<Fielder> logFielderWithBall(const Core::CPUThreadGuard& guard);
