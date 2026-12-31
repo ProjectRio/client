@@ -64,6 +64,23 @@ class AnswerKey(unittest.TestCase):
     def test_a_right_file_passes(self):
         self.assertEqual(answer_key.check(right_stat(), right_log()), [])
 
+    def test_a_swapped_fielder_is_marked(self):
+        def check(place, who, swap, pitcher=0, catcher=1):
+            events = right_stat()["Events"][:2]
+            for e in events:
+                e.update({"Pitcher Roster Loc": 0, "Catcher Roster Loc": 1})
+            events[1].update({"Pitcher Roster Loc": pitcher, "Catcher Roster Loc": catcher})
+            events[1]["Pitch"]["Contact"] = {"First Fielder": {
+                "Fielder Roster Location": who, "Fielder Position": place, "Fielder Swap": swap}}
+            return [p.rule for p in answer_key.check_swaps(events)]
+
+        for right in (("P", 0, 0), ("P", 5, 1, 5), ("SS", 0, 1, 5), ("C", 1, 0), ("P", 1, 1, 1, 0), ("SS", 4, 0), ("SS", 4, 1)):
+            with self.subTest(right=right):     # the last two: nothing says where the shortstop was before
+                self.assertEqual(check(*right), [])
+        for wrong in (("P", 0, 1), ("P", 5, 0, 5), ("SS", 0, 0, 5), ("C", 1, 1), ("P", 1, 0, 1, 0)):
+            with self.subTest(wrong=wrong):
+                self.assertEqual(check(*wrong), ["fielder-swap"])
+
     def test_box_score_adds_up(self):
         stat = right_stat()
         self.assertEqual(stat["Character Game Stats"]["Away Roster 1"]["Offensive Stats"]["Homeruns"], 1)

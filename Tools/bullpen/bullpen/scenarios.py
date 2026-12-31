@@ -152,6 +152,7 @@ def _stole(o: dict) -> bool:
 
 _RUNNER_OUT = {"Runner 1B/Out Type": {"not": "None"}}
 _ONE_OUT_EMPTY = dict(innings_selected=3, inning=3, half="top", outs=1, runners="none", lead=6)
+_GROUNDER = _placed(0x400, 30, 60, field={"throw_to": "FIRST"})     # to the pitcher
 _WALK_OFF = dict(innings_selected=3, inning=3, half="bottom", outs=1, runners="3", lead=0)
 _WILD = [1.2, 0.5, -0.2]   # a throw over the first base stands
 _TWO_OUTS_EMPTY = dict(innings_selected=3, inning=3, half="top", outs=2, balls=0, strikes=0, runners="none")
@@ -398,16 +399,23 @@ SCENARIOS: list[Scenario] = [
               {"game": {"Away Score": 1}}], ["baserunning", "fielding"]),
 
     # Trading places in the field, on the pause menu
-    Scenario("fielder_swap", "the pitcher and third baseman trade places, and the new pitcher catches a pop-up",
+    Scenario("fielder_swap", "the pitcher and shortstop trade places, and the new pitcher catches a pop-up",
              both(_ONE_OUT_EMPTY, [_placed(0x400, 0x380, 90, field={"throw_to": "FIRST"}, swap="UP")]),
              [{"event": {"Pitch/Contact/First Fielder/Fielder Swap": 1}}], ["fielding", "pause"]),
-    Scenario("wrong_fielder_swap_grounder", "the same swap, and the new pitcher fields a ground ball",
-             both(_ONE_OUT_EMPTY, [_placed(0x400, 30, 60, field={"throw_to": "FIRST"}, swap="UP")]),
-             [{"event": {"Pitch/Contact/First Fielder/Fielder Position": "P", "Result of AB": "Out"}}],
-             ["fielding", "pause"],
-             known=[{"rule": "event", "event": {"Pitch/Contact/First Fielder/Fielder Swap": 1},
-                     "about": "A fielder swapped in is marked only if they catch the ball in the air, not if they "
-                              "pick it up"}]),
+    # First without a swap, so the answer key knows who pitched to the batter before. Then a bobble, the next batter,
+    # and for the other team a pick-up and a swap back that lasts for a second pitch
+    Scenario("fielder_swap_grounder", "both teams' pitchers trade places with the shortstop, and the new ones field ground balls",
+             both(dict(_ONE_OUT_EMPTY, inning=2, outs=0),
+                  [_GROUNDER, dict(_GROUNDER, swap="UP", bobble=True), _GROUNDER,
+                   _GROUNDER, dict(_GROUNDER, swap="UP"), {"do": "at_bat", "pitch": "curve", "curve": "left", "swap": "UP"},
+                   _GROUNDER]),
+             [{"event": {"Half Inning": 0, "Pitcher Roster Loc": 2, "Pitch/Contact/First Fielder/Fielder Position": "P",
+                         "Pitch/Contact/First Fielder/Fielder Bobble": {"not": "None"}}},
+              {"event": {"Half Inning": 1, "Pitcher Roster Loc": 2, "Pitch/Contact/First Fielder/Fielder Position": "P",
+                         "Pitch/Contact/First Fielder/Fielder Bobble": "None"}},
+              {"event": {"Half Inning": 1, "Pitcher Roster Loc": 8, "Balls": 1,
+                         "Pitch/Contact/First Fielder/Fielder Position": "P"}}],
+             ["fielding", "pause"]),
 
     # Results of an at bat
     Scenario("single", "a single",
