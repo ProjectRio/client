@@ -120,6 +120,16 @@ def _outs(event: dict) -> int:
     return sum(r["Out Type"] != "None" for _, r in _runners(event))
 
 
+def _took_base(runner: dict) -> bool:
+    return runner["Out Type"] == "None" and runner["Runner Result Base"] > runner["Runner Initial Base"]
+
+
+def _may_be_award(runner: dict) -> bool:
+    """Whether a runner who didn't steal is where a throw out of play would put them: two bases on."""
+    return (_took_base(runner) and runner["Steal"] == "None" and
+            runner["Runner Result Base"] == min(runner["Runner Initial Base"] + 2, HOME))
+
+
 def _left_on(event: dict) -> dict[int, int]:
     """Who stands on each base after the event, by base."""
     on = {}
@@ -174,6 +184,13 @@ def check_event(event: dict) -> list[Problem]:
     if pitch.get("DB") == 1 and "Contact" not in pitch and not pitch.get("Star Pitch") \
             and event["Result of AB"] != "Walk (HBP)" and abs(pitch["Ball Position - Strikezone"]) > 0.2:
         bad("db", f"a DB crossed the plate {pitch['Ball Position - Strikezone']} from the middle")
+    if "Pitch" not in event:
+        # The game credits a stolen base to each runner who ran to a later base on a pickoff, and to nobody
+        # else (steal_pickoff_incrementSteal_runsStats). check_box_score judges what may be an award
+        for key, r in _runners(event):
+            if key != "Runner Batter" and (r["Steal"] != "None") != _took_base(r) and not _may_be_award(r):
+                bad("pickoff-steal", f"{key} went from {r['Runner Initial Base']} to {r['Runner Result Base']} "
+                                     f"with steal {r['Steal']}")
     return problems
 
 
@@ -328,6 +345,36 @@ def check_box_score(stat: dict) -> list[Problem]:
                         problems.append(Problem(f"box/{name.strip()}", f"{team} {roster} "
                                                 f"({player['CharID']}) {name.strip()}: the events add "
                                                 f"up to {mine[name]}, the game counted {total}"))
+    # The game has more rules for a steal on a pitch, so those only say how many there could be
+    stolen, awarded, on_pitches = Counter(), Counter(), Counter()
+    for e in stat["Events"]:
+        for key, r in _runners(e):
+            if key == "Runner Batter":
+                continue
+            who = (e["Half Inning"], r["Runner Roster Loc"])
+            if "Pitch" in e:
+                on_pitches[who] += r["Steal"] != "None" or ("Contact" not in e["Pitch"] and _took_base(r))
+            else:
+                stolen[who] += r["Steal"] != "None" and _took_base(r)
+                awarded[who] += _may_be_award(r)
+    for who in stolen:
+        side, roster = who
+        if not stolen[who] and not awarded[who]:
+            continue
+        player = stat["Character Game Stats"][f"{'Home' if side else 'Away'} Roster {roster}"]
+        total = player["Offensive Stats"]["Bases Stolen"]
+        if total < stolen[who] or (awarded[who] and total > stolen[who] + on_pitches[who]):
+            problems.append(Problem("box/Bases Stolen", f"{'Home' if side else 'Away'} {roster} "
+                                    f"({player['CharID']}) stole on {stolen[who]} pickoffs and at most "
+                                    f"{on_pitches[who]} pitches, the game counted {total} stolen bases"))
+    # The game clears why the ball is dead before a pickoff's event is written, but not once the game is over
+    last = stat["Events"][-1] if stat["Events"] else None
+    if last and "Pitch" not in last and stat.get("Quitter Team") == "None" and last["Dead Ball Reason"] != "Ball Dead":
+        for key, r in _runners(last):
+            if key != "Runner Batter" and _may_be_award(r):
+                problems.append(Problem("pickoff-steal", f"{key} went from {r['Runner Initial Base']} to "
+                                        f"{r['Runner Result Base']} with no steal, and the ball wasn't thrown "
+                                        "out of play", last["Event Num"]))
     return problems
 
 

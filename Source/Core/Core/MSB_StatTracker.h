@@ -949,6 +949,7 @@ public:
     struct Event{
         u16 event_num;
         bool pick_off_attempt = false;
+        bool pick_off_over = false;
 
         u8 inning;
         u8 half_inning;

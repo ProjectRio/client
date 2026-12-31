@@ -441,23 +441,20 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
 
                 break;
             case (EVENT_STATE::MONITOR_RUNNERS): {
-                // The pickoff reason is only cleared when the next at-bat starts, so a pickoff for
-                // the game's last out ends its play with the end-of-game flag instead
+                // The pickoff reason is only cleared when the next at-bat starts, after the game has
+                // put the runners back on the bases they start it from. The play itself is over on the
+                // frame the game leaves live ball, the last one where the runners are as it left them.
+                // That also ends the event if there is no next at-bat
                 const bool pickoff = static_cast<SPECIAL_LIVE_BALL_REASON>(PowerPC::MMU::HostRead_U8(guard, aAB_SpecialLiveBallReason)) == SPECIAL_LIVE_BALL_REASON::PICKOFF;
-                const bool game_over_on_pickoff = pickoff && PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1;
+                const bool live_ball = static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr)) == GAME_CONTROL_STATE::LIVE_BALL;
+                const bool game_over_on_pickoff = pickoff && m_game_info.getCurrentEvent().pick_off_over && PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1;
                 if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown) && (!pickoff || game_over_on_pickoff)){
-                    // The game sets the runner's out and the end-of-game flag on the same frame
-                    if (game_over_on_pickoff){
-                        for (std::optional<Runner>* runner : {&m_game_info.getCurrentEvent().runner_1, &m_game_info.getCurrentEvent().runner_2, &m_game_info.getCurrentEvent().runner_3}){
-                            if (runner->has_value()) { logRunnerEvents(guard, &runner->value()); }
-                        }
-                    }
                     m_game_info.getCurrentEvent().dead_ball_reason = PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason);
                     m_game_info.getCurrentEvent().result_of_atbat = PowerPC::MMU::HostRead_U8(guard, aAB_FinalResult);
                     m_game_info.getCurrentEvent().final_ball_result = PowerPC::MMU::HostRead_U8(guard, aAB_ContactResult);
                     m_event_state = EVENT_STATE::PLAY_OVER;
                 }
-                else {
+                else if (!m_game_info.getCurrentEvent().pick_off_over) {
                     //Continue polling for fielder possession and bobbles until the ball is collected.
                     //Guard against pickoff events which reach MONITOR_RUNNERS without a pitch or contact.
                     if (m_game_info.getCurrentEvent().pitch.has_value() && m_game_info.getCurrentEvent().pitch->contact.has_value()){
@@ -476,6 +473,18 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     }
                     if (m_game_info.getCurrentEvent().runner_3) {
                         logRunnerEvents(guard, &m_game_info.getCurrentEvent().runner_3.value());
+                    }
+                    if (pickoff) {
+                        // The game clears the steal input as a pickoff starts, and credits a stolen base to
+                        // every runner whose own base is past where they started. That leaves out bases it
+                        // gives them for a ball thrown out of play, which are in result_base
+                        for (std::optional<Runner>* runner : {&m_game_info.getCurrentEvent().runner_1, &m_game_info.getCurrentEvent().runner_2, &m_game_info.getCurrentEvent().runner_3}){
+                            if (!runner->has_value()) { continue; }
+                            const u8 current_base = PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + ((*runner)->initial_base * cRunner_Offset));
+                            const bool stole = (*runner)->out_type == static_cast<u8>(OUT_TYPE::NONE) && current_base > (*runner)->initial_base;
+                            (*runner)->steal = stole ? 2 : 0; // Normal or None
+                        }
+                        m_game_info.getCurrentEvent().pick_off_over = !live_ball;
                     }
                 }
                 break;
