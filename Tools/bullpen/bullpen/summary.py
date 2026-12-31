@@ -31,6 +31,7 @@ import re
 import subprocess
 import sys
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from importlib import metadata
 from pathlib import Path
@@ -44,7 +45,7 @@ TESTS = tuple(BULLPEN + p for p in (
     "tests", "games", "changes", "codes", "inventory.json", "bullpen/*_check.py", "bullpen/answer_key.py",
     "bullpen/capture.py", "bullpen/changes.py", "bullpen/compare.py", "bullpen/games.py", "bullpen/jsondiff.py",
     "bullpen/quick_match.py", "bullpen/replay.py", "bullpen/test.py")) + ("Source/UnitTests",)
-SHOWN = 20      # failures named in the summary, for each check
+SHOWN = 20      # failures named for each check, and added tests named
 
 
 @dataclass
@@ -73,6 +74,7 @@ def read_check(name: str, text: str) -> Check:
             c.failures.append(rest.strip())
         elif word.lower() == "skip" and rest:
             c.skipped += 1
+            c.notes += ("; " if c.notes else "skipped: ") + re.split(r"\s{2,}", rest.strip())[0]
         elif word == "FAILED":          # pytest's
             c.failures.append(rest.strip())
         elif re.search(r"\b\d+ (passed|failed|errors?)\b.* in [\d.]+s", line):
@@ -151,9 +153,18 @@ def _changed_lines(tests: list[Changed] | None, target: str | None, why: dict[st
         return [f"**Couldn't compare the tests with {target}.**"]
     if not tests:
         return [f"None, compared with {target}."]
+    added = [t for t in tests if t.how == "added"]
+    many = len(added) > SHOWN       # then they're counted by folder. Changed and removed ones are always listed
     rows = [[t.name, t.how, t.detail, why.get(t.name, "" if t.how == "added" else "**No reason given**")]
-            for t in sorted(tests, key=lambda t: (t.how == "added", t.name))]
-    return [f"Compared with {target}:", "", *_table(["Test", "", "What", "Why"], rows)]
+            for t in sorted(tests, key=lambda t: (t.how == "added", t.name))
+            if t.how != "added" or not many]
+    out = [f"Compared with {target}:"]
+    if rows:
+        out += ["", *_table(["Test", "", "What", "Why"], rows)]
+    if many:
+        folders = Counter(t.name.rpartition("/")[0] or "Tools/bullpen" for t in added)
+        out += ["", f"Added {len(added)}: " + ", ".join(f"{n} in {folder}" for folder, n in sorted(folders.items())) + "."]
+    return out
 
 
 def pyrio_version() -> str:

@@ -203,7 +203,7 @@ class Summary(unittest.TestCase):
 
     def test_bullpen_test(self):
         c = self.check("ok    unit tests  90 tests  (2.0 s)\nskip  upload      no Postgres  (0.0 s)\n\nPASS in 40 s\nexit 0\n")
-        self.assertEqual((c.result, c.passed, c.skipped), ("Passed", 1, 1))
+        self.assertEqual((c.result, c.passed, c.skipped, c.notes), ("Passed", 1, 1, "skipped: upload"))
 
     def test_a_changed_test_needs_a_reason(self):
         tests = [summary.Changed("games/new", "added"), summary.Changed("games/mercy", "changed", "`expect`"),
@@ -212,6 +212,12 @@ class Summary(unittest.TestCase):
         self.assertEqual(lines[4:], ["| games/mercy | changed | `expect` | the reason was missing |",
                                      "| games/old | removed |  | **No reason given** |",
                                      "| games/new | added |  |  |"])
+
+    def test_many_added_tests_are_counted_and_a_changed_one_still_named(self):
+        tests = [summary.Changed(f"games/{n}", "added") for n in range(30)] + [summary.Changed("games/old", "changed")]
+        lines = summary._changed_lines(tests, "main", {})
+        self.assertIn("| games/old | changed |  | **No reason given** |", lines)
+        self.assertEqual(lines[-1], "Added 30: 30 in games.")
 
     def test_the_summary_passes_only_if_every_check_did(self):
         build = {"version": "Project Rio [x] 2.3.3", "commit": "a" * 40, "branch": "x", "sha256": "b" * 64}
