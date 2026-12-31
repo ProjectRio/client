@@ -1,0 +1,27 @@
+{
+  "about": "a strikeout with a runner caught stealing second, then the next batter's at bat",
+  "plan": [
+    {
+      "do": "steal",
+      "when": "release",
+      "delay": 0,
+      "middle": true
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Strikeout",
+        "Runner 1B/Out Type": {
+          "not": "None"
+        }
+      }
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "baserunning"
+  ],
+  "made_by": {}
+}
