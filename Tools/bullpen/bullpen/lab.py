@@ -59,6 +59,8 @@ def event_line(e: dict) -> str:
     contact = e.get("Pitch", {}).get("Contact", {})
     how = contact.get("Contact Result - Secondary") or contact.get("Contact Result - Primary") or ""
     first = contact.get("First Fielder", {})
+    swing = e.get("Pitch", {}).get("Type of Swing", "None")
+    how += f"{', ' if how else ''}{swing}" if swing != "None" else ""
     what = "pickoff" if "Pitch" not in e else " ".join(x for x in (e["Result of AB"], f"({how})" if how else "") if x)
     dead = e.get("Dead Ball Reason", "None")
     runners = [f"{who[7:]} {r['Runner Initial Base']}>{r['Runner Result Base']}"

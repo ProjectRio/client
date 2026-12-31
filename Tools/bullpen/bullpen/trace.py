@@ -34,7 +34,7 @@ from . import msb, symbols
 from .client import Bullpen, BullpenError
 
 _FORMATS = {"u8": "B", "s8": "b", "u16": "H", "s16": "h", "u32": "I", "s32": "i", "f32": "f",
-            "int": "i", "BOOL": "i", "char": "b", "short": "h", "float": "f"}
+            "int": "i", "BOOL": "i", "bool": "B", "char": "b", "short": "h", "float": "f"}
 _RUNNER = ("runnerStatus", "currentBase", "nextBase", "outType", "stealing")
 GROUPS = {
     "play": ["GameControlStateCurr", "PitchThrown", "LiveBallReason", "EndOfGameFlag", "FinalResult"],
