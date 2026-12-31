@@ -704,7 +704,7 @@ static const u32 aAB_MoonShot       = 0x808909B5; //Cleared by the game on non-p
 static const u32 aAB_FullyCharged   = 0x808909AE; //Stays set on a star swing, unlike aAB_ChargeUp/aAB_ChargeDown
 static const u8 cMoonShot_StarCost  = 5;
 static const u32 aAB_TypeOfContact  = 0x808909A2; //0=Sour, 1=Nice, 2=Perfect, 3=Nice, 4=Sour
-static const u32 aAB_RBI            = 0x80893B9A; //RBI for the AB
+static const u32 aAB_RBI            = 0x80893BB0; //RBI credited to the batter of the last finished AB (none on a double play). Kept until the next AB ends
 static const u32 aAB_FramesUnitlBallArrivesBatter  = 0x80890AF2;
 static const u32 aAB_TotalFramesOfPitch            = 0x80890AF4;
 static const u32 aAB_MissedBall                    = 0x80890b18;

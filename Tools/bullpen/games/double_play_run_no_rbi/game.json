@@ -55,7 +55,19 @@
   "pen": {
     "no_replays": true
   },
-  "expect": [],
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Ground ball double Play",
+        "Runner 3B/Runner Result Base": 4
+      }
+    },
+    {
+      "game": {
+        "Away Score": 6
+      }
+    }
+  ],
   "categories": [
     "baserunning"
   ],
@@ -80,16 +92,5 @@
       "seed": null,
       "home_player": "Bullpen 2"
     }
-  },
-  "known": [
-    {
-      "rule": "at-bat-log",
-      "about": "The event has an RBI on a double play, and the game's own totals don't",
-      "random": "^(box/RBI: |at-bat-log: .*rbi 1, the game has 0.*double Play)"
-    },
-    {
-      "rule": "box/RBI",
-      "about": "The event has an RBI on a double play, and the game's own totals don't"
-    }
-  ]
+  }
 }
