@@ -982,9 +982,6 @@ void StatTracker::logContactResult(const Core::CPUThreadGuard& guard, Contact* i
 
         //Increment outs for that position for fielder
         m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].incrementOutForPosition(in_contact->collect_fielder->fielder_roster_loc, in_contact->collect_fielder->fielder_pos);
-        //Indicate if fielder had been swapped for this batterid = 
-        //fielding team is !half_inning
-        in_contact->collect_fielder->fielder_swapped_for_batter = m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].wasFielderSwappedForBatter(in_contact->collect_fielder->fielder_roster_loc);
 
         std::cout << "Was fielder swapped. Team_id=" << std::to_string(!m_game_info.getCurrentEvent().half_inning) 
                   << " Fielder Roster=" << std::to_string(in_contact->collect_fielder->fielder_roster_loc)
@@ -1826,6 +1823,8 @@ std::optional<StatTracker::Fielder> StatTracker::logFielderWithBall(const Core::
             //get char id
             fielder_with_ball.fielder_roster_loc = PowerPC::MMU::HostRead_U8(guard, aFielderRosterLoc);
             fielder_with_ball.fielder_char_id = PowerPC::MMU::HostRead_U8(guard, aFielderCharId);
+            //Swapped to this position since the last batter. The fielding team is !half_inning
+            fielder_with_ball.fielder_swapped_for_batter = m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].wasFielderSwappedForBatter(fielder_with_ball.fielder_roster_loc);
             fielder_with_ball.fielder_pos = pos;
 
             fielder_with_ball.fielder_x_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosX);
@@ -1886,6 +1885,8 @@ std::optional<StatTracker::Fielder> StatTracker::logFielderBobble(const Core::CP
             //get char id
             fielder_that_bobbled.fielder_roster_loc = PowerPC::MMU::HostRead_U8(guard, aFielderRosterLoc);
             fielder_that_bobbled.fielder_char_id = PowerPC::MMU::HostRead_U8(guard, aFielderCharId);
+            //Swapped to this position since the last batter. The fielding team is !half_inning
+            fielder_that_bobbled.fielder_swapped_for_batter = m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].wasFielderSwappedForBatter(fielder_that_bobbled.fielder_roster_loc);
 
             fielder_that_bobbled.fielder_x_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosX);
             fielder_that_bobbled.fielder_y_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosY);

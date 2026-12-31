@@ -1,0 +1,138 @@
+{
+  "about": "both teams' pitchers trade places with the shortstop, and the new ones field ground balls",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          30,
+          60
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          30,
+          60
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      },
+      "swap": "UP",
+      "bobble": true
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          30,
+          60
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          30,
+          60
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          30,
+          60
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      },
+      "swap": "UP"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "curve": "left",
+      "swap": "UP"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          30,
+          60
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Half Inning": 0,
+        "Pitcher Roster Loc": 2,
+        "Pitch/Contact/First Fielder/Fielder Position": "P",
+        "Pitch/Contact/First Fielder/Fielder Bobble": {
+          "not": "None"
+        }
+      }
+    },
+    {
+      "event": {
+        "Half Inning": 1,
+        "Pitcher Roster Loc": 2,
+        "Pitch/Contact/First Fielder/Fielder Position": "P",
+        "Pitch/Contact/First Fielder/Fielder Bobble": "None"
+      }
+    },
+    {
+      "event": {
+        "Half Inning": 1,
+        "Pitcher Roster Loc": 8,
+        "Balls": 1,
+        "Pitch/Contact/First Fielder/Fielder Position": "P"
+      }
+    }
+  ],
+  "categories": [
+    "fielding",
+    "pause"
+  ],
+  "made_by": {}
+}

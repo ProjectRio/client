@@ -10,7 +10,7 @@
   "Event Num": "0a",
   "Away Player": "Bullpen",
   "Home Player": "Bullpen 2",
-  "Inning": 3,
+  "Inning": 2,
   "Half Inning": 0,
   "Away Score": 0,
   "Home Score": 6,
@@ -18,17 +18,15 @@
   "Home Hits": 0,
   "Away Inning Scores": [
     0,
-    0,
     0
   ],
   "Home Inning Scores": [
     6,
-    0,
     0
   ],
   "Balls": 0,
   "Strikes": 0,
-  "Outs": 1,
+  "Outs": 0,
   "Star Chance": 0,
   "Away Stars": 0,
   "Home Stars": 0,

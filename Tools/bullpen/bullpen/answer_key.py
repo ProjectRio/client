@@ -229,6 +229,25 @@ def check_sequence(events: list[dict], stat: dict | None = None) -> list[Problem
     return problems
 
 
+def check_swaps(events: list[dict]) -> list[Problem]:
+    """A fielder is marked as swapped when they aren't where they were as the last batter finished. The file
+    says who pitched and caught on every event, so this judges anyone who was or is in those places."""
+    problems = []
+    last: dict[int, dict] = {}      # by half: the roster at P and C when the last batter finished
+    for e in events:
+        now = {e.get("Pitcher Roster Loc"): "P", e.get("Catcher Roster Loc"): "C"}
+        before = last.get(e["Half Inning"])
+        fielder = e.get("Pitch", {}).get("Contact", {}).get("First Fielder")
+        if fielder and before is not None:
+            who, place = fielder["Fielder Roster Location"], fielder["Fielder Position"]
+            if (who in before or place in ("P", "C")) and fielder["Fielder Swap"] != int(before.get(who) != place):
+                problems.append(Problem("fielder-swap", f"{place} {who} has swap {fielder['Fielder Swap']}, but played "
+                                        f"{before.get(who, 'elsewhere')} for the last batter", e["Event Num"]))
+        if e["Result of AB"] != "None":
+            last[e["Half Inning"]] = now
+    return problems
+
+
 def _pitcher_side(event: dict) -> int:
     return 1 - event["Half Inning"]
 
@@ -331,6 +350,7 @@ def check(stat: dict, log: dict | None = None) -> list[Problem]:
     problems = [p for e in events for p in check_event(e)]
     gone = memory_gone(stat)
     problems += check_sequence(events, None if gone else stat)
+    problems += check_swaps(events)
     problems += [] if gone else check_box_score(stat)
     if log is not None:
         problems += check_game_log(stat, log)
