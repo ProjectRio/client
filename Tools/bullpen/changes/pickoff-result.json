@@ -1,0 +1,89 @@
+{
+  "name": "Pickoffs repeating the last at-bat's result",
+  "why": "The game still holds the last batter's result when a pickoff follows an at-bat. The tracker acted on it before clearing it, so a pickoff right after a strikeout recorded another out, and one right after a walk or a hit by pitch moved the new batter and the forced runners up a base. It now clears the result first.",
+  "must_change": [
+    {
+      "game": "pickoff_after_strikeout",
+      "path": "*:*Runner Batter/Out Type",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the new batter is no longer struck out on the pickoff"
+    },
+    {
+      "game": "pickoff_after_strikeout",
+      "path": "*:*Num Outs During Play",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the pickoff no longer records an out"
+    },
+    {
+      "game": "pickoff_after_strikeout",
+      "path": "*:*Home Roster ?/Defensive Stats/Batter Outs Per Position/*",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the fielders no longer get the extra out"
+    },
+    {
+      "game": "pickoff_after_walk",
+      "path": "*:*Runner Batter/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the new batter no longer reaches first"
+    },
+    {
+      "game": "pickoff_after_walk",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner no longer moves up"
+    },
+    {
+      "game": "pickoff_after_walk",
+      "path": "*:*Runner 2B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner no longer moves up"
+    },
+    {
+      "game": "pickoff_after_hit_by_pitch",
+      "path": "*:*Runner Batter/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the new batter no longer reaches first"
+    },
+    {
+      "game": "pickoff_after_hit_by_pitch",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner no longer moves up"
+    },
+    {
+      "game": "pickoff_after_hit_by_pitch",
+      "path": "*:*Runner 2B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner no longer moves up"
+    },
+    {
+      "game": "pickoff_after_hit_by_pitch",
+      "path": "*:*Runner 3B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the phantom run no longer scores"
+    }
+  ],
+  "release_notes": [
+    "- A pickoff attempt right after a strikeout, walk or hit by pitch no longer repeats that result. Before, the pickoff's event recorded a second strikeout out (also counted in `Batter Outs Per Position`), or moved the new batter and the forced runners up a base, which could score a run that didn't happen."
+  ]
+}

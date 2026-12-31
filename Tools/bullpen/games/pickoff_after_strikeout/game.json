@@ -1,0 +1,32 @@
+{
+  "about": "a pickoff throw to first, right after a strikeout",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "perfect"
+    },
+    {
+      "do": "at_bat",
+      "pickoff": "FIRST",
+      "field": {
+        "inputs": []
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Strikeout"
+      }
+    }
+  ],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {}
+}
