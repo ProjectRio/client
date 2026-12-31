@@ -29,11 +29,21 @@ struct TeamFields
 
 void FillTeam(const MSBRoster::Roster& roster, const TeamFields& team)
 {
-  // The character select screen puts the captain first and the others in the order they're picked
+  // The character select screen puts the captain first and the others in the order they're picked.
+  // The game then finds the players in the batting order by their characters. So the first player
+  // with the captain's character goes here, even if another copy is the captain. Otherwise the
+  // copies would swap places on the field. A team with no captain stays in batting order.
   std::vector<const MSBRoster::Player*> draft;
   for (const MSBRoster::Player& player : roster.players)
     draft.push_back(&player);
-  std::ranges::stable_partition(draft, &MSBRoster::Player::captain);
+  const auto captain_player = std::ranges::find(roster.players, true, &MSBRoster::Player::captain);
+  if (captain_player != roster.players.end())
+  {
+    const MSBRoster::Player* first = &*std::ranges::find(roster.players, captain_player->char_id,
+                                                         &MSBRoster::Player::char_id);
+    std::ranges::stable_partition(
+        draft, [first](const MSBRoster::Player* player) { return player == first; });
+  }
 
   for (size_t i = 0; i < MSBRoster::PLAYERS_PER_ROSTER; i++)
   {
