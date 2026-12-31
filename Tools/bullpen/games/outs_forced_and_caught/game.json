@@ -1,0 +1,73 @@
+{
+  "about": "a force at home with the bases loaded, a high fly caught once the batter is past first, and a force at second",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          -40,
+          60
+        ]
+      },
+      "field": {
+        "throw_to": "HOME"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          600,
+          130
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1216,
+          -20,
+          90
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND"
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Runner 3B/Out Type": "Force"
+      }
+    },
+    {
+      "event": {
+        "Runner Batter/Out Type": "Caught"
+      }
+    },
+    {
+      "event": {
+        "Runner 1B/Out Type": "Force"
+      }
+    }
+  ],
+  "categories": [
+    "fielding",
+    "baserunning"
+  ],
+  "made_by": {}
+}

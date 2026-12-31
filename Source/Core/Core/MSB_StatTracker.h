@@ -761,11 +761,12 @@ static const u8 cBattingOrderAndPosition_Offset = 0x4;
 static const u8 cRoster_Offset = 0x8;
 
 //Runner addrs
+static const u32 aFielderWithBall_Base = 0x808926BF; //g_Ball.baseBallAndFielderAreOn: 0=Home, 0xFF=None
 static const u32 aRunner_BasepathPercentage = 0x8088EE7C;
 static const u32 aRunner_RosterLoc = 0x8088EEF9;
 static const u32 aRunner_CharId = 0x8088EEFB;
 static const u32 aRunner_OutType = 0x8088EF44; //OUT_TYPE
-static const u32 aRunner_OutLoc = 0x8088EF3F; //Technically holds the next base
+static const u32 aRunner_RunningTowards = 0x8088EF3F; //Base they're running to, or last ran to. 0=Home, 0xFF=None yet
 static const u32 aRunner_CurrentBase = 0x8088EF3D;
 static const u32 aRunner_Stealing = 0x8088EF66;
 static const u32 cRunner_Offset = 0x154;
@@ -833,7 +834,7 @@ public:
         u8 char_id;
         u8 initial_base; //0=Batter, 1=1B, 2=2B, 3=3B
         u8 out_type = 0;
-        u8 out_location = 0;
+        u8 out_location = 0; //Base where the out was made, 4=Home, 0=None (safe, caught or struck out)
         u8 result_base = 0;
         u8 steal = 0;
         u32 basepath_location = 0;
@@ -1350,6 +1351,7 @@ public:
     bool shouldSubmitGame();
 
     //RunnerInfo
+    u8 outBase(const Core::CPUThreadGuard& guard, const Runner& runner);
     std::optional<Runner> logRunnerInfo(const Core::CPUThreadGuard& guard, u8 base);
     bool anyRunnerStealing(const Core::CPUThreadGuard& guard, Event& in_event);
     bool hasEnoughStarsForStarSwing(const Core::CPUThreadGuard& guard, Event& in_event);

@@ -2173,6 +2173,26 @@ void StatTracker::onGameQuit(const Core::CPUThreadGuard& guard){
     File::WriteStringToFile(jsonPath, json);
 }
 
+// The base where a runner's out was made, 4 for home, or 0 for an out that isn't made at a base.
+// Read it on the frame of the out: the game moves all of these on afterwards
+u8 StatTracker::outBase(const Core::CPUThreadGuard& guard, const Runner& runner){
+    const auto read = [&](u32 address) { return PowerPC::MMU::HostRead_U8(guard, address + (runner.initial_base * cRunner_Offset)); };
+
+    switch (static_cast<OUT_TYPE>(runner.out_type)){
+        case OUT_TYPE::FORCE: return runner.initial_base + 1;
+        case OUT_TYPE::WHILE_TAGGING_UP: return runner.initial_base;
+        case OUT_TYPE::TAG: break;
+        default: return 0;
+    }
+
+    //A tag is at the base the fielder with the ball is on. Between bases, it's at the one the runner was running to
+    u8 base = PowerPC::MMU::HostRead_U8(guard, aFielderWithBall_Base);
+    //A batter tagged by a fielder on home plate was on the way to first
+    const bool batter_before_first = runner.initial_base == 0 && read(aRunner_CurrentBase) == 0;
+    if (base > 3 || batter_before_first) { base = read(aRunner_RunningTowards); }
+    return base == 0 ? 4 : base;
+}
+
 std::optional<StatTracker::Runner> StatTracker::logRunnerInfo(const Core::CPUThreadGuard& guard, u8 base){
     std::optional<Runner> runner;
     //See if there is a runner in this pos
@@ -2205,7 +2225,7 @@ void StatTracker::logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_
     in_runner->out_type = PowerPC::MMU::HostRead_U8(guard, aRunner_OutType + (in_runner->initial_base * cRunner_Offset));
     u8 dead_ball_reason = PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason);
     if (in_runner->out_type != static_cast<u8>(OUT_TYPE::NONE)) {
-        in_runner->out_location = PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset));
+        in_runner->out_location = outBase(guard, *in_runner);
         in_runner->result_base = 0xFF;
         in_runner->basepath_location = PowerPC::MMU::HostRead_U32(guard, aRunner_BasepathPercentage + (in_runner->initial_base * cRunner_Offset));
 
