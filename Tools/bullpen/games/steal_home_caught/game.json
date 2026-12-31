@@ -1,5 +1,5 @@
 {
-  "about": "A runner stealing home on a fly ball caught for the third out",
+  "about": "A runner stealing home on a fly ball caught for the third out: no run counts",
   "plan": [
     {
       "do": "at_bat",
@@ -25,7 +25,17 @@
   "pen": {
     "no_replays": true
   },
-  "expect": [],
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Caught",
+        "Runner 3B/Steal": {
+          "not": "None"
+        },
+        "Runner 3B/Out Type": "None"
+      }
+    }
+  ],
   "categories": [
     "baserunning"
   ],
@@ -50,12 +60,5 @@
       "seed": 284754,
       "home_player": "Bullpen 2"
     }
-  },
-  "known": [
-    {
-      "rule": "score",
-      "about": "A runner who crosses the plate on the pitch that ends the inning is recorded as scoring",
-      "random": "^score: .*\\| (Caught|Foul catch).*, stealing"
-    }
-  ]
+  }
 }

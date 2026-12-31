@@ -1,0 +1,40 @@
+{
+  "about": "the runner from third gets home, then the batter is forced out at first to end the inning",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1344,
+          -10,
+          100
+        ]
+      },
+      "steal": true,
+      "field": {
+        "throw_to": "FIRST",
+        "hold": "runner 3 home"
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Runner Batter/Out Type": "Force",
+        "RBI": 0
+      }
+    },
+    {
+      "game": {
+        "Away Score": 0
+      }
+    }
+  ],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {}
+}

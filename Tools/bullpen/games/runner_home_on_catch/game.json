@@ -1,5 +1,5 @@
 {
-  "about": "A runner from third crosses the plate before a fly ball is caught for the third out",
+  "about": "A runner from third crosses the plate before a fly ball is caught for the third out: the run doesn't count",
   "plan": [
     {
       "do": "at_bat",
@@ -24,7 +24,14 @@
   "pen": {
     "no_replays": true
   },
-  "expect": [],
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Caught",
+        "Runner 3B/Out Type": "None"
+      }
+    }
+  ],
   "categories": [
     "baserunning"
   ],
@@ -49,12 +56,5 @@
       "seed": 203385,
       "home_player": "Bullpen 2"
     }
-  },
-  "known": [
-    {
-      "rule": "score",
-      "about": "A runner who crosses the plate on the pitch that ends the inning is recorded as scoring",
-      "random": "^score: .*\\| (Caught|Foul catch)(?!.*, stealing)"
-    }
-  ]
+  }
 }
