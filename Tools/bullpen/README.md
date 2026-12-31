@@ -60,6 +60,7 @@ There are two halves:
 | `play.py` | Plays scripted at-bats, searches for inputs that produce a play, records a game's stat file |
 | `batting.py` | Swings so contact lands on the swing frame you pick, aiming the batter in the box for a contact quality; star swings, bunts, and every kind of pitch for a human pitcher |
 | `hits.py` | Every hit some random numbers allow, and the random numbers a hit needs. No emulator needed |
+| `hazards.py` | Aims an ordinary hit at any plant, block, tornado or barrel, worked out before the game starts |
 | `tas.py` | Finds inputs for a wanted hit, strikeout or weak out from the random numbers |
 | `menus.py` | The main menu, a fresh exhibition game, Toy Field, minigames and Practice, and the pause menu (pause, swap positions, quit) |
 | `fielding.py` | Reads the fielders, the ball and throws, and traces a play frame by frame |
@@ -454,6 +455,33 @@ The `weak` search fields the ball with `GoodFielder`, which needs pyrio 1.2 (`ge
 
 Both searches replay what they find from a fresh boot before returning it. Each emulator takes about
 600 MB, so set `BULLPEN_WORKERS` lower if the computer is short of memory.
+
+### Hit into a hazard
+
+`hazards.py` works out a hit into any of Yoshi Park's plants, Peach Garden's blocks, Wario Palace's
+tornadoes or the path of a DK Jungle barrel: who bats, the swing, where to stand and the luck it
+takes. The emulator only runs to make the hit.
+
+```bash
+python -m bullpen.hazards list
+python -m bullpen.hazards who plant-0                      # which characters can, and how
+python -m bullpen.hazards plan tornado-1 --batter Yoshi    # no emulator
+python -m bullpen.hazards play mystery-3 cannon-1          # plan it, make it, compare the two
+```
+
+`play` boots a fresh at-bat and leaves the fielders alone, so one of them can still get to the ball,
+or be knocked out by the hazard. It tries up to three plans, and exits 1 if none reached the hazard on
+the planned frame.
+
+**The hazards' luck is one number**, `stadiumObjectCollision.rngState`, apart from RNG1-3. It rerolls
+every frame between pitches and then holds until a hazard draws from it, so its value at contact
+decides which plants bite, where a tornado or plant throws the ball, whether a barrel comes and from
+which cannon, and how fast each Thwomp falls. `Luck` is that generator. A hazard that acts on
+fielders also depends on where they are: a Bowser Castle fireball waits while an outfielder stands on
+its launcher, for one.
+
+`plate.json` holds each pitcher's plain pitch and each batter's timing, as `hazards.measure()` reads
+them from the game.
 
 ## Menus, pausing and quitting
 
