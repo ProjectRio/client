@@ -153,6 +153,7 @@ def _stole(o: dict) -> bool:
 _RUNNER_OUT = {"Runner 1B/Out Type": {"not": "None"}}
 _ONE_OUT_EMPTY = dict(innings_selected=3, inning=3, half="top", outs=1, runners="none", lead=6)
 _WALK_OFF = dict(innings_selected=3, inning=3, half="bottom", outs=1, runners="3", lead=0)
+_WILD = [1.2, 0.5, -0.2]   # a throw over the first base stands
 _TWO_OUTS_EMPTY = dict(innings_selected=3, inning=3, half="top", outs=2, balls=0, strikes=0, runners="none")
 
 
@@ -282,16 +283,46 @@ SCENARIOS: list[Scenario] = [
     # A throw that leaves the field: the game gives everyone two bases from where they were at the throw
     Scenario("ball_dead", "a throw goes into the stands once the batter is on first, and everyone gets two bases",
              both(dict(_ONE_OUT_EMPTY, runners="2"),
-                  [_placed(0x2C0, 60, 150, field={"throw_to": "SECOND", "hold": "runner 0 first", "wild": [1.2, 0.5, -0.2]})]),
+                  [_placed(0x2C0, 60, 150, field={"throw_to": "SECOND", "hold": "runner 0 first", "wild": _WILD})]),
              [{"event": {"Dead Ball Reason": "Ball Dead", "Runner Batter/Runner Result Base": 3}}], ["fielding", "baserunning"]),
-    Scenario("wrong_ball_dead", "a throw goes into the stands before the batter is on first",
+    Scenario("ball_dead_before_first", "a throw goes into the stands before the batter is on first: the batter gets "
+                                       "second and the runner from first third, though both have gone on since",
              both(dict(_ONE_OUT_EMPTY, runners="1"),
-                  [_placed(0x2C0, 60, 150, field={"throw_to": "SECOND", "wild": [1.2, 0.5, -0.2]})]),
-             [{"event": {"Dead Ball Reason": "Ball Dead"}}], ["fielding", "baserunning"],
-             known=[{"rule": r, "about": "On a ball thrown out of play, runners are recorded two bases past where they were "
-                                         "when it went dead, and the game counts from when it was thrown",
-                     "random": ", ball dead"}
-                    for r in ("runners", "score")]),
+                  [_placed(0x2C0, 60, 150, field={"throw_to": "SECOND", "wild": _WILD})]),
+             [{"event": {"Dead Ball Reason": "Ball Dead"}}], ["fielding", "baserunning"]),
+    Scenario("ball_dead_runner_reaches_home", "a throw goes into the stands with a runner on third, who gets home, and "
+                                              "the batter on second",
+             both(dict(_ONE_OUT_EMPTY, runners="1"),
+                  [_placed(0x2C0, 60, 150, run=[[20, ["Y"]], [400, []]],
+                           field={"throw_to": "SECOND", "hold": "runner 0 second", "wild": _WILD})]),
+             [{"event": {"Dead Ball Reason": "Ball Dead", "RBI": 2}}], ["fielding", "baserunning"]),
+    # The game scores no more runners once the winning run is in
+    Scenario("ball_dead_walk_off", "a throw goes into the stands with runners on second and third, and the run from "
+                                   "third wins the game",
+             both(dict(_WALK_OFF, runners="2,3"),
+                  [_placed(0x2C0, 60, 150, field={"throw_to": "SECOND", "wild": _WILD})]),
+             [{"event": {"Dead Ball Reason": "Ball Dead"}}, {"check": "walk_off"}], ["fielding", "baserunning"]),
+    Scenario("ball_dead_steal", "the catcher throws the ball away on a double steal: the runner from second scores and "
+                                "the one from first gets third",
+             both(dict(_ONE_OUT_EMPTY, runners="1,2"),
+                  [{"do": "at_bat", "pitch": "curve", "curve": "left", "steal": True,
+                    "field": {"throw_to": "THIRD", "wild": _WILD}}, {"do": "at_bat", "pitch": "curve"}]),
+             [{"event": {"Dead Ball Reason": "Ball Dead", "Result of AB": "None", "Runner 2B/Steal": {"not": "None"}}}],
+             ["fielding", "baserunning"]),
+    # Ball four with an empty base behind a stealing runner: they aren't forced, and the game leaves them
+    # where they got to instead of giving them two bases
+    Scenario("ball_dead_walk", "the catcher throws the ball away on ball four, with the runner on first stealing: the "
+                               "runner from third scores and the one from first only gets second",
+             both(dict(_ONE_OUT_EMPTY, runners="1,3", balls=3),
+                  [{"do": "at_bat", "pitch": "curve", "curve": "left", "steal": True,
+                    "field": {"throw_to": "SECOND", "wild": _WILD}}, {"do": "at_bat", "pitch": "curve"}]),
+             [{"event": {"Dead Ball Reason": "Ball Dead", "Result of AB": "Walk (BB)"}}],
+             ["fielding", "baserunning"]),
+    Scenario("ball_dead_pickoff", "the pitcher throws a pickoff away, and the runner on first gets third",
+             both(dict(_ONE_OUT_EMPTY, runners="1"),
+                  [{"do": "at_bat", "pitch": "curve"}, {"do": "at_bat", "pickoff": "FIRST", "field": {"wild": _WILD}},
+                   {"do": "at_bat", "pitch": "curve"}]),
+             [{"event": {"Event Num": 2, "Runner 3B/Out Type": "None"}}], ["fielding", "baserunning"]),
 
     # A pickoff thrown to the next batter: until the pitch, the game still holds the last one's result, which
     # isn't the pickoff's. With the bases loaded, giving it to the pickoff would score a run too

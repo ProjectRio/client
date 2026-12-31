@@ -1,0 +1,40 @@
+{
+  "about": "the catcher throws the ball away on a double steal: the runner from second scores and the one from first gets third",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "curve": "left",
+      "steal": true,
+      "field": {
+        "throw_to": "THIRD",
+        "wild": [
+          1.2,
+          0.5,
+          -0.2
+        ]
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Dead Ball Reason": "Ball Dead",
+        "Result of AB": "None",
+        "Runner 2B/Steal": {
+          "not": "None"
+        }
+      }
+    }
+  ],
+  "categories": [
+    "fielding",
+    "baserunning"
+  ],
+  "made_by": {}
+}

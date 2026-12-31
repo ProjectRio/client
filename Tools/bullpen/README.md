@@ -594,6 +594,8 @@ a runner who reaches the fielder holding the ball is tagged out.
   by itself about once in 3,600 random plays.
 - `wild=[1.2, 0.5, -0.2]`: throw the ball away at that velocity. Fielders don't do this by
   themselves, so it writes the ball's velocity; what follows is the game's own doing.
+  In a plan it also works on a pickoff (`"field": {"wild": ...}`) and on a steal with no swing
+  (`"field": {"throw_to": "SECOND", "wild": ...}`), where the pitcher or catcher throws it away.
 
 A step's `"bobble": true` makes the first fielder drop the ball, and `"swap": "UP"` has the pitcher
 trade places with the fielder in that direction, on the pause menu, before the pitch.

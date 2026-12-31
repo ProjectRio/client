@@ -405,7 +405,9 @@ def _at_bat(pen: Bullpen, step: dict) -> tuple[list[dict], dict]:
                     for that runner to touch home, or "runner 0 first" for the batter to touch first,
                     before throwing), or
                     {"inputs": [[20, ["A"], [255, 128]], ...]}: only these inputs, each held from
-                    that frame after contact until the next ([] lets go),
+                    that frame after contact until the next ([] lets go), or, with "steal" and no
+                    swing, {"throw_to": "SECOND", "wild": [1.2, 0.5, -0.2]}: the catcher throws that
+                    way and the ball leaves at that velocity. A pickoff's "wild" does the same,
            "run": [[30, ["Y"]], [33, []]] (the batting team's inputs, the same way: Y sends the
                     runners and X brings them back, all of them or the one the stick points at),
            "before": {"pitcher": [["RIGHT"], 30], "batter": [["LEFT"], 30]} (held before the pitch:
@@ -454,6 +456,9 @@ def _at_bat(pen: Bullpen, step: dict) -> tuple[list[dict], dict]:
     elif "swing" in step:
         batting.swing(pen, port=bat, **step["swing"])
     else:
+        field = step.get("field", {})
+        if "wild" in field:
+            return fielding.throw_away(pen, field["wild"], 1 - bat, field["throw_to"], watch=_WATCH), {}
         return [], {}
     if not fielding.wait_for_contact(pen):
         return [], {}
@@ -527,6 +532,8 @@ def _human_pickoff(pen: Bullpen, step: dict, bat: int) -> list[dict]:
     from . import fielding
     fielding.script(pen, 1 - bat, step.get("field", {}).get("inputs", []))
     fielding.script(pen, bat, step.get("run", []))
+    if "wild" in step.get("field", {}):
+        trace += fielding.throw_away(pen, step["field"]["wild"], watch=_WATCH)
     # A run that wins the game ends it with the pickoff's reason still set
     over = [cond(A.LiveBallReason, 0), cond(A.GameControlStateCurr, msb.END_OF_GAME),
             cond(A.GameControlStateCurr, msb.MVP)]
