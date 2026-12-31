@@ -43,12 +43,5 @@
     "fielding",
     "baserunning"
   ],
-  "made_by": {},
-  "known": [
-    {
-      "rule": "pickoff",
-      "about": "On a pickoff thrown out of play, the batter is recorded two bases on",
-      "random": ", ball dead"
-    }
-  ]
+  "made_by": {}
 }

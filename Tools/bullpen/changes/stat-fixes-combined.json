@@ -1,0 +1,572 @@
+{
+  "name": "All stat file fixes together",
+  "why": "The stat file fixes for 2.3.3, each from its own branch, merged and tested as one build.",
+  "changes": [
+    {
+      "path": "*:*Pitch/DB",
+      "kinds": [
+        "changed"
+      ],
+      "why": "a pitch that curves is no longer a DB, whoever threw it"
+    },
+    {
+      "path": "*:*Pitch/Type of Swing",
+      "kinds": [
+        "changed"
+      ]
+    },
+    {
+      "path": "*:*Dead Ball Reason",
+      "kinds": [
+        "changed"
+      ]
+    },
+    {
+      "path": "*:*Runner */Out Location",
+      "kinds": [
+        "changed"
+      ]
+    },
+    {
+      "path": "*:*Roster ?/Defensive Stats/Batters Per Position*",
+      "kinds": [
+        "changed",
+        "added"
+      ]
+    }
+  ],
+  "must_change": [
+    {
+      "game": "double_ball",
+      "path": "stat/decoded.*:Events/*/Pitch/DB",
+      "kinds": [
+        "changed"
+      ],
+      "why": "Diddy's two curved pitches are no longer DBs"
+    },
+    {
+      "game": "lost_fielder",
+      "path": "stat/*:(text)",
+      "why": "the stat file can be read"
+    },
+    {
+      "game": "lost_fielder",
+      "path": "hud/*:(text)",
+      "why": "the HUD can be read"
+    },
+    {
+      "game": "lost_fielder",
+      "path": "web/populate_db:(text)",
+      "why": "the upload can be read"
+    },
+    {
+      "game": "steal_third_on_pickoff",
+      "path": "*:*Runner 2B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner ended the play on a later base"
+    },
+    {
+      "game": "steal_third_on_pickoff",
+      "path": "*:*Runner 2B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "steal_home_on_pickoff",
+      "path": "*:*Runner 3B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner ended the play on a later base"
+    },
+    {
+      "game": "steal_home_on_pickoff",
+      "path": "*:*Runner 3B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_all_advance",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner ended the play on a later base"
+    },
+    {
+      "game": "pickoff_all_advance",
+      "path": "*:*Runner 1B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_all_advance",
+      "path": "*:*Runner 2B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner ended the play on a later base"
+    },
+    {
+      "game": "pickoff_all_advance",
+      "path": "*:*Runner 2B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_all_advance",
+      "path": "*:*Runner 3B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner ended the play on a later base"
+    },
+    {
+      "game": "pickoff_all_advance",
+      "path": "*:*Runner 3B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_one_out_one_safe",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner ended the play on a later base"
+    },
+    {
+      "game": "pickoff_one_out_one_safe",
+      "path": "*:*Runner 1B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_walk_off",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner ended the play on a later base"
+    },
+    {
+      "game": "pickoff_walk_off",
+      "path": "*:*Runner 1B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_walk_off",
+      "path": "*:*Runner 3B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_walk_off",
+      "path": "*:*Bases Stolen",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the totals now include the last play"
+    },
+    {
+      "game": "pickoff_walk_off",
+      "path": "*:*RBI",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game gives no RBI for a run on a pickoff"
+    },
+    {
+      "game": "pickoff_last_out",
+      "path": "*:*Outs Pitched",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the totals now include the last play"
+    },
+    {
+      "game": "pickoff_walk_off",
+      "path": "*:*",
+      "kinds": [
+        "frame"
+      ],
+      "why": "the game's files are written when the play is over, as after any other play, not at the winning run or last out"
+    },
+    {
+      "game": "pickoff_last_out",
+      "path": "*:*",
+      "kinds": [
+        "frame"
+      ],
+      "why": "the game's files are written when the play is over, as after any other play, not at the winning run or last out"
+    },
+    {
+      "game": "ball_dead_before_first",
+      "path": "*:*Runner Batter/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "second, since the batter wasn't on first yet at the throw"
+    },
+    {
+      "game": "ball_dead_before_first",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "third, and no run scores"
+    },
+    {
+      "game": "ball_dead_runner_reaches_home",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner scored, and is no longer put on second for crossing home after the ball went dead"
+    },
+    {
+      "game": "ball_dead_walk_off",
+      "path": "*:*Runner Batter/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game gives nobody a base after the winning run, so the base they had reached"
+    },
+    {
+      "game": "ball_dead_walk_off",
+      "path": "*:*Runner 2B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the run after the winning one doesn't count"
+    },
+    {
+      "game": "ball_dead_steal",
+      "path": "*:*Runner Batter/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the batter is still at bat, and no longer put on second"
+    },
+    {
+      "game": "ball_dead_steal",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "third, and no run scores"
+    },
+    {
+      "game": "ball_dead_walk",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "after ball four the game leaves the runner where they got to"
+    },
+    {
+      "game": "ball_dead_pickoff",
+      "path": "*:*Runner Batter/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the batter is still at bat, and no longer put on second"
+    },
+    {
+      "game": "runner_home_on_catch",
+      "path": "*:*Runner 3B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner's run didn't count, so they end on 3 instead of 4"
+    },
+    {
+      "game": "steal_home_caught",
+      "path": "*:*Runner 3B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner's run didn't count, so they end on 3 instead of 4"
+    },
+    {
+      "game": "steal_home_strikeout",
+      "path": "*:*Runner 3B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner's run didn't count, so they end on 3 instead of 4"
+    },
+    {
+      "game": "double_play_run_scores",
+      "path": "*:*Runner 3B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the run counted before the double play, so the runner ends on 4 instead of 3"
+    },
+    {
+      "game": "double_play_run_no_rbi",
+      "path": "*:Events/*/RBI",
+      "kinds": [
+        "changed"
+      ],
+      "why": "a run scores on a ground ball double play, so the event has 0 RBI instead of 1"
+    },
+    {
+      "game": "double_play_run_no_rbi",
+      "path": "hud/*:Previous Event/RBI",
+      "kinds": [
+        "changed"
+      ],
+      "why": "a run scores on a ground ball double play, so the event has 0 RBI instead of 1"
+    },
+    {
+      "game": "pickoff_walk_off_after_an_rbi",
+      "path": "*:Events/*/RBI",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the winning run steals home on a pickoff, which gives nobody an RBI, so the event has 0 instead of 1"
+    },
+    {
+      "game": "pickoff_walk_off_after_an_rbi",
+      "path": "hud/*:Previous Event/RBI",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the winning run steals home on a pickoff, which gives nobody an RBI, so the event has 0 instead of 1"
+    },
+    {
+      "game": "fielder_swap_grounder",
+      "path": "*:*First Fielder/Fielder Swap",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the fielders swapped in for the batter pick the ball up or bobble it"
+    },
+    {
+      "game": "early_swings",
+      "path": "stat/decoded.*:Events/0/Pitch/Type of Swing",
+      "kinds": [
+        "changed"
+      ],
+      "why": "an early slap at strike three"
+    },
+    {
+      "game": "early_swings",
+      "path": "stat/decoded.*:Events/1/Pitch/Type of Swing",
+      "kinds": [
+        "changed"
+      ],
+      "why": "an early charge swing"
+    },
+    {
+      "game": "early_swings",
+      "path": "stat/decoded.*:Events/2/Pitch/Type of Swing",
+      "kinds": [
+        "changed"
+      ],
+      "why": "an early star swing"
+    },
+    {
+      "game": "early_swings",
+      "path": "stat/decoded.*:Events/4/Pitch/Type of Swing",
+      "kinds": [
+        "changed"
+      ],
+      "why": "an early slap at strike three, out of the zone"
+    },
+    {
+      "game": "early_swings",
+      "path": "stat/decoded.*:Events/6/Pitch/Type of Swing",
+      "kinds": [
+        "changed"
+      ],
+      "why": "a bunt after a star swing that was over"
+    },
+    {
+      "game": "hit_by_pitch_swings",
+      "path": "stat/decoded.*:Events/0/Pitch/Type of Swing",
+      "kinds": [
+        "changed"
+      ],
+      "why": "an early swing before the pitch hit the batter"
+    },
+    {
+      "game": "cpu_bunt_pulled_back",
+      "path": "stat/decoded.*:Events/1/Pitch/Type of Swing",
+      "kinds": [
+        "changed"
+      ],
+      "why": "a CPU batter's bunt, pulled back"
+    },
+    {
+      "game": "dead_ball_reasons",
+      "path": "stat/decoded.*:Events/0/Dead Ball Reason",
+      "kinds": [
+        "changed"
+      ],
+      "why": "a foul bunt for strike three"
+    },
+    {
+      "game": "dead_ball_reasons",
+      "path": "stat/decoded.*:Events/1/Dead Ball Reason",
+      "kinds": [
+        "changed"
+      ],
+      "why": "a foul that stays on the field"
+    },
+    {
+      "game": "dead_ball_reasons",
+      "path": "hud/decoded.hud.json:Previous Event/Dead Ball Reason",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the same fouls in the HUD"
+    },
+    {
+      "game": "pickoff_thrown_away",
+      "path": "stat/decoded.*:Events/1/Dead Ball Reason",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the ball is dead on a pickoff thrown out of play"
+    },
+    {
+      "game": "outs_forced_and_caught",
+      "path": "stat/decoded.*:Events/0/Runner 3B/Out Location",
+      "kinds": [
+        "changed"
+      ],
+      "why": "forced at home: 4, was 3"
+    },
+    {
+      "game": "outs_forced_and_caught",
+      "path": "stat/decoded.*:Events/1/Runner Batter/Out Location",
+      "kinds": [
+        "changed"
+      ],
+      "why": "caught once past first: 0, was 1"
+    },
+    {
+      "game": "outs_forced_and_caught",
+      "path": "stat/decoded.*:Events/2/Runner 1B/Out Location",
+      "kinds": [
+        "changed"
+      ],
+      "why": "forced at second: 2, was 1"
+    },
+    {
+      "game": "outs_tagged",
+      "path": "stat/decoded.*:Events/2/Runner 1B/Out Location",
+      "kinds": [
+        "changed"
+      ],
+      "why": "tagged running to second: 2, was 1"
+    },
+    {
+      "game": "batter_tagged_out",
+      "path": "stat/decoded.*:Events/0/Runner Batter/Out Location",
+      "kinds": [
+        "changed"
+      ],
+      "why": "tagged running to first: 1, was 0"
+    },
+    {
+      "game": "outs_forced_and_caught",
+      "path": "hud/decoded.hud.json:Runner 3B/Out Location",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the same force in the HUD"
+    },
+    {
+      "game": "batters_by_position",
+      "path": "stat/decoded.*:Character Game Stats/Away Roster 2/Defensive Stats/Batters Per Position/0/P",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the pitcher who came in during the first at-bat also faced the game's last batter: 2, was 1"
+    },
+    {
+      "game": "walk_off_walk",
+      "path": "stat/decoded.*:Character Game Stats/Away Roster ?/Defensive Stats/Batters Per Position*",
+      "kinds": [
+        "added"
+      ],
+      "why": "the only batter of the game: 1, was missing"
+    },
+    {
+      "game": "reset_in_replay",
+      "path": "stat/*:Character Game Stats/Home Roster ?/Defensive Stats/Batters Per Position*",
+      "kinds": [
+        "added"
+      ],
+      "why": "the home run is kept when the console is reset during its replay, and now its batter is too"
+    },
+    {
+      "game": "mercy",
+      "path": "web/populate_db:Character Game Stats/Away Roster ?/Defensive Stats/Batters Per Position*",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the home run that ends the game counts in what Rio Web gets"
+    },
+    {
+      "game": "batters_by_position",
+      "path": "hud/decoded.hud.json:Away Roster ?/Defensive Stats/Batters Per Position*",
+      "kinds": [
+        "added",
+        "changed"
+      ],
+      "why": "the HUD after an at-bat includes its batter"
+    }
+  ],
+  "release_notes": [
+    "- `DB` is `1` only for pitches thrown from the middle of the mound and not curved. Before, some pitchers, such as Diddy and Dixie, got it on curved pitches too.",
+    "- A number the game has lost is `null`, such as the position of a fielder it no longer knows. Before, it was written as `nan`, and the whole file couldn't be read.",
+    "- When runners advance on a pickoff play, the pickoff's event now has the base each one reached in `Runner Result Base` (4 for a run). Before, it had their starting base, so runners moved and runs scored between two events.",
+    "- Those runners now have `Steal` set to `Normal`, since the game credits them with a stolen base. A runner who gets back safely, is out, or is only given bases for a pickoff thrown out of play still has `None`.",
+    "- A game that ends on a pickoff now counts that play's stolen bases and outs in `Bases Stolen` and `Outs Pitched`, and no longer gives the batter an `RBI` for a run that scores on it.",
+    "- `Runner Result Base` is now right when `Dead Ball Reason` is `Ball Dead`, a throw that left the field. The game gives runners two bases from where they were at the throw; the file counted from where they were when the ball went dead, so runners could be a base too far or score a run that didn't happen.",
+    "- When the ball is thrown away on a steal or a pickoff, the batter, who is still at bat, no longer has a `Runner Result Base` of 2.",
+    "- When a ball thrown out of play brings in the winning run, runners the game doesn't score keep the base they had reached. Before, they could all have 4.",
+    "- On the play that ends an inning, `Runner Result Base` is 4 only if the run counted. A runner who got home before a strikeout or a catch ended the inning was recorded as scoring, and now ends on the base they started on. A runner whose run counted before a double play ended the inning on a force out was recorded back on their base, and now ends on 4.",
+    "- An event's `RBI` is now what the game credits to the batter. Before, it was 1 when a run scored on a ground ball double play, or when a pickoff let in the run that won the game, and the batter's own `RBI` total didn't count those.",
+    "- `Fielder Swap` is now also set when the swapped-in fielder picks up or bobbles the ball. Before, only a ball caught in the air could set it. It still means the fielder has moved to a different position since the last batter finished, so it's 0 again for the next batter.",
+    "- `Type of Swing` no longer says `None` for a swing that ends before the ball reaches the batter. Early swings now have their real type, so more strikes are swinging strikes.",
+    "- `Type of Swing` no longer says `Bunt` when a CPU batter pulls a bunt back, or for that batter's later pitches in the same at-bat. It's `None` if the batter took the pitch.",
+    "- A bunt after an early star swing is now `Bunt`. It was `None`.",
+    "- `Dead Ball Reason` is now `Foul Ball` (2) on every foul, including a foul bunt for strike three. Before, a foul that stayed on the field said `N/A`.",
+    "- `Dead Ball Reason` is now `Ball Dead` (4) on a pickoff thrown out of play. It was `N/A` unless the play ended the game.",
+    "- `N/A` on a home run still means it was inside the park: the ball was live.",
+    "- `Out Location` is now the base where the runner's out was made: 1 to 3, or 4 for home. Before, it was the last base the runner had passed.",
+    "  - Force outs were one base short: a batter forced at first was 0 and is now 1, and a runner from first forced at second was 1 and is now 2.",
+    "  - A tag by a fielder standing on a base is at that base. A tag between bases is at the base the runner was running to, so the one behind them if they were going back. Before, it was always the one behind them.",
+    "  - A runner put out for not getting back after a catch (`Force Back`) is out at the base they started on. Before, it was the last base they had passed, which was nearly always the same.",
+    "  - It is always 0 when the batter is caught or strikes out. Before, it was 1 for a fly caught after the batter had passed first.",
+    "- To compare with files from older versions, work force outs out from `Runner Initial Base` + 1, which is right for every version, and read a caught batter as 0. Older tags between bases can't be corrected, because the file doesn't say which way the runner was going.",
+    "- `Batters Per Position` now counts the game's last batter. Before, every fielder on the team in the field when the game ended was one batter short. For each fielder, the counts now add up to the at-bats that ended while their team was in the field.",
+    "  - To correct finished games from older versions, add 1 for each fielder on the team in the field at the end of the game, at the position they were playing, if the last event's `Result of AB` isn't `None`. A game that was quit usually doesn't need it.",
+    "- In the HUD file written after an at-bat (`Event Num` ending in `b`), `Batters Per Position` now includes that at-bat's batter, as `Batters Faced` and `Batter Outs Per Position` already did. Before, it was one behind until the next at-bat."
+  ]
+}

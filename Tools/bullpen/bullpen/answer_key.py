@@ -470,14 +470,6 @@ def check_box_score(stat: dict) -> list[Problem]:
             problems.append(Problem("box/Bases Stolen", f"{'Home' if side else 'Away'} {roster} "
                                     f"({player['CharID']}) stole on {stolen[who]} pickoffs and at most "
                                     f"{on_pitches[who]} pitches, the game counted {total} stolen bases"))
-    # The game clears why the ball is dead before a pickoff's event is written, but not once the game is over
-    last = stat["Events"][-1] if stat["Events"] else None
-    if last and "Pitch" not in last and stat.get("Quitter Team") == "None" and last["Dead Ball Reason"] != "Ball Dead":
-        for key, r in _runners(last):
-            if key != "Runner Batter" and _may_be_award(r):
-                problems.append(Problem("pickoff-steal", f"{key} went from {r['Runner Initial Base']} to "
-                                        f"{r['Runner Result Base']} with no steal, and the ball wasn't thrown "
-                                        "out of play", last["Event Num"]))
     return problems
 
 

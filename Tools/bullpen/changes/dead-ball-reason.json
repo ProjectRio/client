@@ -8,7 +8,7 @@
     {"game": "dead_ball_reasons", "path": "stat/decoded.*:Events/0/Dead Ball Reason", "kinds": ["changed"], "why": "a foul bunt for strike three"},
     {"game": "dead_ball_reasons", "path": "stat/decoded.*:Events/1/Dead Ball Reason", "kinds": ["changed"], "why": "a foul that stays on the field"},
     {"game": "dead_ball_reasons", "path": "hud/decoded.hud.json:Previous Event/Dead Ball Reason", "kinds": ["changed"], "why": "the same fouls in the HUD"},
-    {"game": "wrong_pickoff_thrown_away", "path": "stat/decoded.*:Events/1/Dead Ball Reason", "kinds": ["changed"], "why": "the ball is dead on a pickoff thrown out of play"}
+    {"game": "pickoff_thrown_away", "path": "stat/decoded.*:Events/1/Dead Ball Reason", "kinds": ["changed"], "why": "the ball is dead on a pickoff thrown out of play"}
   ],
   "release_notes": [
     "- `Dead Ball Reason` is now `Foul Ball` (2) on every foul, including a foul bunt for strike three. Before, a foul that stayed on the field said `N/A`.",
