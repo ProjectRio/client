@@ -14515,7 +14515,7 @@
       "source": "bug",
       "kind": "path",
       "about": "Fix 1: a runner at base 4 is a run that counted",
-      "where": "ProjectRio PR #181, fix 1; MSB_StatTracker.cpp logRunnerEvents, aAB_ForcedOutToEndInning",
+      "where": "ProjectRio PR #181, fix 1; MSB_StatTracker.cpp logFinalResults, runs_scored",
       "how": "the runner on third touches home but the third out ends the play first",
       "class": "target",
       "reason": "",

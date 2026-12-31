@@ -370,6 +370,26 @@ SCENARIOS: list[Scenario] = [
              both(dict(_ONE_OUT_EMPTY, runners="2", balls=3), [{"do": "at_bat", "pitch": "curve", "curve": "left", "steal": True}]),
              [{"event": {"Result of AB": "Walk (BB)", "Runner 2B/Steal": {"not": "None"}}}], ["at-bat", "baserunning"]),
 
+    # A runner who gets home on the play that ends the inning. A force takes the run off, but not one
+    # the game had already counted, and a tag leaves it
+    Scenario("force_third_out_no_run", "the runner from third gets home, then the batter is forced out at first to end the inning",
+             both(dict(_TWO_OUTS_EMPTY, runners="3", lead=6),
+                  [_placed(0x540, -10, 100, steal=True, field={"throw_to": "FIRST", "hold": "runner 3 home"})]),
+             [{"event": {"Runner Batter/Out Type": "Force", "RBI": 0}}, {"game": {"Away Score": 0}}], ["baserunning"]),
+    # The game replays this one, and puts back the score from before the play to do it
+    Scenario("tag_third_out_run_scores", "the runner from third scores, then the one from second is tagged out at home to end the inning",
+             both(dict(innings_selected=3, inning=2, half="bottom", outs=2, runners="2,3", lead=0),
+                  [_placed(0x540, 30, 150, run=[[20, ["Y"]], [600, []]], field={"throw_to": "HOME", "hold": "runner 3 home"})]),
+             [{"event": {"Runner 2B/Out Type": "Tag", "RBI": 1}}, {"game": {"Home Score": 1}}], ["baserunning"]),
+    Scenario("double_play_run_scores", "the runner from third scores before a double play: the one from second is tagged, "
+                                       "then a slow batter is forced out at first to end the inning",
+             both(dict(_ONE_OUT_EMPTY, runners="2,3", captains=(4, 0), roster_away=pr181.FAST_ON_BASE_SLOW_AT_BAT),
+                  [_placed(0x5A0, -10, 120, steal=True, steal_stick=[128, 0],
+                           field={"inputs": [[80, [], [230, 230]], [144, ["A"], [255, 128]], [149, []],
+                                             [154, ["A"], [255, 128]], [159, []]]})]),
+             [{"event": {"Runner 2B/Out Type": "Tag", "Runner Batter/Out Type": "Force", "RBI": 1}},
+              {"game": {"Away Score": 1}}], ["baserunning", "fielding"]),
+
     # Trading places in the field, on the pause menu
     Scenario("fielder_swap", "the pitcher and third baseman trade places, and the new pitcher catches a pop-up",
              both(_ONE_OUT_EMPTY, [_placed(0x400, 0x380, 90, field={"throw_to": "FIRST"}, swap="UP")]),

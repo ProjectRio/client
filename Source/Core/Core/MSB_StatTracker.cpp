@@ -452,6 +452,10 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     m_game_info.getCurrentEvent().dead_ball_reason = PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason);
                     m_game_info.getCurrentEvent().result_of_atbat = PowerPC::MMU::HostRead_U8(guard, aAB_FinalResult);
                     m_game_info.getCurrentEvent().final_ball_result = PowerPC::MMU::HostRead_U8(guard, aAB_ContactResult);
+                    //Read the score now: a replay can start on the next frame, and puts back the score from before the play
+                    m_game_info.getCurrentEvent().runs_scored = m_game_info.getCurrentEvent().half_inning ?
+                        PowerPC::MMU::HostRead_U16(guard, aHomeTeam_Score) - m_game_info.getCurrentEvent().home_score :
+                        PowerPC::MMU::HostRead_U16(guard, aAwayTeam_Score) - m_game_info.getCurrentEvent().away_score;
                     m_event_state = EVENT_STATE::PLAY_OVER;
                 }
                 else if (!m_game_info.getCurrentEvent().pick_off_over) {
@@ -1090,6 +1094,19 @@ void StatTracker::logFinalResults(const Core::CPUThreadGuard& guard, Event& in_e
         in_event.num_outs_during_play.set_value(num_outs);
     }
     std::cout << "Num outs for play=" << std::to_string(num_outs) << "\n";
+
+    //A runner who touches home reads base 4 even if the third out means the run doesn't count (a force, a
+    //strikeout or a catch). Rio Web counts a play's runs from base 4, so give out only as many as the game
+    //added to the score, lead runner first as the game does, and put the rest back on their base
+    if (in_event.outs + num_outs >= 3){
+        int runs = in_event.runs_scored;
+        for (std::optional<Runner>* runner : {&in_event.runner_3, &in_event.runner_2, &in_event.runner_1}){
+            if (runner->has_value() && (*runner)->result_base == 4 && runs-- <= 0){
+                (*runner)->result_base = (*runner)->initial_base;
+            }
+        }
+    }
+
     m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].incrementBatterOutForPosition(num_outs);
 
     //If the runner got out at first (forced), increment outs for the fielder who first touched the ball
@@ -2253,13 +2270,6 @@ void StatTracker::logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_
         //A runner standing on home plate reads as base 0 until the game counts the run, which makes it 4.
         //If the run never counts (a foul, a caught fly, strike three) the runner goes back to their base
         if (in_runner->result_base == 0 && in_runner->initial_base != 0){
-            in_runner->result_base = in_runner->initial_base;
-        }
-        //When the third out is a force, a runner who touched home first still reads 4, but the game
-        //credits no run on the play (running_recordOut sets the flag, processScoreChanges returns),
-        //so the runner goes back to their base. Rio Web counts a play's runs from base 4.
-        if (in_runner->result_base == 4 && in_runner->initial_base != 0 &&
-            PowerPC::MMU::HostRead_U8(guard, aAB_ForcedOutToEndInning) != 0){
             in_runner->result_base = in_runner->initial_base;
         }
     }

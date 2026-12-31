@@ -1,0 +1,51 @@
+{
+  "about": "the runner from third scores, then the one from second is tagged out at home to end the inning",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1344,
+          30,
+          150
+        ]
+      },
+      "run": [
+        [
+          20,
+          [
+            "Y"
+          ]
+        ],
+        [
+          600,
+          []
+        ]
+      ],
+      "field": {
+        "throw_to": "HOME",
+        "hold": "runner 3 home"
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Runner 2B/Out Type": "Tag",
+        "RBI": 1
+      }
+    },
+    {
+      "game": {
+        "Home Score": 1
+      }
+    }
+  ],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {}
+}
