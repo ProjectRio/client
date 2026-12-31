@@ -2,6 +2,8 @@
 
 #include <string>
 #include <array>
+#include <cmath>
+#include <sstream>
 #include <vector>
 #include <map>
 #include <set>
@@ -661,7 +663,7 @@ static const u32 aAB_StarPitch_Captain     = 0x80890B25;
 static const u32 aAB_StarPitch_NonCaptain  = 0x80890B34;
 static const u32 aAB_PitchSpeed            = 0x80890B0A;
 static const u32 aAB_PitchCurveInput       = 0x80890A24; //0 if no curve is applied, otherwise its non-zero
-static const u32 aAB_PitcherHasCtrlofPitch = 0x80890B12; //Above addr is valid when this addr =1
+static const u32 aAB_PitcherHasCtrlofPitch = 0x80890B12; //Above addr is valid when this addr isn't 0. It's the frame the ball passes the mound, not a flag
 static const u32 aAB_PitchBallPosZStrikezone  = 0x80890A14;
 static const u32 aAB_PitchStrikezoneEdgeLeft  = 0x80890A3C;
 static const u32 aAB_PitchStrikezoneEdgeRight = 0x80890A40;
@@ -748,7 +750,7 @@ static const u32 aFielder_Bobble = 0x8088F5C0; //Pitcher
 static const u32 aFielder_Knockout = 0x8088F578; //Pitcher
 static const u32 aFielder_Pos_X = 0x8088F368; //Pitcher
 static const u32 aFielder_Pos_Z = 0x8088F370; //Pitcher
-static const u32 aFielder_Pos_Y = 0x8088F374; //Pitcher
+static const u32 aFielder_Pos_Y = 0x8088F374; //Pitcher. actionYOffset, the fielder's height: jumps don't move the position's own Y (0x8088F36C)
 static const u32 aFielder_ManualSelectArg = 0x802EBF97; //Pitcher
 static const u32 cFielder_Offset = 0x268;
 
@@ -1368,6 +1370,15 @@ public:
         float_converter.num = in_value;
         out_float = float_converter.fnum;
         return out_float;
+    }
+
+    //A float as a JSON number, or null if it isn't one. The game can lose a fielder, whose position is then nan
+    std::string jsonNumber(u32 in_value) {
+        const float value = floatConverter(in_value);
+        if (!std::isfinite(value)) { return "null"; }
+        std::ostringstream stream;
+        stream << value;
+        return stream.str();
     }
 
     Common::HttpRequest m_http{std::chrono::minutes{3}};

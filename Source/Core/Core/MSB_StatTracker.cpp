@@ -370,7 +370,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 //DBs
                 //If the pitcher started in the center of the mound this is a potential DB
                 //If the ball curves at any point it is no longer a DB
-                if (m_game_info.getCurrentEvent().pitch->potential_db && (PowerPC::MMU::HostRead_U8(guard, aAB_PitcherHasCtrlofPitch) == 1)) {
+                if (m_game_info.getCurrentEvent().pitch->potential_db && (PowerPC::MMU::HostRead_U8(guard, aAB_PitcherHasCtrlofPitch) != 0)) {
                     if (floatConverter(PowerPC::MMU::HostRead_U32(guard, aAB_PitchCurveInput)) != 0) {
                         std::cout << "No longer potential DB!\n";
                         m_game_info.getCurrentEvent().pitch->potential_db = false;
@@ -1365,10 +1365,10 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
             json_stream << "        \"Charge Type\": "        << decode("ChargePitch", pitch->charge_type, inDecode) << ",\n";
             json_stream << "        \"Star Pitch\": "         << std::to_string(pitch->star_pitch) << ",\n";
             json_stream << "        \"Pitch Speed\": "        << std::to_string(pitch->pitch_speed) << ",\n";
-            json_stream << "        \"Ball Position - Strikezone\": "   << floatConverter(pitch->ball_z_strike_vs_ball) << ",\n";
+            json_stream << "        \"Ball Position - Strikezone\": "   << jsonNumber(pitch->ball_z_strike_vs_ball) << ",\n";
             json_stream << "        \"In Strikezone\": "      << std::to_string(pitch->ball_in_strikezone) << ",\n";
-            json_stream << "        \"" << pitch->bat_contact_x_pos.name << "\": " << floatConverter(pitch->bat_contact_x_pos.get_value()) << ",\n";
-            json_stream << "        \"" << pitch->bat_contact_z_pos.name << "\": " << floatConverter(pitch->bat_contact_z_pos.get_value()) << ",\n";
+            json_stream << "        \"" << pitch->bat_contact_x_pos.name << "\": " << jsonNumber(pitch->bat_contact_x_pos.get_value()) << ",\n";
+            json_stream << "        \"" << pitch->bat_contact_z_pos.name << "\": " << jsonNumber(pitch->bat_contact_z_pos.get_value()) << ",\n";
             json_stream << "        \"DB\": "                 << std::to_string(pitch->db) << ",\n";
             json_stream << "        \"Type of Swing\": "      << decode("Swing", pitch->type_of_swing, inDecode);
             
@@ -1379,8 +1379,8 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
                 Contact* contact = &pitch->contact.value();
                 json_stream << "        \"Contact\": {\n";
                 json_stream << "          \"" << contact->type_of_contact.name << "\":" << decode("Contact", contact->type_of_contact.get_value(), inDecode) << ",\n";
-                json_stream << "          \"" << contact->charge_power_up.name << "\": " << floatConverter(contact->charge_power_up.get_value()) << ",\n";
-                json_stream << "          \"" << contact->charge_power_down.name << "\": " << floatConverter(contact->charge_power_down.get_value()) << ",\n";
+                json_stream << "          \"" << contact->charge_power_up.name << "\": " << jsonNumber(contact->charge_power_up.get_value()) << ",\n";
+                json_stream << "          \"" << contact->charge_power_down.name << "\": " << jsonNumber(contact->charge_power_down.get_value()) << ",\n";
                 json_stream << "          \"" << contact->moon_shot.name << "\": " << decode("MoonShot", contact->moon_shot.get_value(), inDecode) << ",\n";
                 json_stream << "          \"" << contact->input_direction_push_pull.name << "\": " << decode("Stick", contact->input_direction_push_pull.get_value(), inDecode) << ",\n";
                 json_stream << "          \"" << contact->input_direction_stick.name << "\": " << decode("StickVec", contact->input_direction_stick.get_value(), inDecode) << ",\n";
@@ -1390,25 +1390,25 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
                 json_stream << "          \"" << contact->vert_angle.name << "\": \"" << std::dec << contact->vert_angle.get_value() << "\",\n";
                 json_stream << "          \"" << contact->horiz_angle.name << "\": \"" << std::dec << contact->horiz_angle.get_value() << "\",\n";
 
-                json_stream << "          \"" << contact->contact_absolute.name << "\": " << floatConverter(contact->contact_absolute.get_value()) << ",\n";
-                json_stream << "          \"" << contact->contact_quality.name << "\": " << floatConverter(contact->contact_quality.get_value()) << ",\n";
+                json_stream << "          \"" << contact->contact_absolute.name << "\": " << jsonNumber(contact->contact_absolute.get_value()) << ",\n";
+                json_stream << "          \"" << contact->contact_quality.name << "\": " << jsonNumber(contact->contact_quality.get_value()) << ",\n";
                 
                 json_stream << "          \"" << contact->rng1.name << "\": \"" << std::dec << contact->rng1.get_value() << "\",\n";
                 json_stream << "          \"" << contact->rng2.name << "\": \"" << std::dec << contact->rng2.get_value() << "\",\n";
                 json_stream << "          \"" << contact->rng3.name << "\": \"" << std::dec << contact->rng3.get_value() << "\",\n";
 
-                json_stream << "          \"" << contact->ball_x_velo.name << "\": " << floatConverter(contact->ball_x_velo.get_value()) << ",\n";
-                json_stream << "          \"" << contact->ball_y_velo.name << "\": " << floatConverter(contact->ball_y_velo.get_value()) << ",\n";
-                json_stream << "          \"" << contact->ball_z_velo.name << "\": " << floatConverter(contact->ball_z_velo.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_x_velo.name << "\": " << jsonNumber(contact->ball_x_velo.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_y_velo.name << "\": " << jsonNumber(contact->ball_y_velo.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_z_velo.name << "\": " << jsonNumber(contact->ball_z_velo.get_value()) << ",\n";
 
-                json_stream << "          \"" << contact->ball_contact_x_pos.name << "\": " << floatConverter(contact->ball_contact_x_pos.get_value()) << ",\n";
-                json_stream << "          \"" << contact->ball_contact_z_pos.name << "\": " << floatConverter(contact->ball_contact_z_pos.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_contact_x_pos.name << "\": " << jsonNumber(contact->ball_contact_x_pos.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_contact_z_pos.name << "\": " << jsonNumber(contact->ball_contact_z_pos.get_value()) << ",\n";
                                 
-                json_stream << "          \"" << contact->ball_x_pos.name << "\": " << floatConverter(contact->ball_x_pos.get_value()) << ",\n";
-                json_stream << "          \"" << contact->ball_y_pos.name << "\": " << floatConverter(contact->ball_y_pos.get_value()) << ",\n";
-                json_stream << "          \"" << contact->ball_z_pos.name << "\": " << floatConverter(contact->ball_z_pos.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_x_pos.name << "\": " << jsonNumber(contact->ball_x_pos.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_y_pos.name << "\": " << jsonNumber(contact->ball_y_pos.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_z_pos.name << "\": " << jsonNumber(contact->ball_z_pos.get_value()) << ",\n";
 
-                json_stream << "          \"" << contact->ball_max_height.name << "\": " << floatConverter(contact->ball_max_height.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_max_height.name << "\": " << jsonNumber(contact->ball_max_height.get_value()) << ",\n";
                 json_stream << "          \"" << contact->ball_hang_time.name << "\": \"" << std::dec << contact->ball_hang_time.get_value() << "\",\n";
                 json_stream << "          \"Contact Result - Primary\": "         << decode("PrimaryContactResult", contact->primary_contact_result, inDecode) << ",\n";
                 json_stream << "          \"Contact Result - Secondary\": "       << decode("SecondaryContactResult", contact->secondary_contact_result, inDecode);
@@ -1434,9 +1434,9 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
                     json_stream << "            \"Fielder Jump\": "            << std::to_string(fielder->fielder_jump) << ",\n";
                     json_stream << "            \"Fielder Swap\": "            << std::to_string(fielder->fielder_swapped_for_batter) << ",\n";
                     json_stream << "            \"Fielder Manual Selected\": " << decode("ManualSelect", fielder->fielder_manual_select_arg, inDecode) << ",\n";
-                    json_stream << "            \"Fielder Position - X\": "    << floatConverter(fielder->fielder_x_pos) << ",\n";
-                    json_stream << "            \"Fielder Position - Y\": "    << floatConverter(fielder->fielder_y_pos) << ",\n";
-                    json_stream << "            \"Fielder Position - Z\": "    << floatConverter(fielder->fielder_z_pos) << ",\n";
+                    json_stream << "            \"Fielder Position - X\": "    << jsonNumber(fielder->fielder_x_pos) << ",\n";
+                    json_stream << "            \"Fielder Position - Y\": "    << jsonNumber(fielder->fielder_y_pos) << ",\n";
+                    json_stream << "            \"Fielder Position - Z\": "    << jsonNumber(fielder->fielder_z_pos) << ",\n";
                     json_stream << "            \"Fielder Bobble\": "          << decode("Bobble", fielder->bobble, inDecode) << "\n";
                     json_stream << "          }\n";
                     /*
@@ -1452,9 +1452,9 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
                         json_stream << "            \"Fielder Character\": "       << std::to_string(first_fielder->fielder_char_id) << ",\n";
                         json_stream << "            \"Fielder Action\": "          << std::to_string(first_fielder->fielder_action) << ",\n";
                         json_stream << "            \"Fielder Swap\": "            << std::to_string(first_fielder->fielder_swapped_for_batter) << ",\n";
-                        json_stream << "            \"Fielder Position - X\": "    << floatConverter(first_fielder->fielder_x_pos) << ",\n";
-                        json_stream << "            \"Fielder Position - Y\": "    << floatConverter(first_fielder->fielder_y_pos) << ",\n";
-                        json_stream << "            \"Fielder Position - Z\": "    << floatConverter(first_fielder->fielder_z_pos) << ",\n";
+                        json_stream << "            \"Fielder Position - X\": "    << jsonNumber(first_fielder->fielder_x_pos) << ",\n";
+                        json_stream << "            \"Fielder Position - Y\": "    << jsonNumber(first_fielder->fielder_y_pos) << ",\n";
+                        json_stream << "            \"Fielder Position - Z\": "    << jsonNumber(first_fielder->fielder_z_pos) << ",\n";
                         json_stream << "            \"Fielder Bobble\": "          << std::to_string(first_fielder->bobble) << "\n";
                         json_stream << "          },\n";
                         json_stream << "          \"Second Fielder\": {\n";
@@ -1463,9 +1463,9 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
                         json_stream << "            \"Fielder Character\": "       << std::to_string(second_fielder->fielder_char_id) << ",\n";
                         json_stream << "            \"Fielder Action\": "          << std::to_string(second_fielder->fielder_action) << ",\n";
                         json_stream << "            \"Fielder Swap\": "            << std::to_string(second_fielder->fielder_swapped_for_batter) << ",\n";
-                        json_stream << "            \"Fielder Position - X\": "    << floatConverter(second_fielder->fielder_x_pos) << ",\n";
-                        json_stream << "            \"Fielder Position - Y\": "    << floatConverter(second_fielder->fielder_y_pos) << ",\n";
-                        json_stream << "            \"Fielder Position - Z\": "    << floatConverter(second_fielder->fielder_z_pos) << ",\n";
+                        json_stream << "            \"Fielder Position - X\": "    << jsonNumber(second_fielder->fielder_x_pos) << ",\n";
+                        json_stream << "            \"Fielder Position - Y\": "    << jsonNumber(second_fielder->fielder_y_pos) << ",\n";
+                        json_stream << "            \"Fielder Position - Z\": "    << jsonNumber(second_fielder->fielder_z_pos) << ",\n";
                         json_stream << "            \"Fielder Bobble\": "          << std::to_string(second_fielder->bobble) << "\n";
                         json_stream << "          }\n";
                     }
@@ -1721,10 +1721,10 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
         json_stream << "      \"Charge Type\": "        << decode("ChargePitch", pitch->charge_type, inDecode) << ",\n";
         json_stream << "      \"Star Pitch\": "         << std::to_string(pitch->star_pitch) << ",\n";
         json_stream << "      \"Pitch Speed\": "        << std::to_string(pitch->pitch_speed) << ",\n";
-        json_stream << "      \"Ball Position - Strikezone\": "   << floatConverter(pitch->ball_z_strike_vs_ball) << ",\n";
+        json_stream << "      \"Ball Position - Strikezone\": "   << jsonNumber(pitch->ball_z_strike_vs_ball) << ",\n";
         json_stream << "      \"In Strikezone\": "      << std::to_string(pitch->ball_in_strikezone) << ",\n";
-        json_stream << "        \"" << pitch->bat_contact_x_pos.name << "\": " << floatConverter(pitch->bat_contact_x_pos.get_value()) << ",\n";
-        json_stream << "        \"" << pitch->bat_contact_z_pos.name << "\": " << floatConverter(pitch->bat_contact_z_pos.get_value()) << ",\n";
+        json_stream << "        \"" << pitch->bat_contact_x_pos.name << "\": " << jsonNumber(pitch->bat_contact_x_pos.get_value()) << ",\n";
+        json_stream << "        \"" << pitch->bat_contact_z_pos.name << "\": " << jsonNumber(pitch->bat_contact_z_pos.get_value()) << ",\n";
         json_stream << "      \"DB\": "                 << std::to_string(pitch->db) << ",\n";
         json_stream << "      \"Type of Swing\": "      << decode("Swing", pitch->type_of_swing, inDecode);
         
@@ -1735,8 +1735,8 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
             Contact* contact = &pitch->contact.value();
             json_stream << "      \"Contact\": {\n";
             json_stream << "        \"" << contact->type_of_contact.name << "\":" << decode("Contact", contact->type_of_contact.get_value(), inDecode) << ",\n";
-            json_stream << "        \"" << contact->charge_power_up.name << "\": " << floatConverter(contact->charge_power_up.get_value()) << ",\n";
-            json_stream << "        \"" << contact->charge_power_down.name << "\": " << floatConverter(contact->charge_power_down.get_value()) << ",\n";
+            json_stream << "        \"" << contact->charge_power_up.name << "\": " << jsonNumber(contact->charge_power_up.get_value()) << ",\n";
+            json_stream << "        \"" << contact->charge_power_down.name << "\": " << jsonNumber(contact->charge_power_down.get_value()) << ",\n";
             json_stream << "        \"" << contact->moon_shot.name << "\": " << decode("MoonShot", contact->moon_shot.get_value(), inDecode) << ",\n";
             json_stream << "        \"" << contact->input_direction_push_pull.name << "\": " << decode("Stick", contact->input_direction_push_pull.get_value(), inDecode) << ",\n";
             json_stream << "        \"" << contact->input_direction_stick.name << "\": " << decode("StickVec", contact->input_direction_stick.get_value(), inDecode) << ",\n";
@@ -1744,21 +1744,21 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
             json_stream << "        \"" << contact->power.name << "\": \"" << std::dec << contact->power.get_value() <<"\",\n";
             json_stream << "        \"" << contact->vert_angle.name << "\": \"" << std::dec << contact->vert_angle.get_value() << "\",\n";
             json_stream << "        \"" << contact->horiz_angle.name << "\": \"" << std::dec << contact->horiz_angle.get_value() << "\",\n";
-            json_stream << "        \"" << contact->contact_absolute.name << "\": " << floatConverter(contact->contact_absolute.get_value()) << ",\n";
-            json_stream << "        \"" << contact->contact_quality.name << "\": " << floatConverter(contact->contact_quality.get_value()) << ",\n";
+            json_stream << "        \"" << contact->contact_absolute.name << "\": " << jsonNumber(contact->contact_absolute.get_value()) << ",\n";
+            json_stream << "        \"" << contact->contact_quality.name << "\": " << jsonNumber(contact->contact_quality.get_value()) << ",\n";
             json_stream << "        \"" << contact->rng1.name << "\": \"" << std::dec << contact->rng1.get_value() << "\",\n";
             json_stream << "        \"" << contact->rng2.name << "\": \"" << std::dec << contact->rng2.get_value() << "\",\n";
             json_stream << "        \"" << contact->rng3.name << "\": \"" << std::dec << contact->rng3.get_value() << "\",\n";
-            json_stream << "        \"" << contact->ball_x_velo.name << "\": " << floatConverter(contact->ball_x_velo.get_value()) << ",\n";
-            json_stream << "        \"" << contact->ball_y_velo.name << "\": " << floatConverter(contact->ball_y_velo.get_value()) << ",\n";
-            json_stream << "        \"" << contact->ball_z_velo.name << "\": " << floatConverter(contact->ball_z_velo.get_value()) << ",\n";
-            json_stream << "        \"" << contact->ball_contact_x_pos.name << "\": " << floatConverter(contact->ball_contact_x_pos.get_value()) << ",\n";
-            json_stream << "        \"" << contact->ball_contact_z_pos.name << "\": " << floatConverter(contact->ball_contact_z_pos.get_value()) << ",\n";
-            json_stream << "        \"" << contact->ball_x_pos.name << "\": " << floatConverter(contact->ball_x_pos.get_value()) << ",\n";
-            json_stream << "        \"" << contact->ball_y_pos.name << "\": " << floatConverter(contact->ball_y_pos.get_value()) << ",\n";
-            json_stream << "        \"" << contact->ball_z_pos.name << "\": " << floatConverter(contact->ball_z_pos.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_x_velo.name << "\": " << jsonNumber(contact->ball_x_velo.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_y_velo.name << "\": " << jsonNumber(contact->ball_y_velo.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_z_velo.name << "\": " << jsonNumber(contact->ball_z_velo.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_contact_x_pos.name << "\": " << jsonNumber(contact->ball_contact_x_pos.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_contact_z_pos.name << "\": " << jsonNumber(contact->ball_contact_z_pos.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_x_pos.name << "\": " << jsonNumber(contact->ball_x_pos.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_y_pos.name << "\": " << jsonNumber(contact->ball_y_pos.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_z_pos.name << "\": " << jsonNumber(contact->ball_z_pos.get_value()) << ",\n";
             json_stream << "        \"" << contact->ball_hang_time.name << "\": " << std::dec << contact->ball_hang_time.get_value() << ",\n";
-            json_stream << "        \"" << contact->ball_max_height.name << "\": " << floatConverter(contact->ball_max_height.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_max_height.name << "\": " << jsonNumber(contact->ball_max_height.get_value()) << ",\n";
             json_stream << "        \"Contact Result - Primary\": "         << decode("PrimaryContactResult", contact->primary_contact_result, inDecode) << ",\n";
             json_stream << "        \"Contact Result - Secondary\": "       << decode("SecondaryContactResult", contact->secondary_contact_result, inDecode);
 
@@ -1783,9 +1783,9 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
                 json_stream << "          \"Fielder Jump\": "            << std::to_string(fielder->fielder_jump) << ",\n";
                 json_stream << "          \"Fielder Swap\": "            << std::to_string(fielder->fielder_swapped_for_batter) << ",\n";
                 json_stream << "          \"Fielder Manual Selected\": " << decode("ManualSelect", fielder->fielder_manual_select_arg, inDecode) << ",\n";
-                json_stream << "          \"Fielder Position - X\": "    << floatConverter(fielder->fielder_x_pos) << ",\n";
-                json_stream << "          \"Fielder Position - Y\": "    << floatConverter(fielder->fielder_y_pos) << ",\n";
-                json_stream << "          \"Fielder Position - Z\": "    << floatConverter(fielder->fielder_z_pos) << ",\n";
+                json_stream << "          \"Fielder Position - X\": "    << jsonNumber(fielder->fielder_x_pos) << ",\n";
+                json_stream << "          \"Fielder Position - Y\": "    << jsonNumber(fielder->fielder_y_pos) << ",\n";
+                json_stream << "          \"Fielder Position - Z\": "    << jsonNumber(fielder->fielder_z_pos) << ",\n";
                 json_stream << "          \"Fielder Bobble\": "          << decode("Bobble", fielder->bobble, inDecode) << "\n";
                 json_stream << "        }\n";
             }

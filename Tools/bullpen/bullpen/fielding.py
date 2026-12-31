@@ -483,6 +483,9 @@ class GoodFielder:
       [1.2, 0.5, -0.2] over the first base stands. No fielder throws a ball away by themself; this
       is how to see what the game does when one leaves the field.
 
+    - With lost, the selected fielder's position turns to nan that many frames after contact. The game
+      does this by itself about once in 3,600 random plays; this makes it certain.
+
     One frame after contact it also records pyrio's plan for every position
     (pyrio.geometry.find_catch on the same flight), to compare with what happened.
     """
@@ -495,7 +498,7 @@ class GoodFielder:
     def __init__(self, port: int, *, throw_to: str | None = "FIRST", sprint: bool = True,
                  hold_until: "Callable[[Bullpen, Frame], bool] | None" = None,
                  hold_stick: tuple[float, float] | None = None, select: str | None = None, select_at: int = 20,
-                 wall_jump: bool = False, wild: list[float] | None = None):
+                 wall_jump: bool = False, wild: list[float] | None = None, lost: int | None = None):
         if throw_to not in (None, "FIRST", "SECOND", "THIRD", "HOME"):
             raise BullpenError(f"throw_to is FIRST, SECOND, THIRD, HOME or None, not {throw_to}")
         self.port = port
@@ -506,6 +509,7 @@ class GoodFielder:
         self.select, self.select_at = select, select_at
         self.wall_jump = wall_jump
         self.wild = wild
+        self.lost = lost
         self.log = FieldingLog()
         self._path: list[tuple[float, float, float]] = []
         self._plans: dict[int, CatchPlan] = {}
@@ -572,6 +576,12 @@ class GoodFielder:
             self._path.append(tuple(ball.pos))
         if t == 1 and frame.fielders:
             self._plan(pen, frame)
+        if self.lost is not None and frame.frame >= self.lost:
+            selected = pen.read(SELECTED_FIELDER, type="s16")
+            if selected >= 0:
+                for offset in (0, 8):   # pos.x and pos.z
+                    pen.write(G_FIELDERS + selected * FIELDER_SIZE + offset, 0x7FC00000, 4)
+                self.lost = None
         if self.wild and ball.state == "THROWN":
             for i, v in enumerate(self.wild):
                 pen.write(BALL_VELOCITY + 4 * i, v, type="f32")

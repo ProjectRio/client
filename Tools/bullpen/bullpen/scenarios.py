@@ -237,12 +237,30 @@ SCENARIOS: list[Scenario] = [
                      "about": "The Manual Fielder Select code players have now numbers its buttons differently, so "
                               "R is recorded as Pitcher, Y as Catcher and X as Closest to Ball"}]),
 
+    # Diddy's pitches pass the mound a frame later than most, so the byte that says the ball is in flight is 2, not 1
+    Scenario("double_ball", "pitches from the middle of the mound: only the straight one is a DB",
+             both(dict(_ONE_OUT_EMPTY, balls=0, strikes=0,
+                       roster_home=["Mario", "Luigi", "Peach", "Daisy", "Yoshi", "Birdo", "Wario", "Waluigi", "Diddy"]),
+                  [{"do": "at_bat", "pitch": "curve"}, {"do": "at_bat", "pitch": "curve", "curve": "left"},
+                   {"do": "at_bat", "pitch": "curve", "curve": "right"}]),
+             [{"event": {"Event Num": 0, "Pitch/DB": 1}},
+              {"event": {"Event Num": 1, "Pitch/Ball Position - Strikezone": {"<=": -1}}},
+              {"event": {"Event Num": 2, "Pitch/Ball Position - Strikezone": {">=": 1}}}], ["at-bat"]),
+
+    # nan isn't JSON, so a tracker that writes it loses the whole game's file
+    Scenario("lost_fielder", "a fielder whose position the game has lost (nan) catches a fly ball",
+             both(_ONE_OUT_EMPTY, [_placed(0x400, 300, 130, field={"lost": 15})]),
+             [{"event": {"Result of AB": "Caught", "Pitch/Contact/First Fielder/Fielder Position - X": None,
+                         "Pitch/Contact/First Fielder/Fielder Position - Z": None}}],
+             ["fielding"]),
+
     # A fly ball just over reach at the wall in right, where Mario plays
     Scenario("wall_jump", "the right fielder jumps off the wall and catches a fly ball",
              both(dict(_ONE_OUT_EMPTY, roster_home=["Bowser", "Bowser Jr", "Wario", "Waluigi", "Boo", "Mario", "Luigi",
                                                     "Toadette", "Magikoopa(B)"]),
                   [_placed(0x280, 360, 160, field={"wall_jump": True})]),
-             [{"event": {"Result of AB": "Caught", "Pitch/Contact/First Fielder/Fielder Action": "Walljump"}}],
+             [{"event": {"Result of AB": "Caught", "Pitch/Contact/First Fielder/Fielder Action": "Walljump",
+                         "Pitch/Contact/First Fielder/Fielder Position - Y": {">=": 1}}}],
              ["fielding"]),
 
     # A throw that leaves the field: the game gives everyone two bases from where they were at the throw

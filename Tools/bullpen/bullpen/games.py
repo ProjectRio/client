@@ -283,12 +283,18 @@ def _ended_early(stat) -> bool:
 CHECKS = {"walk_off": _walk_off, "extra_innings": _extra_innings, "ended_early": _ended_early}
 
 
+_NOT_A_NUMBER = re.compile(r'(?<=": )-?(?:nan|inf)(?:\(\w+\))?(?=[,\s])')
+
+
 def decoded_stat_file(writes: list[capture.Write]) -> Any:
     """The game's decoded stat file (the quit or crash file's if it only has that)."""
     for prefix in ("decoded.", "quit.decode.", "crash.decode."):
         stats = [w for w in writes if w.group == "stat" and w.name.startswith(prefix)]
         if stats:
-            return jsondiff.parse(stats[-1].text)[0]
+            # A file with nan in it isn't JSON, which the answer key reports, but the play can still be checked
+            text = stats[-1].text
+            stat, error = jsondiff.parse(text)
+            return jsondiff.parse(_NOT_A_NUMBER.sub("null", text))[0] if error else stat
     return None
 
 

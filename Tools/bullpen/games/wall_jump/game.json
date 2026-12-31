@@ -22,7 +22,10 @@
     {
       "event": {
         "Result of AB": "Caught",
-        "Pitch/Contact/First Fielder/Fielder Action": "Walljump"
+        "Pitch/Contact/First Fielder/Fielder Action": "Walljump",
+        "Pitch/Contact/First Fielder/Fielder Position - Y": {
+          ">=": 1
+        }
       }
     }
   ],

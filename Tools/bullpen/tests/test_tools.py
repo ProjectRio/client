@@ -30,6 +30,40 @@ class UnreadableStatFile(unittest.TestCase):
         self.assertEqual([(p.rule, '"Fielder Position - X": nan' in p.message) for p in problems], [("json", True)])
 
 
+class LostFielder(unittest.TestCase):
+    """A number the tracker wrote as nan: the file is wrong, but the play in it can still be told."""
+    TEXT = '{"Events": [{"Result of AB": "Caught", "X": %s, "Name": "nan, inf"}]}'
+
+    def missed(self, number):
+        expect = [{"event": {"Result of AB": "Caught", "X": None, "Name": "nan, inf"}}]
+        return games.check_expectations(game(expect=expect), [write("stat", "decoded.x.json", self.TEXT % number)])
+
+    def test_the_play_is_still_seen(self):
+        for number in ("nan", "-nan(ind)", "inf", "null"):
+            self.assertEqual(self.missed(number), [], number)
+
+    def test_a_number_is_not_lost(self):
+        self.assertEqual(len(self.missed("1.5")), 1)
+
+
+class StraightDownTheMiddle(unittest.TestCase):
+    def problems(self, **pitch):
+        runner = {"Out Type": "None", "Runner Result Base": 0, "Runner Initial Base": 0, "Steal": "None",
+                  "Out Location": 0}
+        event = {"Event Num": 0, "Result of AB": "None", "RBI": 0, "Outs": 0, "Balls": 0, "Strikes": 0,
+                 "Num Outs During Play": 0, "Runner Batter": runner,
+                 "Pitch": {"DB": 1, "Star Pitch": 0, "Ball Position - Strikezone": 0.01, **pitch}}
+        return [p.rule for p in answer_key.check_event(event)]
+
+    def test_a_db_that_curved_is_wrong(self):
+        self.assertEqual(self.problems(**{"Ball Position - Strikezone": -2.1}), ["db"])
+
+    def test_these_are_not(self):
+        self.assertEqual(self.problems(), [])
+        for pitch in ({"DB": 0}, {"Star Pitch": 1}, {"Contact": {}}):
+            self.assertNotIn("db", self.problems(**{"Ball Position - Strikezone": -2.1, **pitch}))
+
+
 class KnownBugs(unittest.TestCase):
     KNOWN = [{"rule": "score", "about": "a bug", "random": r"^score: .*\| pickoff"},
              {"rule": "web", "about": "a site bug"}]

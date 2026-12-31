@@ -1,0 +1,48 @@
+{
+  "about": "pitches from the middle of the mound: only the straight one is a DB",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "curve": "left"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "curve": "right"
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Event Num": 0,
+        "Pitch/DB": 1
+      }
+    },
+    {
+      "event": {
+        "Event Num": 1,
+        "Pitch/Ball Position - Strikezone": {
+          "<=": -1
+        }
+      }
+    },
+    {
+      "event": {
+        "Event Num": 2,
+        "Pitch/Ball Position - Strikezone": {
+          ">=": 1
+        }
+      }
+    }
+  ],
+  "categories": [
+    "at-bat"
+  ],
+  "made_by": {}
+}

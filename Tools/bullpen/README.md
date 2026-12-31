@@ -590,6 +590,8 @@ a runner who reaches the fielder holding the ball is tagged out.
 **Rare plays.** `GoodFielder` can also be told to:
 - `wall_jump=True`: catch a ball at the wall by jumping off it, for a character who can;
 - `select="R"`: hold a Manual Fielder Select button after contact, with that code on;
+- `lost=15`: 15 frames after contact, the selected fielder's position turns to nan. The game does this
+  by itself about once in 3,600 random plays.
 - `wild=[1.2, 0.5, -0.2]`: throw the ball away at that velocity. Fielders don't do this by
   themselves, so it writes the ball's velocity; what follows is the game's own doing.
 

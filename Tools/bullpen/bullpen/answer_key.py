@@ -168,6 +168,12 @@ def check_event(event: dict) -> list[Problem]:
     if "Pitch" not in event and (batter["Out Type"] != "None" or batter["Runner Result Base"] != 0):
         bad("pickoff", f"nobody pitched, but the batter has out type {batter['Out Type']} and result base "
                        f"{batter['Runner Result Base']}")
+    # A pitch thrown straight down the middle crosses the plate there. Only one that got past the batter says
+    # where it crossed (a hit one keeps the last pitch's place), and some star pitches swerve by themselves
+    pitch = event.get("Pitch", {})
+    if pitch.get("DB") == 1 and "Contact" not in pitch and not pitch.get("Star Pitch") \
+            and event["Result of AB"] != "Walk (HBP)" and abs(pitch["Ball Position - Strikezone"]) > 0.2:
+        bad("db", f"a DB crossed the plate {pitch['Ball Position - Strikezone']} from the middle")
     return problems
 
 

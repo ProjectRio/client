@@ -284,6 +284,10 @@ def run_game(game: games.Game, labels: list[tuple[str, Path]], out_dir: Path, op
         known = problems if label == base_label else [p for p in problems if p in wrong.get(base_label, [])]
         rep.known_wrong[label] = known
         rep.run_problems[label] += [f"answer key: {p}" for p in problems if p not in known]
+    if len(labels) > 1 and base_label in rep.run_problems:   # as for the answer key: the base may be what's wrong
+        broken = [p for p in rep.run_problems[base_label] if ": not JSON: " in p]
+        rep.known_wrong[base_label] = broken + rep.known_wrong[base_label]
+        rep.run_problems[base_label] = [p for p in rep.run_problems[base_label] if p not in broken]
     if base_label in writes:
         locate, rep.event_tags, rep.event_summary = situations.for_run(writes[base_label])
         for label, w in writes.items():
