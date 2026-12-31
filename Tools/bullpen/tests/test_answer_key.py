@@ -27,6 +27,9 @@ def event(num, batter, result, outs, during, runners, balls=0, strikes=0, away=0
     return e
 
 
+POSITIONS = ("P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF")
+
+
 def right_stat():
     """A single, a two-run homer after a strike, then a strikeout."""
     events = [
@@ -38,6 +41,8 @@ def right_stat():
     ]
     stat = {"Events": events, "Away Score": 2, "Home Score": 0, "Quitter Team": "None",
             "Character Game Stats": {}}
+    for e in events:
+        e["Catcher Roster Loc"] = 1
     sums = answer_key.box_score(events)
     for side, team in ((0, "Away"), (1, "Home")):
         for roster in range(9):
@@ -46,6 +51,10 @@ def right_stat():
                 "CharID": "Mario",
                 "Defensive Stats": {n: mine.get(n, 0) for n in answer_key.PITCHING},
                 "Offensive Stats": {n.strip(): mine.get(n, 0) for n in answer_key.BATTING}}
+            seen = {} if side == 0 else {"Batters Per Position": 3, "Batter Outs Per Position": 1}
+            for name in ("Batters Per Position", "Batter Outs Per Position"):
+                stat["Character Game Stats"][f"{team} Roster {roster}"]["Defensive Stats"][name] = \
+                    [{POSITIONS[roster]: seen[name]}] if name in seen else []
     return stat
 
 
@@ -56,6 +65,25 @@ def right_log():
                           {"inning": 1, "roster": 1, "result": "HR", "rbi": 2},
                           {"inning": 1, "roster": 2, "result": "Strikeout", "rbi": 0}], 2),
             "home": side([], 0xFFFF)}
+
+
+class Positions(unittest.TestCase):
+    def test_batters_and_outs_by_position(self):
+        """The game's last batter counts, and a fielder has to be where the events say."""
+        def seen(s, roster): return s["Character Game Stats"][f"Home Roster {roster}"]["Defensive Stats"]
+        def last_batter_missed(s):
+            for roster, position in enumerate(POSITIONS):
+                seen(s, roster)["Batters Per Position"] = [{position: 2}]
+        def split_between_two(s): seen(s, 3)["Batters Per Position"] = [{"2B": 2, "SS": 1}]
+        def pitcher_and_catcher_swapped(s):
+            seen(s, 0)["Batters Per Position"], seen(s, 1)["Batters Per Position"] = [{"C": 3}], [{"P": 3}]
+        def lost_out(s): seen(s, 8)["Batter Outs Per Position"] = []
+        for change, rule in ((last_batter_missed, "Batters"), (split_between_two, "Batters"),
+                             (pitcher_and_catcher_swapped, "Batters"), (lost_out, "Batter Outs")):
+            with self.subTest(change.__name__):
+                stat = right_stat()
+                change(stat)
+                self.assertEqual({p.rule for p in answer_key.check(stat)}, {f"positions/{rule} Per Position"})
 
 
 class AnswerKey(unittest.TestCase):

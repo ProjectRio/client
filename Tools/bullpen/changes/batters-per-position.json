@@ -1,0 +1,19 @@
+{
+  "name": "Batters Per Position counts the game's last batter",
+  "why": "The tracker counted a finished at-bat for the fielders when the game started preparing the next one. After the game's last at-bat there is no next one, so its batter was never counted. It now counts the batter when the play is over, together with the outs, so the HUD file written after each at-bat has the batter too.",
+  "changes": [
+    {"path": "*:*Roster ?/Defensive Stats/Batters Per Position*", "kinds": ["changed", "added"]}
+  ],
+  "must_change": [
+    {"game": "batters_by_position", "path": "stat/decoded.*:Character Game Stats/Away Roster 2/Defensive Stats/Batters Per Position/0/P", "kinds": ["changed"], "why": "the pitcher who came in during the first at-bat also faced the game's last batter: 2, was 1"},
+    {"game": "walk_off_walk", "path": "stat/decoded.*:Character Game Stats/Away Roster ?/Defensive Stats/Batters Per Position*", "kinds": ["added"], "why": "the only batter of the game: 1, was missing"},
+    {"game": "reset_in_replay", "path": "stat/*:Character Game Stats/Home Roster ?/Defensive Stats/Batters Per Position*", "kinds": ["added"], "why": "the home run is kept when the console is reset during its replay, and now its batter is too"},
+    {"game": "mercy", "path": "web/populate_db:Character Game Stats/Away Roster ?/Defensive Stats/Batters Per Position*", "kinds": ["changed"], "why": "the home run that ends the game counts in what Rio Web gets"},
+    {"game": "batters_by_position", "path": "hud/decoded.hud.json:Away Roster ?/Defensive Stats/Batters Per Position*", "kinds": ["added", "changed"], "why": "the HUD after an at-bat includes its batter"}
+  ],
+  "release_notes": [
+    "- `Batters Per Position` now counts the game's last batter. Before, every fielder on the team in the field when the game ended was one batter short. For each fielder, the counts now add up to the at-bats that ended while their team was in the field.",
+    "  - To correct finished games from older versions, add 1 for each fielder on the team in the field at the end of the game, at the position they were playing, if the last event's `Result of AB` isn't `None`. A game that was quit usually doesn't need it.",
+    "- In the HUD file written after an at-bat (`Event Num` ending in `b`), `Batters Per Position` now includes that at-bat's batter, as `Batters Faced` and `Batter Outs Per Position` already did. Before, it was one behind until the next at-bat."
+  ]
+}

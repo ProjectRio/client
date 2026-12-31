@@ -255,6 +255,24 @@ SCENARIOS: list[Scenario] = [
                         [{"check": "ended_early"}], tries=5),
              [{"check": "ended_early"}], ["game-flow"]),
 
+    # What each fielder's batters by position could miss or count twice: a swap during the at bat, an inning
+    # that ends on a pickoff so its batter leads off the next, and a last batter with nobody after them
+    Scenario("batters_by_position", "a swap mid at bat, a pickoff for the third out, and the same batter up again next inning",
+             both(dict(innings_selected=3, inning=2, half="bottom", outs=1, runners="2"),
+                  [{"do": "at_bat", "pitch": "perfect"}, {"do": "at_bat", "pitch": "perfect", "swap": "UP"},
+                   {"do": "at_bat", "pitch": "perfect"},
+                   {"do": "at_bat", "pickoff": "SECOND", "steal": True,
+                    "field": {"inputs": [[45, ["A"], [0, 128]], [50, []]]}},
+                   *[_placed(0x4C0, -20, 90, field={"throw_to": "FIRST"})] * 3,
+                   _placed(0x400, 400, 250)]),
+             [{"event": {"Event Num": 2, "Result of AB": "Strikeout"}},
+              {"event": {"Event Num": 3, "Outs": 2, "Result of AB": "None", "Runner 2B/Out Type": "Tag"}},
+              {"event": {"Event Num": 7, "Half Inning": 1, "Result of AB": "HR"}}], ["game-flow", "fielding", "pause"]),
+    Scenario("walk_off_walk", "a bases loaded walk wins the game",
+             both(dict(innings_selected=3, inning=3, half="bottom", outs=0, balls=3, runners="1,2,3"),
+                  [{"do": "at_bat", "pitch": "curve", "curve": "left"}]),
+             [{"event": {"Result of AB": "Walk (BB)", "RBI": 1}}, {"game": {"Home Score": 1}}], ["game-flow"]),
+
     # On contact a runner drifts off the base, and one who's off it when the ball is caught has to go
     # back first. So: stop, back to third, and go once it's caught
     Scenario("sac_fly", "a runner tags up on a fly to center and scores from third",

@@ -382,6 +382,36 @@ BATTING = ("At Bats", "Hits", "RBI", "Singles ", "Doubles ", "Triples ", "Homeru
            "Successful Bunts ", "Sac Flys ", "Strikeouts ", "Walks (4 Balls) ", "Walks (Hit) ")
 
 
+def check_positions(stat: dict) -> list[Problem]:
+    """The batters and outs each fielder saw at each position against the events. Those only name the
+    pitcher and catcher, so the other seven are checked by their totals."""
+    problems = []
+    for side, team in ((0, "Away"), (1, "Home")):
+        events = [e for e in stat["Events"] if _pitcher_side(e) == side]
+        finished = [e for e in events if e["Result of AB"] != "None"]
+        outs = sum(e["Num Outs During Play"] for e in events)
+
+        def seen(name: str, want: int) -> list[Counter]:
+            """Each fielder's counts, after checking that everyone and every position saw them all."""
+            counts = [sum(map(Counter, stat["Character Game Stats"][f"{team} Roster {r}"]["Defensive Stats"][name]),
+                          Counter()) for r in range(9)]
+            wrong = {f"{team} {r}": n for r, c in enumerate(counts) if (n := sum(c.values())) != want}
+            wrong = wrong or {f"{team} {position}": n for position, n in sum(counts, Counter()).items() if n != want}
+            if wrong:
+                problems.append(Problem(f"positions/{name}", f"the events have {want}, but " +
+                                        ", ".join(f"{who} has {n}" for who, n in wrong.items())))
+            return counts
+
+        seen("Batter Outs Per Position", outs)
+        batters = seen("Batters Per Position", len(finished))
+        for position, key in (("P", "Pitcher Roster Loc"), ("C", "Catcher Roster Loc")):
+            want, mine = Counter(e[key] for e in finished), {r: c[position] for r, c in enumerate(batters) if c[position]}
+            if mine != want and sum(mine.values()) == len(finished):
+                problems.append(Problem("positions/Batters Per Position", f"{team} {position} by roster spot is "
+                                        f"{mine}, but the events have {dict(want)}"))
+    return problems
+
+
 def memory_gone(stat: dict) -> bool:
     """The console was reset, so the game's score and totals were already wiped when the tracker read
     them for the stat file: pitches were thrown, but the game counts none."""
@@ -460,6 +490,7 @@ def check(stat: dict, log: dict | None = None) -> list[Problem]:
     problems += check_swaps(events)
     problems += check_swings(events)
     problems += [] if gone else check_box_score(stat)
+    problems += check_positions(stat)   # the tracker counts these itself, so a reset leaves them
     if log is not None:
         problems += check_game_log(stat, log)
     return problems

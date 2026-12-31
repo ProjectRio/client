@@ -1248,7 +1248,7 @@ public:
 
         void incrementBattersForPosition(){
             for (u8 roster=0; roster < cRosterSize; ++roster){
-                //Increment the number of batter outs this player has seen at this position
+                //Increment the number of batters this player has seen at this position
                 ++fielder_map[roster].batter_count_by_position[fielder_map[roster].current_pos];
                 // std::cout << " incrementBattersForPosition: " << std::to_string(fielder_map[roster].batter_count_by_position[fielder_map[roster].current_pos]);
             }
