@@ -110,10 +110,9 @@ struct BootParameters
     std::string path;
     std::unique_ptr<DiscIO::VolumeDisc> volume;
     std::vector<std::string> auto_disc_change_paths;
-    // Set if the disc was already hashed for this boot. Otherwise BootManager hashes it.
+    // Set if the disc's hash is already known, from this boot or saved from an earlier check.
+    // Otherwise BootManager hashes it if a game mode is on.
     std::optional<DiscIO::RioGameHash> rio_game_hash = std::nullopt;
-    // Set if that hash was saved earlier, which is only good enough when no game mode is on.
-    bool rio_game_hash_is_saved = false;
   };
 
   struct Executable

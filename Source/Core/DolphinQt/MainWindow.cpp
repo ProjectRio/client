@@ -1223,15 +1223,12 @@ bool MainWindow::CheckRioGame(BootParameters* parameters, std::string* error)
   // The other players are starting the game too, so netplay can't be cancelled
   const bool is_netplay = parameters->boot_session_data.GetNetplaySettings() != nullptr;
 
-  // Without a game mode nothing is blocked or uploaded, so a saved result will do
-  if (!Core::GetActiveTagSet(is_netplay).has_value())
+  // Hashing the game takes too long on a hard drive to do it on every boot, so only do it if the
+  // file is new or its size or modified time changed. Faking those can fool this, which is accepted.
+  if (const auto saved_hash = game_list_model.GetSavedRioGameHash(disc->path))
   {
-    if (const auto saved_hash = game_list_model.GetSavedRioGameHash(disc->path))
-    {
-      disc->rio_game_hash = saved_hash;
-      disc->rio_game_hash_is_saved = true;
-      return is_allowed();
-    }
+    disc->rio_game_hash = saved_hash;
+    return is_allowed();
   }
 
   constexpr int PROGRESS_STEPS = 1000;

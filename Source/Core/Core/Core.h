@@ -292,11 +292,11 @@ bool GameSupportsTagSets();
 // The hash of the running copy of Mario Superstar Baseball. This is empty when the hash wouldn't
 // describe what's running: the disc couldn't be read, was swapped after booting or has Riivolution
 // patches, or it's another game.
-// checked_on_boot is false if the hash was saved earlier, instead of calculated for this boot.
-void SetRunningGameHash(std::optional<DiscIO::RioGameHash> hash, bool checked_on_boot = true);
+// had_game_mode is whether a game mode was on when the game booted.
+void SetRunningGameHash(std::optional<DiscIO::RioGameHash> hash, bool had_game_mode = true);
 std::optional<DiscIO::RioGameHash> GetRunningGameHash();
 // Games are only submitted to Rio Web when this is true.
-// False if the hash was saved earlier, so that a game mode picked after booting doesn't count.
+// False if no game mode was on when booting, so that one picked afterwards doesn't count.
 bool IsRunningOriginalGame();
 
 static const u32 aRelState = 0x800E877C;
