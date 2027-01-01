@@ -77,6 +77,7 @@ There are two halves:
 | `cpu_check.py`, `captain_check.py` | Play Quick Matches with the CPU's levels, and with teams that have no captain, through to the stat file and Fast Reset |
 | `boot_check.py` | Checks Fast Reset boots against their HUD: who controls each side, the batter, the pitcher and every fielder. Also that all seven stadiums load, and runners don't come back |
 | `compare.py` | Plays the kept games on two builds and reports every difference in the stat tracker's output |
+| `saved.py`, `digests.py` | The base build's earlier runs, for `compare` to use again while nothing behind them has changed |
 | `capture.py` | Reads what `--bullpen-capture` kept: each stat file, HUD and Rio Web write, in order |
 | `jsondiff.py` | Compares two JSON outputs, key order included, with the fields that change every run masked |
 | `games.py` | The kept games in [games/](games/): their HUDs, plans and expectations |
@@ -699,7 +700,8 @@ It exits 1 on an unexpected difference. It also exits 1 on a game whose expectat
 - **Intended changes.** A change manifest, `--changes <file>`, lists the changes the work means to make (below). `--allow "<output>:<path>"` accepts one change without a manifest, e.g. `--allow "*:Format Version"` for a key added at the top of every output, or `--allow "stat/decoded.*:Events/*/Pitch/Spin"`.
 - **Check the check.** `--binary base=<build> --repeat 2` plays each game twice on one build: any difference means the runs aren't deterministic. A build with a deliberate change (a reordered key, a changed value) must fail.
 - `--only <game>` plays just that game. `--recheck` compares the captures already in `--out` again, without playing.
-- **The base build.** (`python -m bullpen.test --base <build>` runs this comparison along with the tests.) Build the commit before the change and copy the binary aside (on Windows, next to `Sys` in `Binary\x64`), then build the change. Both builds need this capture code, so the base must include Bullpen.
+- **Saved runs.** The base's runs are kept in `bullpen-saved/`, for the last three builds used, and used again while nothing that went into them has changed: the build, the disc, its shipped Gecko codes, pyrio, Bullpen's code that plays games and the game's own inputs. So a second comparison with the same base plays about half as much. The new build is always played, and every check runs on both. The report says how many were reused, and `--fresh-base` plays them all.
+- **The base build.** (`python -m bullpen.test --base <build>` runs this comparison along with the tests.) Build the commit before the change and copy the binary aside (on Windows, to `DolphinNoGUI-base.exe` next to `Sys` in `Binary\x64`: Windows Firewall asks about every new name), then build the change. Both builds need this capture code, so the base must include Bullpen.
 
 ### Change manifests
 

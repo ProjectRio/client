@@ -44,7 +44,7 @@ BULLPEN = "Tools/bullpen/"
 TESTS = tuple(BULLPEN + p for p in (
     "tests", "games", "changes", "codes", "inventory.json", "bullpen/*_check.py", "bullpen/answer_key.py",
     "bullpen/capture.py", "bullpen/changes.py", "bullpen/compare.py", "bullpen/games.py", "bullpen/jsondiff.py",
-    "bullpen/quick_match.py", "bullpen/replay.py", "bullpen/test.py")) + ("Source/UnitTests",)
+    "bullpen/digests.py", "bullpen/quick_match.py", "bullpen/replay.py", "bullpen/saved.py", "bullpen/test.py")) + ("Source/UnitTests",)
 SHOWN = 20      # failures named for each check, and added tests named
 
 

@@ -23,6 +23,8 @@ to paste into a pull request, report.json, and bullpen-report.zip of the three t
   --all-games                 with --changes, every game; otherwise a manifest's categories choose
                               the games, once the games have categories
   --recheck                   compare the captures already in --out, without playing anything
+  --fresh-base                play every game on the base too. Otherwise its earlier runs are used
+                              again, as long as nothing that went into them has changed (saved.py)
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ from pathlib import Path
 
 from . import answer_key, capture, changes, games, jsondiff, report, situations
 from .client import BullpenError
+from .saved import SavedRuns
 
 
 @dataclass
@@ -250,13 +253,17 @@ def game_categories(game: games.Game) -> list[str]:
 
 
 def run_game(game: games.Game, labels: list[tuple[str, Path]], out_dir: Path, opts: Options,
-             play: bool = True) -> GameReport:
+             play: bool = True, saved: SavedRuns | None = None) -> GameReport:
     rep = GameReport(game.name, game.about,
                      categories=game_categories(game) or list(game.tracks))
     game_dir = out_dir / game.name
     if play:
+        def record(label: str, binary: Path) -> games.Run:
+            if saved and label == labels[0][0]:
+                return saved.record(game, game_dir, label)
+            return games.record(game, binary, game_dir, label)
         with ThreadPoolExecutor(len(labels)) as pool:
-            runs = list(pool.map(lambda lb: games.record(game, lb[1], game_dir, lb[0]), labels))
+            runs = list(pool.map(lambda lb: record(*lb), labels))
     else:
         runs = [games.Run(game.name, label, game_dir / label / "capture", game_dir / label / "user")
                 for label, _ in labels]
@@ -358,7 +365,7 @@ def print_report(rep: GameReport, base_label: str) -> None:
 def run(binaries: dict[str, Path], out_dir: Path, only: list[str] | None = None,
         opts: Options | None = None, repeat: int = 1, jobs: int | None = None,
         play: bool = True, games_dir: Path = games.GAMES_DIR,
-        command: list[str] | None = None, selection: str | None = None
+        command: list[str] | None = None, selection: str | None = None, fresh_base: bool = False
         ) -> tuple[dict[str, GameReport], dict]:
     """Plays (or rechecks) the games and writes the report (report.py). Returns each game's
     report and the run's report data, whose verdict says whether it passed."""
@@ -374,14 +381,17 @@ def run(binaries: dict[str, Path], out_dir: Path, only: list[str] | None = None,
     # Each emulator is single core: run several games at once, each on every build at the same time
     jobs = jobs or max(1, (os.cpu_count() or 2) // (2 * len(labels)))
     reports: dict[str, GameReport] = {}
+    # --repeat asks whether runs are the same each time, so it has to play them
+    saved = SavedRuns(labels[0][1]) if play and repeat == 1 and not fresh_base else None
     with ThreadPoolExecutor(jobs) as pool:
-        for rep in pool.map(lambda g: run_game(g, labels, out_dir, opts, play), todo):
+        for rep in pool.map(lambda g: run_game(g, labels, out_dir, opts, play, saved), todo):
             print_report(rep, labels[0][0])
             reports[rep.name] = rep
     data = report.build(reports, labels, opts, out_dir=out_dir, games_dir=Path(games_dir),
                         games_available=available, only=only, selection=selection,
                         seconds=time.time() - started,
-                        command=command or ["python", "-m", "bullpen.compare"], played=play)
+                        command=command or ["python", "-m", "bullpen.compare"], played=play,
+                        base_reused=saved.reused if saved else 0)
     paths = report.write(data, out_dir)
     bad = [r.name for r in reports.values() if not r.ok]
     v = data["verdict"]
@@ -389,6 +399,9 @@ def run(binaries: dict[str, Path], out_dir: Path, only: list[str] | None = None,
           + (f"; failing: {', '.join(bad)}" if bad else "") + ".")
     for line in v["why"]:
         print(f"  {line}")
+    if saved:
+        print(f"Base build: {saved.reused} games reused from earlier runs, {saved.played} played now "
+              "(--fresh-base plays them all)")
     print(f"Verdict: {v['level']}" + (f" ({v['partial']})" if v["partial"] else ""))
     print(f"Report: {paths['report.html']} (attach {paths['bullpen-report.zip'].name}, "
           f"paste {paths['report.md'].name} into the PR)")
@@ -411,6 +424,8 @@ def main(argv=None) -> int:
     ap.add_argument("--repeat", type=int, default=1)
     ap.add_argument("--jobs", type=int, help="games played at once (default: half the cores / builds)")
     ap.add_argument("--recheck", action="store_true")
+    ap.add_argument("--fresh-base", action="store_true",
+                    help="play every game on the base build, without its saved runs")
     a = ap.parse_args(argv)
     binaries = {}
     for b in a.binary:
@@ -446,7 +461,7 @@ def main(argv=None) -> int:
     opts = Options(allow=a.allow, strict=a.strict, ignore_frames=a.ignore_frames, manifest=manifest)
     command = ["python", "-m", "bullpen.compare", *(sys.argv[1:] if argv is None else argv)]
     _, data = run(binaries, a.out, only, opts, a.repeat, a.jobs, play=not a.recheck,
-                  games_dir=a.games, command=command, selection=selection)
+                  games_dir=a.games, command=command, selection=selection, fresh_base=a.fresh_base)
     return 0 if data["verdict"]["ok"] else 1
 
 

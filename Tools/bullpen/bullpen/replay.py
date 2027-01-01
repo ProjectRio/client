@@ -67,6 +67,9 @@ def run_tracker(folder: Path, binary: Path, out: Path) -> list[capture.Write]:
     """What a build's tracker writes for a recording."""
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
+    # A popup would wait for a click until the timeout. What it says still goes to the log
+    (out / "user" / "Config").mkdir(parents=True)
+    (out / "user" / "Config" / "Dolphin.ini").write_text("[Interface]\nUsePanicHandlers = False\n")
     args = [str(Path(binary).resolve()), "-u", str(out / "user"), "--bullpen-replay",
             str(folder / "tracker.rec"), "--bullpen-capture", str((out / "capture").resolve())]
     if (folder / "hud.json").exists():

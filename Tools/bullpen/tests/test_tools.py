@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bullpen import answer_key, capture, client, compare, cover, explore, games, shrink, summary, test, upload  # noqa: E402
+from bullpen import answer_key, capture, client, compare, cover, explore, games, saved, shrink, summary, test, upload  # noqa: E402
 
 
 def game(**fields):
@@ -160,6 +160,44 @@ class WhatChanged(unittest.TestCase):
         behind = {p.stem for p in test.code_behind("games")}
         self.assertLessEqual({"games", "play", "batting", "fielding", "client", "answer_key", "netplay"}, behind)
         self.assertFalse({"test", "upload", "explore"} & behind)
+
+    def test_a_run_of_the_base_is_used_again_until_something_behind_it_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            for name in ("build", "disc"):
+                (tmp / name).write_text(name)
+            (tmp / "a game").mkdir()
+            game = games.Game("a game", "", [{"do": "at_bat"}], folder=tmp / "a game")
+            played = []
+
+            def play(g, binary, out_dir, label):
+                run = games.Run(g.name, label, out_dir / label / "capture", out_dir / label / "user", 3.0)
+                run.capture_dir.mkdir(parents=True, exist_ok=True)
+                (run.capture_dir / "said").write_text("played")
+                played.append(g.name)
+                run.error = error
+                return run
+
+            def record():
+                runs = saved.SavedRuns(tmp / "build", tmp / "saved")
+                run = runs.record(game, tmp / "out", "base")
+                self.assertEqual((run.capture_dir / "said").read_text(), "played")
+                return runs.reused
+            with mock.patch.object(saved.games, "record", play), \
+                    mock.patch.object(saved.games, "check_expectations", return_value=[]), \
+                    mock.patch.object(saved, "_default_iso", return_value=tmp / "disc"), \
+                    mock.patch.object(games.Run, "writes", return_value=[]):
+                error = "it didn't start"
+                self.assertEqual([record(), record()], [0, 0])      # a failed run isn't kept
+                error = None
+                self.assertEqual([record(), record()], [0, 1])
+                game.plan.append({"do": "at_bat"})
+                self.assertEqual([record(), record()], [0, 1])
+                (tmp / "build").write_text("another build")
+                self.assertEqual([record(), record()], [0, 1])
+                with mock.patch.object(saved, "_play_code", return_value=["other code"]):
+                    self.assertEqual(record(), 0)
+            self.assertEqual(len(played), 6)
 
     def test_what_passed_is_remembered_until_it_changes(self):
         with tempfile.TemporaryDirectory() as tmp:
