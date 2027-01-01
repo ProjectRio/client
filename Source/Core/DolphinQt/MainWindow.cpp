@@ -1231,6 +1231,11 @@ bool MainWindow::CheckRioGame(BootParameters* parameters, std::string* error)
     return is_allowed();
   }
 
+  // Without a game mode nothing is blocked or uploaded, so don't make the player wait. The stat
+  // file's hashes are empty until the background check has saved a result.
+  if (!Core::GetActiveTagSet(is_netplay).has_value())
+    return is_allowed();
+
   constexpr int PROGRESS_STEPS = 1000;
   ParallelProgressDialog progress(
       tr("Checking that your copy of Mario Superstar Baseball is original..."),
