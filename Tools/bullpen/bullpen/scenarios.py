@@ -348,6 +348,15 @@ SCENARIOS: list[Scenario] = [
              both(dict(_WALK_OFF, runners="2,3"),
                   [_placed(0x2C0, 60, 150, field={"throw_to": "SECOND", "wild": _WILD})]),
              [{"event": {"Dead Ball Reason": "Ball Dead"}}, {"check": "walk_off"}], ["fielding", "baserunning"]),
+    Scenario("ground_rule_double_walk_off", "a ground-rule double with runners on second and third, and the run from "
+                                            "third wins the game",
+             both(dict(_WALK_OFF, runners="2,3", outs=0, balls=1, strikes=2, batter=8, stars=(4, 1), stadium=4,
+                       seed=140430, home_player="Bullpen2"),
+                  [{"do": "at_bat", "pitch": "charged star", "curve": "right", "field": {"throw_to": None},
+                    "swing": {"kind": "slap", "contact_frame": 6, "direction": "push", "aim": 100,
+                              "hit": [952, 251, 228]}}]),
+             [{"event": {"Dead Ball Reason": "Ground Rule Double", "RBI": 1}}, {"check": "walk_off"}],
+             ["at-bat", "baserunning"]),
     Scenario("ball_dead_steal", "the catcher throws the ball away on a double steal: the runner from second scores and "
                                 "the one from first gets third",
              both(dict(_ONE_OUT_EMPTY, runners="1,2"),

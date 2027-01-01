@@ -1102,10 +1102,13 @@ void StatTracker::logFinalResults(const Core::CPUThreadGuard& guard, Event& in_e
     }
     std::cout << "Num outs for play=" << std::to_string(num_outs) << "\n";
 
-    //A runner who touches home reads base 4 even if the third out means the run doesn't count (a force, a
-    //strikeout or a catch). Rio Web counts a play's runs from base 4, so give out only as many as the game
-    //added to the score, lead runner first as the game does, and put the rest back on their base
-    if (in_event.outs + num_outs >= 3){
+    //A runner who touches home reads base 4 even if the run doesn't count: the third out cancelled it (a
+    //force, a strikeout or a catch), or the winning run was already in. Rio Web counts a play's runs from
+    //base 4, so give out only as many as the game added to the score, lead runner first as the game does,
+    //and put the rest back on their base. Every runner's run counts on a home run
+    const bool game_won = PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1 &&
+        in_event.result_of_atbat != static_cast<u8>(AT_BAT_RESULT::HOME_RUN);
+    if (in_event.outs + num_outs >= 3 || game_won){
         int runs = in_event.runs_scored;
         for (std::optional<Runner>* runner : {&in_event.runner_3, &in_event.runner_2, &in_event.runner_1}){
             if (runner->has_value() && (*runner)->result_base == 4 && runs-- <= 0){

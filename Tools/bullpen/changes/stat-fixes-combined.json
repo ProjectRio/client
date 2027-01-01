@@ -197,14 +197,6 @@
     },
     {
       "game": "pickoff_walk_off_second_runner_home",
-      "path": "*:*Runner 2B/Runner Result Base",
-      "kinds": [
-        "changed"
-      ],
-      "why": "the runner got home, though too late to count"
-    },
-    {
-      "game": "pickoff_walk_off_second_runner_home",
       "path": "*:*Runner 3B/Steal",
       "kinds": [
         "changed"
@@ -293,6 +285,14 @@
     },
     {
       "game": "ball_dead_walk_off",
+      "path": "*:*Runner 2B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the run after the winning one doesn't count"
+    },
+    {
+      "game": "ground_rule_double_walk_off",
       "path": "*:*Runner 2B/Runner Result Base",
       "kinds": [
         "changed"

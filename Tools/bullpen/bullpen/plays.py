@@ -150,7 +150,6 @@ def _library() -> dict[str, Play]:
         ("pickoff_runner_goes", "the runner on first breaks as the pitcher throws over", _s("1"),
          {"do": "at_bat", "pickoff": "FIRST", "steal": True, "field": {"inputs": []}}),
         ("walk_off_single", "a hit wins the game with a runner on third", _s("3", **last), hit(0x400, 60, 170)),
-        ("walk_off_walk", "a bases loaded walk wins the game", _s("1,2,3", balls=3, **last), BALL),
         ("walk_off_home_run", "a home run wins the game", _s("1", **last), hit(0x400, 400, 250)),
     ]
     return {name: Play(name, about or name.replace("_", " "), [step], situation) for name, about, situation, step in rows}

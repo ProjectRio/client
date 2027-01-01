@@ -130,14 +130,6 @@ def _may_be_award(runner: dict) -> bool:
             runner["Runner Result Base"] == min(runner["Runner Initial Base"] + 2, HOME))
 
 
-def _home_too_late(event: dict, runner: dict) -> bool:
-    """Whether they got home after a runner ahead of them had won the game. The game counts nothing they did."""
-    ahead = sum(r["Runner Result Base"] == HOME and r["Runner Initial Base"] > runner["Runner Initial Base"]
-                for _, r in _runners(event))
-    return (runner["Runner Result Base"] == HOME and event["Half Inning"] == 1 and
-            event["Home Score"] <= event["Away Score"] < event["Home Score"] + ahead)
-
-
 def _left_on(event: dict) -> dict[int, int]:
     """Who stands on each base after the event, by base."""
     on = {}
@@ -212,7 +204,7 @@ def check_event(event: dict) -> list[Problem]:
         # The game credits a stolen base to each runner who ran to a later base on a pickoff, and to nobody
         # else (steal_pickoff_incrementSteal_runsStats). check_box_score judges what may be an award
         for key, r in _runners(event):
-            ran = _took_base(r) and not _home_too_late(event, r)
+            ran = _took_base(r)
             if key != "Runner Batter" and (r["Steal"] != "None") != ran and not _may_be_award(r):
                 bad("pickoff-steal", f"{key} went from {r['Runner Initial Base']} to {r['Runner Result Base']} "
                                      f"with steal {r['Steal']}")
@@ -222,10 +214,9 @@ def check_event(event: dict) -> list[Problem]:
     if foul != (reason == "Foul Ball"):
         bad("dead-ball", f"the ball is {'' if foul else 'not '}foul, but the dead ball reason is {reason}")
     if "Pitch" not in event and reason != "Ball Dead":
-        # Only a ball thrown out of play moves a runner two bases on a pickoff without a steal, or being too late
+        # Only a ball thrown out of play moves a runner two bases on a pickoff without a steal
         for key, r in _runners(event):
             if r["Out Type"] == "None" and r["Steal"] == "None" and key != "Runner Batter" and \
-                    not _home_too_late(event, r) and \
                     r["Runner Result Base"] >= min(r["Runner Initial Base"] + 2, HOME):
                 bad("dead-ball", f"{key} went from {r['Runner Initial Base']} to {r['Runner Result Base']} on a "
                                  f"pickoff with no steal, but the dead ball reason is {reason}")
@@ -438,6 +429,16 @@ def walked_off(stat: dict) -> bool:
         stat["Home Score"] > stat["Away Score"]
 
 
+def check_walk_off(stat: dict) -> list[Problem]:
+    """The winning run ends the game, so a runner who gets home after it hasn't scored."""
+    if not walked_off(stat):
+        return []
+    last = stat["Events"][-1]
+    runs, home = stat["Home Score"] - last["Home Score"], _scored(last)
+    return [] if runs == home else [Problem("walk-off", f"{home} runners are recorded as scoring, but the last play "
+                                                        f"scored {runs}", last["Event Num"])]
+
+
 def check_box_score(stat: dict) -> list[Problem]:
     """The events' sums against the totals the game keeps for each player."""
     problems = []
@@ -472,7 +473,7 @@ def check_box_score(stat: dict) -> list[Problem]:
                 on_pitches[who] += r["Steal"] != "None" or ("Contact" not in e["Pitch"] and _took_base(r))
             else:
                 stolen[who] += r["Steal"] != "None" and _took_base(r)
-                awarded[who] += _may_be_award(r) and not _home_too_late(e, r)
+                awarded[who] += _may_be_award(r)
     for who in stolen:
         side, roster = who
         if not stolen[who] and not awarded[who]:
@@ -494,7 +495,7 @@ def check(stat: dict, log: dict | None = None) -> list[Problem]:
     problems += check_sequence(events, None if gone else stat)
     problems += check_swaps(events)
     problems += check_swings(events)
-    problems += [] if gone else check_box_score(stat)
+    problems += [] if gone else check_walk_off(stat) + check_box_score(stat)
     problems += check_positions(stat)   # the tracker counts these itself, so a reset leaves them
     if log is not None:
         problems += check_game_log(stat, log)

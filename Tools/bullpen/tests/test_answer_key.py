@@ -194,16 +194,17 @@ class AnswerKey(unittest.TestCase):
         self.assertFalse(on(1))
         self.assertTrue(on(0))
 
-    def test_a_runner_home_after_the_winning_run_on_a_pickoff_stole_nothing(self):
-        def on(steal, home=0, half=1):
-            first, second = {**runner(0, 3, 4), "Steal": "Normal"}, {**runner(1, 2, 4), "Steal": steal}
-            e = event(0, 2, "None", 2, 0, {"Runner Batter": runner(2, 0, 0), "Runner 3B": first, "Runner 2B": second})
-            del e["Pitch"]
-            e.update({"Half Inning": half, "Home Score": home, "Away Score": 0})
-            return "pickoff-steal" in {p.rule for p in answer_key.check_event(e)}
-        self.assertFalse(on("None"))
-        self.assertTrue(on("Normal"))
-        self.assertFalse(on("Normal", half=0))
+    def test_only_runs_that_count_are_recorded_as_scoring_on_a_walk_off(self):
+        def on(second_runner_ends, score=1, quitter="None"):
+            e = event(0, 3, "Single", 1, 0, {"Runner Batter": runner(3, 0, 1), "Runner 2B": runner(1, 2, second_runner_ends),
+                                             "Runner 3B": runner(0, 3, 4)}, rbi=1)
+            e["Half Inning"] = 1
+            stat = {"Events": [e], "Home Score": score, "Away Score": 0, "Quitter Team": quitter}
+            return [p.rule for p in answer_key.check_walk_off(stat)]
+        self.assertEqual(on(2), [])
+        self.assertEqual(on(4), ["walk-off"])
+        self.assertEqual(on(4, score=2), [])
+        self.assertEqual(on(4, quitter="Home"), [])
 
     def test_the_games_log_catches_a_result_the_totals_agree_on(self):
         log = right_log()
