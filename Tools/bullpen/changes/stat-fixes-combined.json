@@ -197,6 +197,14 @@
     },
     {
       "game": "pickoff_walk_off_second_runner_home",
+      "path": "*:*Runner 2B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner got home too late for the run to count, so they end on their starting base"
+    },
+    {
+      "game": "pickoff_walk_off_second_runner_home",
       "path": "*:*Runner 3B/Steal",
       "kinds": [
         "changed"
