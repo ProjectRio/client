@@ -18,3 +18,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["bullpen"]
+
+[tool.setuptools.package-data]
+bullpen = ["plate.json"]
