@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -11,6 +13,8 @@
 
 #include "Common/FileUtil.h"
 #include "Common/IniFile.h"
+#include "Common/TagSet.h"
+#include "Core/Core.h"
 #include "Core/GeckoCodeConfig.h"
 #include "Core/RioGeckoCodes.h"
 
@@ -579,6 +583,49 @@ TEST(RioGeckoCodes, UpdateAndSave)
   EXPECT_EQ(codes[0].codes[0].data, 1u);
 
   File::DeleteDirRecursively(dir);
+}
+
+TEST(RioGeckoCodes, GameModesCanDisableUnlimitedExtraInnings)
+{
+  const auto built_in = [](bool netplay) {
+    const auto codes = LoadCodes(Common::IniFile{}, Common::IniFile{}, "GYQE01", netplay);
+    return std::ranges::any_of(codes, [](const GeckoCode& code) {
+      return code.name == "Unlimited Extra Innings" && code.built_in_code && code.enabled &&
+             !code.codes.empty();
+    });
+  };
+  // A Game Mode the way Rio Web sends it, with one tag
+  const auto game_mode = [](int id, const std::string& name) {
+    picojson::value json;
+    const std::string error = picojson::parse(
+        json, fmt::format(R"({{"id": 1, "name": "Mode", "gecko_codes": [], "tags": [{{"id": {}, )"
+                          R"("name": "{}", "type": "Component", "active": true, "comm_id": 54, )"
+                          R"("date_created": 0, "desc": ""}}]}})",
+                          id, name));
+    EXPECT_TRUE(error.empty()) << error;
+    const auto parsed = Tag::convertPicoJsonTagSet(json);
+    EXPECT_TRUE(parsed);
+    return parsed;
+  };
+
+  EXPECT_TRUE(built_in(false));
+  EXPECT_TRUE(built_in(true));
+
+  // Local play and netplay each go by their own Game Mode
+  Core::SetTagSet(game_mode(565, "Disable Unlimited Extra Innings"), false);
+  EXPECT_FALSE(built_in(false));
+  EXPECT_TRUE(built_in(true));
+  Core::SetTagSet(std::nullopt, false);
+  Core::SetTagSet(game_mode(565, "Disable Unlimited Extra Innings"), true);
+  EXPECT_TRUE(built_in(false));
+  EXPECT_FALSE(built_in(true));
+
+  // It goes by the tag's ID, not its name
+  Core::SetTagSet(game_mode(565, "Renamed"), true);
+  EXPECT_FALSE(built_in(true));
+  Core::SetTagSet(game_mode(566, "Disable Unlimited Extra Innings"), true);
+  EXPECT_TRUE(built_in(true));
+  Core::SetTagSet(std::nullopt, true);
 }
 
 TEST(RioGeckoCodes, RecordsSurviveTheIniFile)
