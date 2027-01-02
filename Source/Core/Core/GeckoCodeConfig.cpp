@@ -13,7 +13,9 @@
 #include "Common/IniFile.h"
 #include "Common/Logging/Log.h"
 #include "Common/StringUtil.h"
+#include "Common/TagSet.h"
 #include "Core/CheatCodes.h"
+#include "Core/Core.h"
 #include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
 #include "Core/GeckoCode.h"
 
@@ -155,6 +157,9 @@ std::vector<GeckoCode> LoadCodes(const Common::IniFile& globalIni, const Common:
         BuiltInGeckoCodes = BuiltInGeckoCodes.value() + MSSB_NightStadium;
       if (disable_replays)
         BuiltInGeckoCodes = BuiltInGeckoCodes.value() + MSSB_DisableReplays;
+
+      if (Tag::AllowsUnlimitedExtraInnings(Core::GetActiveTagSet(is_netplay)))
+        BuiltInGeckoCodes = BuiltInGeckoCodes.value() + MSSB_UnlimitedExtraInnings;
     }
     // else if (gameId == "GFTE01")
     //   BuiltInGeckoCodes = MGTT_BuiltInGeckoCodes;

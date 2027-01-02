@@ -18,7 +18,6 @@
 enum ClientCode {
     DisableManualFielderSelect,
     DisableAntiQuickPitch,
-    DisableUnlimitedExtraInnings,
     DisableSuperstars,
     DisableStarSkills,
     DisableAntiDingusBunt,
@@ -36,6 +35,10 @@ namespace Tag
     // saved rosters, because many modes draft or randomize teams. Matched by ID so that renaming the
     // tag doesn't break this.
     constexpr int QUICK_MATCH_ALLOWED_TAG_ID = 428;
+
+    // The "Disable Unlimited Extra Innings" tag on Rio Web. Games in a Game Mode with it can end tied,
+    // as in the original game. Matched by ID for the same reason.
+    constexpr int DISABLE_UNLIMITED_EXTRA_INNINGS_TAG_ID = 565;
 
     // The "No Captain Required" Gecko code on Rio Web, whatever its version or name. Game Modes with
     // it let players draft a team without a captain.
@@ -229,6 +232,12 @@ namespace Tag
         return !tag_set || tag_set->has_tag(QUICK_MATCH_ALLOWED_TAG_ID);
     }
 
+    // Whether games go on until someone wins. Without a Game Mode, they always do.
+    static inline bool AllowsUnlimitedExtraInnings(const std::optional<TagSet>& tag_set)
+    {
+        return !tag_set || !tag_set->has_tag(DISABLE_UNLIMITED_EXTRA_INNINGS_TAG_ID);
+    }
+
     // Whether a Quick Match can have a team with no captain. Without a Game Mode, it always can.
     static inline bool AllowsNoCaptain(const std::optional<TagSet>& tag_set)
     {
@@ -256,8 +265,6 @@ namespace Tag
             return ClientCode::DisableManualFielderSelect;
         } else if (tag_name == "Disable Anti Quick Pitch") {
             return ClientCode::DisableAntiQuickPitch;
-        } else if (tag_name == "Disable Unlimited Extra Innings") {
-            return ClientCode::DisableUnlimitedExtraInnings;
         } else if (tag_name == "Enable Hazardless") {
             return ClientCode::EnableHazardless;
         } else if (tag_name == "Enable Game Moderation") {
