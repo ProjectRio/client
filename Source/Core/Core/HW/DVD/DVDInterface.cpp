@@ -38,6 +38,7 @@
 #include "Core/IOS/DI/DI.h"
 #include "Core/IOS/IOS.h"
 #include "Core/Movie.h"
+#include "Core/RioFunctions.h"
 #include "Core/System.h"
 
 #include "DiscIO/Blob.h"
@@ -450,6 +451,10 @@ void DVDInterface::InsertDiscCallback(Core::System& system, u64 userdata, s64 cy
   auto& di = system.GetDVDInterface();
   std::unique_ptr<DiscIO::VolumeDisc> new_disc =
       DiscIO::CreateDiscForCore(di.m_disc_path_to_insert);
+
+  // Project Rio: only the disc that was booted has been checked. Hashing this one would freeze the
+  // game.
+  Core::SetRunningGameHash(std::nullopt);
 
   if (new_disc)
   {

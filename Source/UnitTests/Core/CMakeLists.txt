@@ -3,8 +3,13 @@ add_dolphin_test(PageFaultTest PageFaultTest.cpp)
 add_dolphin_test(CoreTimingTest CoreTimingTest.cpp)
 add_dolphin_test(NetPlayTest NetPlayTest.cpp)
 add_dolphin_test(PatchAllowlistTest PatchAllowlistTest.cpp)
+add_dolphin_test(RioGameCheckTest RioGameCheckTest.cpp)
 add_dolphin_test(MSB_HUDStateLoaderTest MSB_HUDStateLoaderTest.cpp)
 add_dolphin_test(RioNetPlayTest RioNetPlayTest.cpp)
+add_dolphin_test(MSB_NewMatchTest MSB_NewMatchTest.cpp)
+add_dolphin_test(MSB_RosterTest MSB_RosterTest.cpp)
+add_dolphin_test(NetPlayQuickMatchTest NetPlayQuickMatchTest.cpp)
+add_dolphin_test(RioGeckoCodesTest RioGeckoCodesTest.cpp)
 
 add_dolphin_test(DSPAcceleratorTest DSP/DSPAcceleratorTest.cpp)
 add_dolphin_test(DSPAssemblyTest

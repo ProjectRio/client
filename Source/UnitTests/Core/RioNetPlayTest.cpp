@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <functional>
 #include <map>
@@ -32,10 +33,13 @@
 #include "Core/Config/NetplaySettings.h"
 #include "Core/GeckoCodeConfig.h"
 #include "Core/LocalPlayers.h"
+#include "Core/MSB_Roster.h"
 #include "Core/NetPlayClient.h"
 #include "Core/NetPlayProto.h"
+#include "Core/NetPlayQuickMatch.h"
 #include "Core/NetPlayServer.h"
 #include "Core/RioFunctions.h"
+#include "Core/RioGeckoCodes.h"
 #include "Core/SyncIdentifier.h"
 #include "UICommon/GameFile.h"
 
@@ -95,6 +99,21 @@ public:
   void OnNightResult(bool night) override { Add("night " + std::to_string(night)); }
   void OnDisableReplaysResult(bool disable) override { Add("replays " + std::to_string(disable)); }
   void OnFastResetFromHUDResult(int result) override { Add("reset " + std::to_string(result)); }
+  // E.g. "quick match 1: Away ready, -"
+  void OnQuickMatchChanged(const NetPlay::QuickMatch& match) override
+  {
+    std::string event = "quick match " + std::to_string(match.IsEnabled()) + ":";
+    for (size_t i = 0; i < NetPlay::QuickMatch::NUM_SIDES; i++)
+    {
+      const NetPlay::QuickMatch::Side& side = match.GetSide(i);
+      event += (i == 0 ? " " : ", ") + (side.roster ? side.roster->name : std::string("-"));
+      if (side.ready)
+        event += " ready";
+    }
+    m_quick_match_revision = match.GetRevision();
+    Add(event);
+  }
+  u32 GetQuickMatchRevision() const { return m_quick_match_revision; }
   void OnActiveGeckoCodes(std::string code) override { Add("code " + code); }
   void OnRandomStadiumResult(int stadium) override { Add("stadium " + std::to_string(stadium)); }
   void OnCourseResult(std::string message) override { Add("course " + message); }
@@ -150,7 +169,25 @@ private:
 
   mutable std::mutex m_mutex;
   std::vector<std::string> m_events;
+  std::atomic<u32> m_quick_match_revision = 0;
 };
+
+// A roster as the lobby sends it
+std::string MakeRosterJson(const std::string& name)
+{
+  MSBRoster::Roster roster;
+  roster.name = name;
+  for (u8 i = 0; i < MSBRoster::PLAYERS_PER_ROSTER; i++)
+  {
+    MSBRoster::Player& player = roster.players[i];
+    player.char_id = i;
+    player.fielding_position = i;
+    player.batting_hand = 0;
+    player.fielding_hand = 0;
+  }
+  roster.players[0].captain = true;
+  return NetPlay::GetQuickMatchRosterJson(roster);
+}
 
 // Rio's own client, without the account check
 class TestClient final : public NetPlay::NetPlayClient
@@ -327,6 +364,8 @@ protected:
     Config::Init();
     // Never list a test lobby
     Config::SetCurrent(Config::NETPLAY_USE_INDEX, false);
+    // The host looks for newer codes when someone joins a lobby with a game mode
+    Gecko::SetFetchingAllowed(false);
 
     m_hud_folder = File::CreateTempDir();
     m_old_hud_folder = File::GetUserPath(D_HUDFILES_IDX);
@@ -336,7 +375,8 @@ protected:
     tag.id = 1;
     tag.name = "Test Rule";
     tag.type = "Component";
-    m_tag_sets.emplace(RIO_TAG_SET, Tag::TagSet(RIO_TAG_SET, "Test Mode", {tag}));
+    const Tag::GeckoCode code{7, 70, "Test Code", "v1", "00000000 00000000"};
+    m_tag_sets.emplace(RIO_TAG_SET, Tag::TagSet(RIO_TAG_SET, "Test Mode", {tag}, {code}));
 
     m_server = std::make_unique<NetPlay::NetPlayServer>(0, false, &m_server_ui,
                                                         NetPlay::NetTraversalConfig{});
@@ -348,6 +388,7 @@ protected:
     m_server.reset();
     Core::SetTagSet(std::nullopt, true);
     Gecko::resetNetplayGameOptions();
+    Gecko::SetFetchingAllowed(true);
     File::SetUserPath(D_HUDFILES_IDX, m_old_hud_folder);
     File::DeleteDirRecursively(m_hud_folder);
     Config::Shutdown();
@@ -427,7 +468,7 @@ TEST_F(RioNetPlayTest, NewPlayersGetTheHostsOptions)
   RecordingUI host_ui;
   const auto host = Join("Host", &host_ui);
   ASSERT_TRUE(host_ui.WaitFor("mode none"));
-  m_server->SetTagSet(true, RIO_TAG_SET);
+  m_server->SetTagSet(m_tag_sets.at(RIO_TAG_SET));
   m_server->AdjustNightStadium(true);
   m_server->AdjustReplays(true);
   EXPECT_TRUE(host_ui.WaitFor("mode Test Mode"));
@@ -449,11 +490,51 @@ TEST_F(RioNetPlayTest, PlayerWithoutTheGameModeIsWarned)
 {
   RecordingUI host_ui;
   const auto host = Join("Host", &host_ui);
-  m_server->SetTagSet(true, 9999);
+  m_server->SetTagSet(Tag::TagSet(9999, "Missing Mode", {}, {}));
   EXPECT_TRUE(host_ui.WaitFor(
       "chat ERROR: You don't have the host's game mode (ID 9999). Please leave this lobby."));
   EXPECT_TRUE(host->IsGameModeActive());
   EXPECT_FALSE(Core::GetActiveTagSet(true).has_value());
+}
+
+// Fetching is off, so the client can't get the host's versions
+TEST_F(RioNetPlayTest, PlayerWithOtherCodeVersionsIsWarned)
+{
+  RecordingUI host_ui;
+  const auto host = Join("Host", &host_ui);
+  Tag::TagSet newer = m_tag_sets.at(RIO_TAG_SET);
+  newer.gecko_codes[0].version_id = 71;
+  m_server->SetTagSet(newer);
+  EXPECT_TRUE(host_ui.WaitFor(
+      "chat ERROR: You have different versions of this game mode's codes than the host, and the "
+      "host's couldn't be downloaded. Please leave this lobby and open netplay again."));
+  EXPECT_FALSE(host_ui.Saw("mode Test Mode"));
+  EXPECT_FALSE(Core::GetActiveTagSet(true).has_value());
+}
+
+TEST_F(RioNetPlayTest, PlayersSeeEachOthersQuickMatchRoster)
+{
+  RecordingUI host_ui;
+  const auto host = Join("Host", &host_ui);
+  RecordingUI guest_ui;
+  const auto guest = Join("Guest", &guest_ui);
+  ASSERT_TRUE(WaitUntil([&] { return guest->PortHasPlayerAssigned(1); }));
+
+  m_server->SetQuickMatchEnabled(true);
+  ASSERT_TRUE(host_ui.WaitFor("quick match 1: -, -"));
+  ASSERT_TRUE(guest_ui.WaitFor("quick match 1: -, -"));
+
+  host->SendQuickMatchRoster(0, MakeRosterJson("Away"));
+  ASSERT_TRUE(guest_ui.WaitFor("quick match 1: Away, -"));
+  // Players can't choose for each other
+  guest->SendQuickMatchRoster(0, MakeRosterJson("Cheat"));
+  guest->SendQuickMatchRoster(1, MakeRosterJson("Home"));
+  ASSERT_TRUE(host_ui.WaitFor("quick match 1: Away, Home"));
+  ASSERT_TRUE(guest_ui.WaitFor("quick match 1: Away, Home"));
+  EXPECT_FALSE(host_ui.Saw("quick match 1: Cheat, -"));
+
+  guest->SendQuickMatchReady(1, guest_ui.GetQuickMatchRevision(), true);
+  EXPECT_TRUE(host_ui.WaitFor("quick match 1: Away, Home ready"));
 }
 
 TEST_F(RioNetPlayTest, BufferIsNeverSmallerThanEight)

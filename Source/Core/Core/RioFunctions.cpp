@@ -9,6 +9,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <utility>
@@ -52,6 +53,9 @@ static int nextGolferID = 0;
 static std::unique_ptr<StatTracker> s_stat_tracker;
 
 static GameName mGameBeingPlayed = GameName::UnknownGame;
+static std::mutex s_running_game_hash_mutex;
+static std::optional<DiscIO::RioGameHash> s_running_game_hash;
+static bool s_running_game_was_checked = false;
 const std::map<std::string, GameName> mGameMap = {{"GYQE01", GameName::MarioBaseball},
                                                   {"GFTE01", GameName::ToadstoolTour}};
 
@@ -81,7 +85,9 @@ void RioOnCPUThreadStart()
 void RioOnStop(Core::System& system)
 {
   // ASSERT(Core::IsCPUThread());
-  if (mGameBeingPlayed == GameName::MarioBaseball)
+  // There's no stat tracker yet if the game was stopped while booting. In netplay, this happens when
+  // another player's copy of the game isn't allowed.
+  if (mGameBeingPlayed == GameName::MarioBaseball && s_stat_tracker)
   {
     Core::CPUThreadGuard guard(system);
 
@@ -164,8 +170,11 @@ void RunRioFunctions(const Core::CPUThreadGuard& guard)
   }
 
   DisplayPlayerNames(guard);
-  if (Gecko::isLoadingFromHUD && mGameBeingPlayed == GameName::MarioBaseball)
+  if (Gecko::isLoadingFromHUD && !Gecko::HUDState.isNewMatch &&
+      mGameBeingPlayed == GameName::MarioBaseball)
+  {
     MSBQuickMatchBattingOrderMsg(guard, Gecko::HUDState);
+  }
   AutoGolfMode(guard);
   TrainingMode(guard);
 }
@@ -716,6 +725,33 @@ std::optional<std::vector<std::string>> GetTagSetGeckoString()
     return std::nullopt;
 
   return tagset_active.value().gecko_codes_string();
+}
+
+std::vector<int> GetTagSetGeckoVersionIds()
+{
+  if (!isTagSetActive())
+    return {};
+
+  return GetActiveTagSet(NetPlay::IsNetPlayRunning()).value().gecko_code_version_ids();
+}
+
+void SetRunningGameHash(std::optional<DiscIO::RioGameHash> hash, bool checked_on_boot)
+{
+  std::lock_guard lk(s_running_game_hash_mutex);
+  s_running_game_was_checked = checked_on_boot;
+  s_running_game_hash = std::move(hash);
+}
+
+std::optional<DiscIO::RioGameHash> GetRunningGameHash()
+{
+  std::lock_guard lk(s_running_game_hash_mutex);
+  return s_running_game_hash;
+}
+
+bool IsRunningOriginalGame()
+{
+  std::lock_guard lk(s_running_game_hash_mutex);
+  return s_running_game_was_checked && s_running_game_hash && s_running_game_hash->IsVanilla();
 }
 
 bool GameSupportsTagSets()

@@ -19,6 +19,7 @@
 class BootSessionData;
 class ChunkedProgressDialog;
 class GameDigestDialog;
+class NetPlayQuickMatchWidget;
 class PadMappingDialog;
 class QCheckBox;
 class QComboBox;
@@ -45,6 +46,9 @@ public:
 
   void show(bool use_traversal);  // Project Rio: the name is the online player's
   void reject() override;
+
+  // The Rosters folder changed
+  void UpdateSavedRosters();
 
   // NetPlayUI methods
   void BootGame(const std::string& filename,
@@ -84,6 +88,7 @@ public:
   void OnNightResult(bool is_night) override;
   void OnDisableReplaysResult(bool disable) override;
   void OnFastResetFromHUDResult(int load_from_hud_result_code) override;
+  void OnQuickMatchChanged(const NetPlay::QuickMatch& match) override;
   void OnCourseResult(std::string message) override;
   void OnActiveGeckoCodes(std::string codeStr) override;
   void SetSpectating(bool spectating) override;
@@ -113,8 +118,14 @@ public:
 
   void SetHostWiiSyncData(std::vector<u64> titles, std::string redirect_folder) override;
 
+  // Call this before hosting
+  void SetHostedGame(const std::string& path, const std::string& netplay_name,
+                     const NetPlay::SyncIdentifier& sync_identifier);
+
 signals:
   void Stop();
+  // A lineup was saved to its roster's file
+  void RosterSaved();
 
 private:
   void CreateChatLayout();
@@ -129,11 +140,16 @@ private:
   void OnRandomStadium();
   void OnRandomCourse(bool rand9);
   void OnStart();
+  // Returns false if the game shouldn't start. The host has been told why, if they need to be.
+  bool CheckPlayersHaveGame();
+  void OnRioGamesChanged();
   void DisplayMessage(const QString& msg, const std::string& color,
                       int duration = OSD::Duration::NORMAL);
   void ResetExternalIP();
   void UpdateDiscordPresence();
   void UpdateGUI();
+  void UpdateQuickMatch();
+  void SetQuickMatchBoxEnabled(bool enabled);
   void GameStatusChanged(bool running);
   void SetOptionsEnabled(bool enabled);
 
@@ -188,6 +204,9 @@ private:
   QCheckBox* m_night_stadium;
   QCheckBox* m_disable_replays;
   QCheckBox* m_fast_reset_from_HUD;
+  QCheckBox* m_quick_match;
+  NetPlayQuickMatchWidget* m_quick_match_widget;
+  bool m_quick_match_enabled = false;
   QCheckBox* m_spectator_toggle;
 
   QGridLayout* m_main_layout;
@@ -196,6 +215,10 @@ private:
   PadMappingDialog* m_pad_mapping;
   NetPlay::SyncIdentifier m_current_game_identifier;
   std::string m_current_game_name;
+  // The game that this player is hosting, and what the other players were sent
+  std::string m_hosted_game_path;
+  std::string m_hosted_game_name;
+  NetPlay::SyncIdentifier m_hosted_game_identifier;
   Common::Lazy<std::string> m_external_ip_address;
   std::string m_nickname;
   const GameListModel& m_game_list_model;

@@ -252,14 +252,10 @@ jobs:
         uses: ./.github/actions/prepare
         with:
           cache-name: macos-${{ matrix.name }}
-      - name: "Install Qt 6.12.1"
-        # Qt's official build rather than Homebrew's: it's universal, and 6.12.1 is the first that
-        # draws item-view checkboxes (the Gecko, AR and Patches lists) on macOS 27 (QTBUG-150017).
+      - name: "Install Qt"
         run: |
-          python3 -m venv "${RUNNER_TEMP}/aqt"
-          "${RUNNER_TEMP}/aqt/bin/pip" install --disable-pip-version-check "aqtinstall==3.3.0"
-          "${RUNNER_TEMP}/aqt/bin/aqt" install-qt mac desktop 6.12.1 clang_64 --outputdir "${RUNNER_TEMP}/Qt"
-          echo "QT_PATH=${RUNNER_TEMP}/Qt/6.12.1/macos" >> "${GITHUB_ENV}"
+          QT=$(Tools/install-mac-qt.sh "${RUNNER_TEMP}/Qt")
+          echo "QT_PATH=${QT}" >> "${GITHUB_ENV}"
       - name: "Cache FFmpeg"
         id: ffmpeg
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -298,26 +294,10 @@ jobs:
             .github/scripts/run-unit-tests.sh "macOS arm64" build/Binaries/Tests/tests
           fi
       - name: "Package"
+        # Also unpacks the zip again and checks it. Tools/release-mac.sh packs with this too.
         run: |
-          mkdir artifact
-          ZIP="${PWD}/artifact/${BUILD_LABEL}-ProjectRio-macOS-${{ matrix.name }}.zip"
-          cd "build/$([ "${{ matrix.name }}" = universal ] && echo universal || echo Binaries)"
-          # The updater unpacks this over the folder the app is in, so an updater that lives beside
-          # the app has to be in here too. -y keeps symlinks, which the Qt frameworks depend on.
-          CONTENTS=("${MAC_APP}")
-          case "${MAC_UPDATER}" in "${MAC_APP}"/*) ;; *) CONTENTS+=("${MAC_UPDATER}") ;; esac
-          zip -qry "${ZIP}" "${CONTENTS[@]}"
-          ls -l "${ZIP}"
-      - name: "Check the packed app"
-        # Unpacked again, because that's what players get.
-        run: |
-          ditto -x -k artifact/*.zip "${RUNNER_TEMP}/unpacked"
-          APP="${RUNNER_TEMP}/unpacked/${MAC_APP}"
-          PROGRAM="${APP}/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${APP}/Contents/Info.plist")"
           if [ "${{ matrix.name }}" = universal ]; then ARCHS=(arm64 x86_64); else ARCHS=(arm64); fi
-          Tools/check-mac-app.sh "${APP}" "${ARCHS[@]}"
-          Tools/check-mac-app.sh "${RUNNER_TEMP}/unpacked/${MAC_UPDATER}" "${ARCHS[@]}"
-          for arch in "${ARCHS[@]}"; do arch "-${arch}" "${PROGRAM}" --version; done
+          Tools/package-mac.sh "artifact/${BUILD_LABEL}-ProjectRio-macOS-${{ matrix.name }}.zip" "${ARCHS[@]}"
       - name: "Publish"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -377,7 +357,14 @@ jobs:
   # "Release requirements"). Nothing reaches users until someone reviews the draft and publishes it.
   release:
     name: "Draft release"
-    if: startsWith(github.ref, 'refs/tags/')
+    # GitHub often has no Apple silicon Mac free and drops those builds, which used to mean no draft
+    # at all. So this doesn't ask for the macOS jobs to pass: "Collect release assets" only warns
+    # about a missing one, which a maintainer can add with Tools/release-mac.sh. always() is what lets
+    # this run after a job that didn't pass.
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/') &&
+      needs.windows.result == 'success' && needs.windows-arm64.result == 'success' &&
+      needs.linux.result == 'success' && needs.steamOS.result == 'success'
     needs: [windows, windows-arm64, linux, macOS, steamOS]
     runs-on: ubuntu-latest
     permissions:
@@ -470,8 +457,16 @@ jobs:
           one '*ProjectRio-Windows.exe'          Project_Rio_Windows_Installer.exe
           one '*ProjectRio-Windows-ARM64.zip'    Project_Rio_Windows_ARM64.zip
           one '*ProjectRio-Windows-ARM64.exe'    Project_Rio_Windows_ARM64_Installer.exe
-          one '*ProjectRio-macOS-arm64.zip'      Project_Rio_macOS-Apple_silicon.zip
-          one '*ProjectRio-macOS-universal.zip'  Project_Rio_macOS-Universal.zip
+          mac() {  # mac <glob> <release name> <release-mac.sh options>
+            if [ -n "$(find dl -type f -name "$1")" ]; then
+              one "$1" "$2"
+            else
+              # Tools/sign-release.py won't sign a release without it.
+              echo "::warning::No $2. Add it to the draft with: Tools/release-mac.sh ${GITHUB_REF_NAME} --upload$3"
+            fi
+          }
+          mac '*ProjectRio-macOS-arm64.zip'      Project_Rio_macOS-Apple_silicon.zip ''
+          mac '*ProjectRio-macOS-universal.zip'  Project_Rio_macOS-Universal.zip ' --universal'
           one '*ProjectRio-Linux.AppImage'       Project_Rio_Linux.AppImage
           one '*ProjectRio-SteamOS.flatpak'      Project_Rio_SteamOS.flatpak
           ls -l release
@@ -479,11 +474,7 @@ jobs:
         # Checks the finished builds, so it catches the test key however it got enabled. The
         # installers are compressed and can't be searched, but they're built from what the zips hold.
         run: |
-          python3 Tools/check-no-test-key.py Source/Core/UpdaterCommon/UpdateKeys.h \
-            release/Project_Rio_Windows.zip \
-            release/Project_Rio_Windows_ARM64.zip \
-            release/Project_Rio_macOS-Apple_silicon.zip \
-            release/Project_Rio_macOS-Universal.zip
+          python3 Tools/check-no-test-key.py Source/Core/UpdaterCommon/UpdateKeys.h release/*.zip
       - name: "Create draft release"
         env:
           GH_TOKEN: ${{ github.token }}

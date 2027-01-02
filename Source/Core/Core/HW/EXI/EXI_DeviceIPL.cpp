@@ -419,7 +419,9 @@ u32 CEXIIPL::GetEmulatedTime(Core::System& system, u32 epoch)
   }
   else
   {
-    ASSERT(!Core::WantsDeterminism());
+    // Project Rio: netplay can be stopped while the game is booting. That cancels the boot, so this
+    // isn't used.
+    ASSERT(!Core::WantsDeterminism() || !Core::IsRunning(system));
     ltime = Common::Timer::GetLocalTimeSinceJan1970() -
             system.GetSystemTimers().GetLocalTimeRTCOffset();
   }

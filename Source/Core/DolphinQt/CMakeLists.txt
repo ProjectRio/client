@@ -132,6 +132,18 @@ add_executable(dolphin-emu
   Config/Graphics/PostProcessingConfigWindow.h
   Config/GraphicsModListWidget.cpp
   Config/GraphicsModListWidget.h
+  Config/LineupWidget.cpp
+  Config/LineupWidget.h
+  Config/MatchSettingsWidget.cpp
+  Config/MatchSettingsWidget.h
+  Config/NewMatchDialog.cpp
+  Config/NewMatchDialog.h
+  Config/QuickMatchWidget.cpp
+  Config/QuickMatchWidget.h
+  Config/RosterDiamondWidget.cpp
+  Config/RosterDiamondWidget.h
+  Config/RosterManagerDialog.cpp
+  Config/RosterManagerDialog.h
   Config/GraphicsModWarningWidget.cpp
   Config/GraphicsModWarningWidget.h
   Config/HardcoreWarningWidget.cpp
@@ -333,6 +345,8 @@ add_executable(dolphin-emu
   NetPlay/NetPlayDialog.h
   NetPlay/NetPlaySetupDialog.cpp
   NetPlay/NetPlaySetupDialog.h
+  NetPlay/NetPlayQuickMatchWidget.cpp
+  NetPlay/NetPlayQuickMatchWidget.h
   NetPlay/PadMappingDialog.cpp
   NetPlay/PadMappingDialog.h
   NANDRepairDialog.cpp
@@ -389,6 +403,8 @@ add_executable(dolphin-emu
   Resources.h
   RiivolutionBootWidget.cpp
   RiivolutionBootWidget.h
+  RioCodeUpdater.cpp
+  RioCodeUpdater.h
   SearchBar.cpp
   SearchBar.h
   Settings.cpp

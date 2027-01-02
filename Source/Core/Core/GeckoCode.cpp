@@ -51,6 +51,8 @@ static Installation s_code_handler_installed = Installation::Uninstalled;
 // the currently active codes
 static std::vector<GeckoCode> s_active_codes;
 static std::vector<GeckoCode> s_synced_codes;
+// Which of Rio Web's code versions the active codes include
+static std::vector<int> s_active_version_ids;
 static std::mutex s_active_codes_lock;
 
 size_t CountEnabledCodes()
@@ -73,6 +75,7 @@ void SetActiveCodes(std::span<const GeckoCode> gcodes, const std::string& game_i
   // Project Rio: the built-in codes always run, whether or not cheats are enabled. While a tag set
   // is active, they and the tag set's own codes are the only ones that run.
   std::optional<std::vector<std::string>> tagset_gecko_string = Core::GetTagSetGeckoString();
+  s_active_version_ids = Core::GetTagSetGeckoVersionIds();
 
   const auto should_be_activated = [&game_id, &revision](const GeckoCode& code) {
     return AchievementManager::GetInstance().ShouldGeckoCodeBeActivated(code, game_id, revision);
@@ -112,6 +115,13 @@ void SetActiveCodes(std::span<const GeckoCode> gcodes, const std::string& game_i
   s_active_codes.shrink_to_fit();
 
   s_code_handler_installed = Installation::Uninstalled;
+}
+
+std::vector<int> GetLoadedVersionIds()
+{
+  std::lock_guard lk(s_active_codes_lock);
+  // If the list didn't fit in the game's memory, none of it is running
+  return s_code_handler_installed == Installation::Failed ? std::vector<int>{} : s_active_version_ids;
 }
 
 void SetSyncedCodesAsActive()
@@ -316,6 +326,7 @@ void Shutdown()
 {
   std::lock_guard codes_lock(s_active_codes_lock);
   s_active_codes.clear();
+  s_active_version_ids.clear();
   s_code_handler_installed = Installation::Uninstalled;
 }
 

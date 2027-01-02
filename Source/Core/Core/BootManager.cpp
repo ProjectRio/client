@@ -22,6 +22,8 @@
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
+#include "Common/MsgHandler.h"
+#include "Common/TagSet.h"
 
 #include "Core/AchievementManager.h"
 #include "Core/Boot/Boot.h"
@@ -37,13 +39,63 @@
 #include "Core/HW/Sram.h"
 #include "Core/Movie.h"
 #include "Core/NetPlayProto.h"
+#include "Core/RioFunctions.h"
 #include "Core/System.h"
 #include "Core/WiiRoot.h"
 
 #include "DiscIO/Enums.h"
+#include "DiscIO/RioGameHash.h"
+#include "DiscIO/VolumeDisc.h"
 
 namespace BootManager
 {
+std::optional<std::string> GetRioGameBootError(BootParameters* boot)
+{
+  Core::SetRunningGameHash(std::nullopt);
+
+  auto* disc = std::get_if<BootParameters::Disc>(&boot->parameters);
+  if (!disc || !disc->volume || !DiscIO::IsMarioSuperstarBaseball(disc->volume->GetGameID()))
+    return std::nullopt;
+
+  const bool is_netplay = NetPlay::IsNetPlayRunning();
+  const bool has_game_mode = Core::GetActiveTagSet(is_netplay).has_value();
+
+  // Faking a file's modified time can fool a saved hash
+  if (has_game_mode && (!disc->rio_game_hash || disc->rio_game_hash_is_saved))
+  {
+    disc->rio_game_hash = DiscIO::CalculateRioGameHash(*disc->volume);
+    disc->rio_game_hash_is_saved = false;
+  }
+
+  // Riivolution patches can change the game's memory as well as its files, so the hash of the disc
+  // doesn't describe the game when there are any
+  const bool has_patches = !boot->riivolution_patches.empty();
+  const bool is_complete = disc->rio_game_hash &&
+                           disc->rio_game_hash->status == DiscIO::RioGameHash::HashStatus::Complete;
+  if (is_complete && !has_patches)
+    Core::SetRunningGameHash(disc->rio_game_hash, !disc->rio_game_hash_is_saved);
+
+  if (!has_game_mode || Core::IsRunningOriginalGame())
+    return std::nullopt;
+
+  if (!is_complete && !has_patches)
+  {
+    return Common::GetStringT("This copy of Mario Superstar Baseball can't be read, so it can't be "
+                              "used with a game mode.\n\nMake sure that no other program is using "
+                              "it, or use another copy.");
+  }
+  if (is_netplay)
+  {
+    return Common::GetStringT("This copy of Mario Superstar Baseball is modified, so it can't be "
+                              "used with a game mode.\n\nUse an original copy, or ask the host to "
+                              "turn off the game mode.");
+  }
+  return Common::GetStringT(
+      "This copy of Mario Superstar Baseball is modified, so it can't be used "
+      "with a game mode.\n\nTurn off the game mode in Rio Config, or start "
+      "an original copy.");
+}
+
 // Boot the ISO or file
 bool BootCore(Core::System& system, std::unique_ptr<BootParameters> boot,
               const WindowSystemInfo& wsi)
@@ -63,6 +115,13 @@ bool BootCore(Core::System& system, std::unique_ptr<BootParameters> boot,
                   "Project Rio is only intended to be used for Mario Superstar Baseball.\n"
                   "Please use regular Dolphin (https://dolphin-emu.org/) for running "
                   "games other than Mario Superstar Baseball.");
+    return false;
+  }
+
+  if (const auto error = GetRioGameBootError(boot.get()))
+  {
+    // Critical, because players can turn off panic alerts
+    CriticalAlertFmt("{}", *error);
     return false;
   }
 

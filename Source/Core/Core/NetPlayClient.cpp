@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstring>
 #include <functional>
+#include <future>
 #include <limits>
 #include <map>
 #include <memory>
@@ -76,9 +77,11 @@
 #include "Core/Movie.h"
 #include "Core/NetPlayCommon.h"
 #include "Core/RioFunctions.h"
+#include "Core/RioGeckoCodes.h"
 #include "Core/SyncIdentifier.h"
 #include "Core/System.h"
 #include "DiscIO/Blob.h"
+#include "DiscIO/RioGameHash.h"
 
 #include "InputCommon/GCAdapter.h"
 #include "UICommon/GameFile.h"
@@ -91,6 +94,23 @@ using namespace WiimoteCommon;
 static std::mutex crit_netplay_client;
 static NetPlayClient* netplay_client = nullptr;
 static bool s_si_poll_batching = false;
+
+struct NetPlayClient::CodeFetch
+{
+  CodeFetch(Tag::TagSet tagset_, std::vector<int> version_ids)
+      : tagset(std::move(tagset_)),
+        codes(std::async(std::launch::async, [this, ids = std::move(version_ids)] {
+          return Gecko::FetchGeckoCodeVersions(ids, cancelled);
+        }))
+  {
+  }
+  ~CodeFetch() { cancelled = true; }
+
+  Tag::TagSet tagset;
+  std::atomic<bool> cancelled = false;
+  // Last, because destroying it waits for the fetch to stop
+  std::future<std::optional<std::vector<Tag::GeckoCode>>> codes;
+};
 
 // called from ---GUI--- thread
 NetPlayClient::~NetPlayClient()
@@ -381,6 +401,9 @@ static void ReceiveSyncIdentifier(NetPacket& spac, SyncIdentifier& sync_identifi
 
   for (u8& x : sync_identifier.sync_hash)
     spac >> x;
+  for (u8& x : sync_identifier.rio_game_hash)
+    spac >> x;
+  spac >> sync_identifier.rio_game_is_checking;
 }
 
 // called from ---NETPLAY--- thread
@@ -563,6 +586,10 @@ void NetPlayClient::OnData(NetPacket& packet)
     OnFastResetHUDSelectedMsg(packet);
     break;
 
+  case MessageID::QuickMatchState:
+    OnQuickMatchStateMsg(packet);
+    break;
+
   case MessageID::Course:
     OnCourseMsg(packet);
     break;
@@ -619,6 +646,13 @@ void NetPlayClient::OnChatMessage(NetPacket& packet)
   packet >> pid;
   std::string msg{};
   packet >> msg;
+
+  // from the server itself, not a player
+  if (pid == 0)
+  {
+    m_dialog->AppendChat(msg);
+    return;
+  }
 
   // don't need lock to read in this thread
   const Player& player = m_players[pid];
@@ -786,6 +820,13 @@ void NetPlayClient::OnPadData(NetPacket& packet)
     if (static_cast<size_t>(map) < m_pad_buffer.size())
     {
       m_pad_buffer.at(map).Push(pad);
+
+      // Project Rio: in golf mode only the golfer gets the other players' pads directly. Everyone
+      // else has to remember what the golfer sent, or they'd start their next turn as golfer with the
+      // pads from the end of their last one, such as a Start that has since been let go
+      if (m_host_input_authority)
+        m_last_pad_status[map] = pad;
+
       m_gc_pad_event.Set();
     }
   }
@@ -1683,26 +1724,92 @@ void NetPlayClient::OnGameModeMsg(NetPacket& packet)
   int tagset_id = 0;
   packet >> exists;
   packet >> tagset_id;
+  u32 version_count = 0;
+  packet >> version_count;
+  std::vector<int> version_ids;
+  for (int id; version_ids.size() < version_count && packet >> id;)
+    version_ids.push_back(id);
 
+  // It could still be set from the last lobby
+  if (!m_received_game_mode)
+    Core::SetTagSet(std::nullopt, true);
   m_game_mode_active = exists;
+  m_received_game_mode = true;
+  m_code_fetch.reset();
   // Joining by room code can land in a game mode we don't have.
   m_missing_game_mode = exists && (!TagSetMap || !TagSetMap->count(tagset_id));
-  SendGameStatus();
   if (m_missing_game_mode)
   {
+    SendGameStatus();
     m_dialog->AppendChat(fmt::format(
         "ERROR: You don't have the host's game mode (ID {}). Please leave this lobby.", tagset_id));
-    Core::SetTagSet(std::nullopt, true);
     return;
   }
 
   std::optional<Tag::TagSet> current_tagset =
       exists ? std::optional<Tag::TagSet>{TagSetMap->at(tagset_id)} : std::nullopt;
 
+  // If a code was fixed after a player opened netplay, they have a different version of it than the
+  // others, and the game would desync. Everyone plays with the host's.
+  if (exists && current_tagset->gecko_code_version_ids() != version_ids)
+  {
+    m_code_fetch = std::make_unique<CodeFetch>(std::move(*current_tagset), std::move(version_ids));
+    SendGameStatus();
+    return;
+  }
+
+  SendGameStatus();
+  UseGameMode(std::move(current_tagset));
+}
+
+// called from ---NETPLAY--- thread
+void NetPlayClient::OnCodesFetched()
+{
+  const std::unique_ptr<CodeFetch> fetch = std::move(m_code_fetch);
+  std::optional<std::vector<Tag::GeckoCode>> codes = fetch->codes.get();
+  m_missing_game_mode = !codes.has_value();
+  if (codes)
+  {
+    fetch->tagset.gecko_codes = std::move(*codes);
+    UseGameMode(std::move(fetch->tagset));
+  }
+  else
+  {
+    m_dialog->AppendChat(
+        Common::GetStringT("ERROR: You have different versions of this game mode's codes than the "
+                           "host, and the host's couldn't be downloaded. Please leave this lobby "
+                           "and open netplay again."));
+  }
+  // Only now, so that the host can't start before this player has the codes
+  SendGameStatus();
+}
+
+void NetPlayClient::UseGameMode(std::optional<Tag::TagSet> current_tagset)
+{
+  const std::optional<Tag::TagSet> previous = Core::GetActiveTagSet(true);
+  if (previous && current_tagset && previous->id == current_tagset->id)
+  {
+    // The host found newer codes for the game mode that this lobby was already in
+    std::string message = Common::GetStringT("This game mode's codes were updated.");
+    for (const Tag::GeckoCode& code : current_tagset->gecko_codes)
+    {
+      if (std::ranges::none_of(previous->gecko_codes, [&](const Tag::GeckoCode& old) {
+            return old.version_id == code.version_id;
+          }))
+      {
+        message += fmt::format("\n{} {}", code.name, code.version);
+      }
+    }
+    Core::SetTagSet(std::move(current_tagset), true);
+    m_dialog->AppendChat(message);
+    return;
+  }
+
+  const bool exists = current_tagset.has_value();
   std::string mode = exists ? current_tagset.value().name : "none";
   std::string description = exists ? current_tagset.value().description() : "No Description";
   std::vector<std::string> tags =
-      exists ? current_tagset.value().tag_names_vector() : std::vector<std::string>{"none"};
+      exists ? current_tagset.value().rule_names_vector() : std::vector<std::string>{"none"};
 
   Core::SetTagSet(std::move(current_tagset), true);
   m_dialog->OnGameMode(mode, description, tags);
@@ -1901,6 +2008,30 @@ void NetPlayClient::OnFastResetHUDSelectedMsg(NetPacket& packet)
   Gecko::setFastResetFromHUD(resultCode == 0);
 }
 
+void NetPlayClient::OnQuickMatchStateMsg(NetPacket& packet)
+{
+  QuickMatch match;
+  if (!match.Read(packet))
+  {
+    ERROR_LOG_FMT(NETPLAY, "Received a damaged Quick Match.");
+    return;
+  }
+
+  // The match is locked just before the game starts, and unlocked when it ends or doesn't start.
+  // The server already did this for the host, whose code sync can be reading HUDState now.
+  if (match.IsLocked() != m_quick_match_locked && !m_dialog->IsHosting())
+  {
+    const std::optional<MSBQuickMatchGameState> state =
+        match.IsLocked() ? match.CreateMatch() : std::nullopt;
+    if (state)
+      Gecko::HUDState = *state;
+    Gecko::setFastResetFromHUD(state.has_value());
+  }
+  m_quick_match_locked = match.IsLocked();
+
+  m_dialog->OnQuickMatchChanged(match);
+}
+
 void NetPlayClient::OnChecksumMsg(NetPacket& packet)
 {
   u32 inChecksum = 0;
@@ -2097,6 +2228,16 @@ void NetPlayClient::ThreadFunc()
       m_traversal_client->HandleResends();
     net = enet_host_service(m_client, &netEvent, 250);
 
+    // Project Rio
+    if (m_game_status_requested.exchange(false))
+      SendGameStatus();
+
+    if (m_code_fetch &&
+        m_code_fetch->codes.wait_for(std::chrono::seconds{0}) == std::future_status::ready)
+    {
+      OnCodesFetched();
+    }
+
     // Project Rio: run auto golf mode stuff here
     if (Core::IsRunningOrStarting(Core::System::GetInstance()) && m_is_running.IsSet())
       AutoGolfMode();
@@ -2221,6 +2362,24 @@ void NetPlayClient::SendFastResetFromHUD(bool load_from_hud)
   NetPacket packet;
   packet << MessageID::FastResetFromHUD;
   packet << load_from_hud;
+
+  SendAsync(std::move(packet));
+}
+
+void NetPlayClient::SendQuickMatchRoster(u8 side, const std::string& roster_json)
+{
+  NetPacket packet;
+  packet << MessageID::QuickMatchRoster;
+  packet << side << roster_json;
+
+  SendAsync(std::move(packet));
+}
+
+void NetPlayClient::SendQuickMatchReady(u8 side, u32 revision, bool ready)
+{
+  NetPacket packet;
+  packet << MessageID::QuickMatchReady;
+  packet << side << revision << ready;
 
   SendAsync(std::move(packet));
 }
@@ -2366,8 +2525,9 @@ bool NetPlayClient::StartGame(const std::string& path)
 
   m_dialog->BootGame(path, std::move(boot_session_data));
 
-  // Project Rio
-  m_dialog->StartingMsg(Core::isTagSetActive(true));
+  // Project Rio: the game doesn't boot if it was stopped or isn't allowed
+  if (Core::GetState(Core::System::GetInstance()) != Core::State::Uninitialized)
+    m_dialog->StartingMsg(Core::isTagSetActive(true));
 
   return true;
 }
@@ -3091,6 +3251,14 @@ const PlayerId& NetPlayClient::GetLocalPlayerId() const
   return m_local_player->pid;
 }
 
+// called from ---GUI--- thread
+void NetPlayClient::RequestGameStatusUpdate()
+{
+  m_game_status_requested = true;
+  Common::ENet::WakeupThread(m_client);
+}
+
+// called from ---NETPLAY--- thread
 void NetPlayClient::SendGameStatus()
 {
   NetPacket packet;
@@ -3109,9 +3277,35 @@ void NetPlayClient::SendGameStatus()
   // Project Rio: we can't play without the host's game mode
   if (m_missing_game_mode)
     result = SyncIdentifierComparison::DifferentGame;
+  else if (m_code_fetch && result != SyncIdentifierComparison::DifferentGame)
+    result = SyncIdentifierComparison::Unknown;
 
   packet << result;
   Send(packet);
+
+  // When joining, the selected game arrives before the game mode, which changes the message
+  if (!m_received_game_mode)
+    return;
+
+  // Tell this player, because only the host sees why the game can't start
+  const bool is_different_copy = result == SyncIdentifierComparison::DifferentHash &&
+                                 DiscIO::IsMarioSuperstarBaseball(m_selected_game.game_id);
+  const std::optional<bool> message =
+      is_different_copy ? std::optional<bool>(m_game_mode_active.load()) : std::nullopt;
+  if (message != m_different_copy_message)
+  {
+    m_different_copy_message = message;
+    if (message)
+    {
+      m_dialog->AppendChat(
+          *message ?
+              Common::GetStringT("Your copy of Mario Superstar Baseball is modified, so it can't "
+                                 "be used with a game mode. Add an original copy to your games "
+                                 "list, or ask the host to turn off the game mode.") :
+              Common::GetStringT("Your copy of Mario Superstar Baseball is different from the "
+                                 "host's. You can still play, but the game may desync."));
+    }
+  }
 }
 
 // called from ---CPU--- thread
@@ -3268,7 +3462,7 @@ void NetPlayClient::SetWiiSyncData(std::unique_ptr<IOS::HLE::FS::FileSystem> fs,
 
 SyncIdentifier NetPlayClient::GetSDCardIdentifier()
 {
-  return SyncIdentifier{{}, "sd", {}, {}, {}, {}};
+  return SyncIdentifier{{}, "sd", {}, {}, {}, {}, {}, {}};
 }
 
 std::string GetPlayerMappingString(PlayerId pid, const PadMappingArray& pad_map,

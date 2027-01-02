@@ -23,6 +23,7 @@
 #include "Core/LocalPlayers.h"
 #include "Core/HW/WiimoteEmu/DesiredWiimoteState.h"
 #include "Core/NetPlayProto.h"
+#include "Core/NetPlayQuickMatch.h"
 #include "Core/SyncIdentifier.h"
 #include "InputCommon/GCPadStatus.h"
 
@@ -83,6 +84,7 @@ public:
   virtual void OnNightResult(bool is_night) = 0;
   virtual void OnDisableReplaysResult(bool disable) = 0;
   virtual void OnFastResetFromHUDResult(int load_from_hud_result_code) = 0;
+  virtual void OnQuickMatchChanged(const QuickMatch& match) = 0;
   virtual void OnActiveGeckoCodes(std::string codeStr) = 0;
   virtual void OnRandomStadiumResult(int stadium) = 0;
   virtual void OnCourseResult(std::string message) = 0;
@@ -144,6 +146,8 @@ public:
   // Project Rio
   bool IsDesyncDetected() const { return m_desync_detected; }
   bool IsGameModeActive() const { return m_game_mode_active; }
+  // Looks for the selected game again, for when the games list changes
+  void RequestGameStatusUpdate();
   bool StartGame(const std::string& path);
   void InvokeStop();
   bool StopGame();
@@ -157,6 +161,8 @@ public:
   void SendStadium(int stadium);
   void SendDisableReplays(bool disable);
   void SendFastResetFromHUD(bool load_from_hud);
+  void SendQuickMatchRoster(u8 side, const std::string& roster_json);
+  void SendQuickMatchReady(u8 side, u32 revision, bool ready);
   void SendCourse(std::string message);
   // End of Project Rio's messages
   void RequestStopGame();
@@ -366,6 +372,8 @@ private:
 
   // Project Rio
   void OnGameModeMsg(NetPacket& packet);
+  void OnCodesFetched();
+  void UseGameMode(std::optional<Tag::TagSet> tagset);
   void OnSendCodesMsg(NetPacket& packet);
   void OnCoinFlipMsg(NetPacket& packet);
   void OnNightMsg(NetPacket& packet);
@@ -376,6 +384,7 @@ private:
   void OnDisableReplaysMsg(NetPacket& packet);
   void OnFastResetFromHUDMsg(NetPacket& packet);
   void OnFastResetHUDSelectedMsg(NetPacket& packet);
+  void OnQuickMatchStateMsg(NetPacket& packet);
   std::optional<u8> GetFastResetPlayerNames(std::string& p1_username,
                                             std::string& p2_username) const;
 
@@ -384,11 +393,21 @@ private:
   int m_fast_reset_local_result = 2;
   std::string m_fast_reset_local_error;
 
+  bool m_quick_match_locked = false;
+
   int framesAsGolfer = 0;
 
   std::atomic<bool> m_desync_detected = false;
   std::atomic<bool> m_game_mode_active = false;
   bool m_missing_game_mode = false;
+  // Set while getting the host's versions of the codes. Only the netplay thread uses it.
+  struct CodeFetch;
+  std::unique_ptr<CodeFetch> m_code_fetch;
+  bool m_received_game_mode = false;
+  std::atomic<bool> m_game_status_requested = false;
+  // Whether a game mode was on when this player was last told that their copy is different. Empty
+  // if it isn't different.
+  std::optional<bool> m_different_copy_message;
   std::map<int, Tag::TagSet>* TagSetMap = nullptr;
   std::string m_player_key;
   // Used by the CPU and network threads.

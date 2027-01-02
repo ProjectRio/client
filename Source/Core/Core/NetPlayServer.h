@@ -20,8 +20,14 @@
 #include "Common/Timer.h"
 #include "Common/TraversalClient.h"
 #include "Core/NetPlayProto.h"
+#include "Core/NetPlayQuickMatch.h"
 #include "Core/SyncIdentifier.h"
 #include "UICommon/NetPlayIndex.h"
+
+namespace Tag
+{
+class TagSet;
+}
 
 namespace NetPlay
 {
@@ -66,10 +72,14 @@ public:
   void AdjustPadBufferSize(unsigned int size);
   void SetHostInputAuthority(bool enable);
   // Project Rio: the host's lobby options
-  void SetTagSet(bool exists, int tagset_id);
+  // Everyone uses these versions of the game mode's codes, until a check finds newer ones
+  void SetTagSet(const std::optional<Tag::TagSet>& tagset);
   void AdjustNightStadium(bool is_night);
   void AdjustReplays(bool disable);
   void AdjustFastResetFromHUD(bool load_from_hud);
+  bool IsQuickMatchAllowed();
+  void SetQuickMatchEnabled(bool enabled);
+  void SetQuickMatchSettings(const MSBNewMatch::Settings& settings);
 
   void KickPlayer(PlayerId player);
 
@@ -158,6 +168,11 @@ private:
   void BeginFastResetHUDSync();
   void CancelFastResetHUDSync();
   void FinishFastResetHUDSyncIfReady();
+  void UpdateQuickMatchPlayers();
+  void SendQuickMatch();
+  bool LockQuickMatch();
+  void UnlockQuickMatch();
+  bool PrepareToStartGame();
   std::vector<std::pair<std::string, std::string>> GetInterfaceListInternal() const;
   void ChunkedDataThreadFunc();
   void ChunkedDataSend(NetPacket&& packet, PlayerId pid, const TargetMode target_mode);
@@ -211,7 +226,17 @@ private:
   bool m_fast_reset_hud_sync_active = false;
   std::set<PlayerId> m_fast_reset_hud_pending;
   std::map<PlayerId, FastResetHUDReport> m_fast_reset_hud_reports;
+  NetPacket MakeGameModePacket() const;
+  // Gets the newest versions of the game mode's codes from Rio Web, and has everyone switch to them
+  // if they're not the ones in use.
+  void StartCodeCheck();
+  void FinishCodeCheck();
   std::optional<int> m_tagset_id = std::nullopt;
+  std::vector<int> m_gecko_code_version_ids;
+  struct CodeCheck;
+  std::unique_ptr<CodeCheck> m_code_check;  // Only the netplay thread uses it
+
+  QuickMatch m_quick_match;
 
   std::map<PlayerId, Client> m_players;
 
@@ -224,6 +249,7 @@ private:
     std::recursive_mutex game;
     // lock order
     std::recursive_mutex players;
+    std::recursive_mutex quick_match;
     std::recursive_mutex async_queue_write;
     std::recursive_mutex chunked_data_queue_write;
   } m_crit;

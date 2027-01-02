@@ -9,6 +9,7 @@ BuildMacOSUniversalBinary.py: app and updater names, no Rust audio backend
 CMake/DolphinPostprocessBundle.cmake: puts the right Qt and Homebrew's libraries in the macOS app
 CMake/ScmRevGen.cmake: stops the build when the Rio version isn't three numbers, revision without Git
 CMakeLists.txt: minimum macOS version, Rio's names and revision option
+Externals/libusb/CMakeLists.txt: no pipe2 on macOS, older Macs don't have it
 Externals/MoltenVK/CMakeLists.txt: builds with current Xcode for our minimum macOS, relinks only on changes
 Readme.md: points to Rio's builds
 Source/Core/CMakeLists.txt: Rio's updater on Windows and macOS
@@ -30,7 +31,9 @@ Source/Core/Common/Version.h: Rio's version
 
 # Core
 Source/Android/jni/Cheats/GeckoCheat.cpp: LoadCodes takes the game id
-Source/Core/Core/BootManager.cpp: only boots the games Rio supports
+Source/Core/Core/Boot/Boot.h: the hash of the game being booted
+Source/Core/Core/BootManager.cpp: only boots the games Rio supports, and original copies with a game mode
+Source/Core/Core/BootManager.h: checks that a game can boot
 Source/Core/Core/CMakeLists.txt: adds Rio's files
 Source/Core/Core/Config/FreeLookSettings.h: RioCam
 Source/Core/Core/Config/GraphicsSettings.cpp: Rio's on-screen and texture pack settings
@@ -49,6 +52,8 @@ Source/Core/Core/GeckoCodeConfig.cpp: loads built-in codes, options and codes fr
 Source/Core/Core/GeckoCodeConfig.h: loads built-in codes, options and codes from a HUD
 Source/Core/Core/HotkeyManager.cpp: chat snap and golf buffer hotkeys
 Source/Core/Core/HotkeyManager.h: chat snap and golf buffer hotkeys
+Source/Core/Core/HW/DVD/DVDInterface.cpp: forgets the game's hash when the disc changes
+Source/Core/Core/HW/EXI/EXI_DeviceIPL.cpp: no panic when netplay stops during boot
 Source/Core/Core/MemoryWatcher.cpp: doesn't follow pointers outside RAM (gc-overlay)
 Source/Core/Core/Movie.cpp: no memory cards with a tag set
 Source/Core/Core/NetPlayClient.cpp: Rio accounts, messages, desync checks and auto golf mode
@@ -57,6 +62,8 @@ Source/Core/Core/NetPlayProto.h: Rio's message ids
 Source/Core/Core/NetPlayServer.cpp: Rio's messages, options and fast reset
 Source/Core/Core/NetPlayServer.h: Rio's messages, options and fast reset
 Source/Core/Core/PatchEngine.cpp: runs RioFunctions before the codes, no patches with a tag set
+Source/Core/Core/SyncIdentifier.h: the hash of all of the game's files
+Source/Core/DiscIO/CMakeLists.txt: adds RioGameHash
 Source/Core/DiscIO/VolumeGC.cpp: netplay hash that ignores the disc layout
 Source/Core/DolphinTool/HeaderCommand.cpp: prints the netplay hash
 
@@ -69,7 +76,8 @@ Source/Core/DolphinQt/Config/GeckoCodeWidget.cpp: search, hides built-in codes, 
 Source/Core/DolphinQt/Config/GeckoCodeWidget.h: search, hides built-in codes
 Source/Core/DolphinQt/GameList/GameList.cpp: Rio's empty list message and menu
 Source/Core/DolphinQt/GameList/GameList.h: Rio's menu entry
-Source/Core/DolphinQt/GameList/GameListModel.cpp: lists only the games Rio supports
+Source/Core/DolphinQt/GameList/GameListModel.cpp: lists only the games Rio supports, checks for modified copies
+Source/Core/DolphinQt/GameList/GameListModel.h: checks for modified copies
 Source/Core/DolphinQt/HotkeyScheduler.cpp: chat snap hotkeys
 Source/Core/DolphinQt/HotkeyScheduler.h: chat snap hotkeys
 Source/Core/DolphinQt/Main.cpp: announcements, macOS drawing fix, no usage statistics prompt
@@ -84,7 +92,10 @@ Source/Core/DolphinQt/NetPlay/NetPlaySetupDialog.cpp: Rio's host and join window
 Source/Core/DolphinQt/NetPlay/NetPlaySetupDialog.h: Rio's host and join window
 Source/Core/DolphinQt/NetPlay/PadMappingDialog.cpp: GameCube ports only
 Source/Core/DolphinQt/NetPlay/PadMappingDialog.h: GameCube ports only
-Source/Core/DolphinQt/Resources.cpp: Rio's logo
+Source/Core/DolphinQt/QtUtils/ParallelProgressDialog.h: a progress window that can't be closed
+Source/Core/DolphinQt/Resources.cpp: Rio's logo and icon
+Source/Core/DolphinQt/Resources.h: Rio's icon
+Source/Core/DolphinQt/Styles/Dark/dark.qss: lines between Rio's tables and their headers
 Source/Core/DolphinQt/Settings/AdvancedPane.cpp: MMU emulation off
 Source/Core/DolphinQt/Settings/GeneralPane.cpp: Rio's update setting, hides Enable Cheats
 Source/Core/DolphinQt/Settings/GeneralPane.h: Rio's update setting
@@ -130,6 +141,7 @@ Source/Core/VideoCommon/OnScreenDisplay.h: player names, draft timer and trainin
 Source/Core/VideoCommon/OnScreenUI.cpp: golf overlay only while debugging
 
 # Tests
+Source/UnitTests/CMakeLists.txt: adds Rio's test folders
 Source/UnitTests/Common/CMakeLists.txt: adds Rio's tests
 Source/UnitTests/Core/CMakeLists.txt: adds Rio's tests
 Source/UnitTests/Core/PatchAllowlistTest.cpp: LoadCodes takes the game id

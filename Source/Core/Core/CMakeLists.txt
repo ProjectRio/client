@@ -128,6 +128,8 @@ add_library(core
   GeckoCode.h
   GeckoCodeConfig.cpp
   GeckoCodeConfig.h
+  RioGeckoCodes.cpp
+  RioGeckoCodes.h
   HLE/HLE_Misc.cpp
   HLE/HLE_Misc.h
   HLE/HLE_OS.cpp
@@ -504,6 +506,11 @@ add_library(core
   MSB_GenerateQuickMatchSetupGeckoCode.h
   MSB_HUDStateLoader.cpp
   MSB_HUDStateLoader.h
+  MSB_NewMatch.cpp
+  MSB_NewMatch.h
+  MSB_Roster.cpp
+  MSB_Roster.h
+  MSB_SafeJson.h
   MSB_StatTracker.cpp
   MSB_StatTracker.h
   MemTools.cpp
@@ -514,6 +521,8 @@ add_library(core
   NetPlayClient.h
   NetPlayCommon.cpp
   NetPlayCommon.h
+  NetPlayQuickMatch.cpp
+  NetPlayQuickMatch.h
   NetPlayServer.cpp
   NetPlayServer.h
   NetworkCaptureLogger.cpp

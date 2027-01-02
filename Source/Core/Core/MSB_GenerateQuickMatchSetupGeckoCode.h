@@ -8,6 +8,10 @@
 // Optional game state struct, filled from a HUD file (see MSB_HUDStateLoader.cpp).
 struct MSBQuickMatchGameState
 {
+    // A match played from the start (see MSB_NewMatch.h) instead of one resumed from a HUD file.
+    // The game then picks whichever logo and starting stars aren't set here.
+    bool isNewMatch = false;
+
     // Pre-game constants
     std::optional<uint32_t> captainCharacterP1;
     std::optional<uint32_t> captainCharacterP2;
@@ -40,7 +44,9 @@ struct MSBQuickMatchGameState
     std::optional<uint8_t> superstarP1ByPosition[9];
     std::optional<uint8_t> superstarP2ByPosition[9];
 
-    std::optional<uint8_t> stadium; // this is the cursor position. Diff from in-game enums, which are: 0=Mario, 1=Bowser, 2=Wario, 3=Yoshi, 4=Peach, 5=DK
+    // The cursor position on the stadium select screen: 0=Mario, 1=Peach, 2=Wario, 3=Yoshi, 4=DK,
+    // 5=Bowser. Not the stadium ID: 0=Mario, 1=Bowser, 2=Wario, 3=Yoshi, 4=Peach, 5=DK.
+    std::optional<uint8_t> stadium;
 
     std::optional<uint8_t> firstBatter; // 0=P1, 1=P2
     std::optional<uint8_t> starSkills; // 0=off, 1=on
@@ -55,6 +61,12 @@ struct MSBQuickMatchGameState
     std::optional<uint8_t> isCpuMatch;
     std::optional<uint8_t> p2Port;
 
+    // The CPU plays both teams. isCpuMatch and p2Port still say who the players are.
+    bool cpuVsCpu = false;
+    // 0=Special, 1=Strong, 2=Normal, 3=Weak. Only matters for a team the CPU plays, and the game
+    // picks the level if it isn't set.
+    std::optional<uint8_t> cpuLevelP1;
+    std::optional<uint8_t> cpuLevelP2;
 
     // In-game constants
     std::optional<uint32_t> inning;

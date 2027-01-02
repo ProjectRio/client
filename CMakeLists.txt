@@ -342,6 +342,12 @@ else()
   dolphin_compile_definitions(_DEBUG DEBUG_ONLY)
   check_and_add_flag(GGDB -ggdb DEBUG_ONLY)
 
+  if(APPLE)
+    # Calling something newer than RIO_MACOS_MINIMUM_VERSION without checking for it first crashes on
+    # an older Mac, but works on the Mac that built it, so make it an error rather than a warning.
+    add_compile_options(-Werror=unguarded-availability-new)
+  endif()
+
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # GNU ar: Create thin archive files.
     # Requires binutils-2.19 or later.

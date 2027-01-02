@@ -294,6 +294,7 @@ void CreateDirectories()
   File::CreateFullPath(File::GetUserPath(D_STATFILES_IDX));
   File::CreateFullPath(File::GetUserPath(D_MSSBFILES_IDX));
   File::CreateFullPath(File::GetUserPath(D_HUDFILES_IDX));
+  File::CreateFullPath(File::GetUserPath(D_ROSTERS_IDX));
   File::CreateFullPath(File::GetUserPath(D_STATELOGGER_IDX));
   File::CreateFullPath(File::GetUserPath(D_ASM_ROOT_IDX));
   File::CreateFullPath(File::GetUserPath(D_WFSROOT_IDX));

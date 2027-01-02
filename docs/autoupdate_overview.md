@@ -44,6 +44,19 @@ Source/Core/UpdaterCommon/UpdateKeys.h holds two to five production keys, no wor
 script enables the updater's test key, and Tools/check-no-test-key.py finds no trace of that key in
 the finished Windows and macOS zips.
 
+GitHub often has no Apple silicon Mac free, and gives up on those builds after 15 minutes. The draft is
+then made without the macOS zips it's missing, and a maintainer with an Apple silicon Mac adds them by
+running `Tools/release-mac.sh <tag> --upload`, with `--universal` for the universal one. It builds a
+fresh copy of the tag with the same scripts, Qt and checks as CI. Run it without `--upload` first to
+try the app. Two things can
+still differ from CI's build: the versions of Xcode and of macOS, which end up in
+`build-release/<tag>/build-info.txt`. Tools/check-mac-app.sh stops a build that needs a newer macOS
+than Rio supports, but it can't see how the app behaves there, so try a build from a new Xcode on an
+older macOS before releasing it. Tools/sign-release.py won't sign a release without both zips.
+
+Don't register anyone's own Mac as a GitHub Actions runner to get around this. This repo is public,
+and a pull request could then run its code on that Mac, which may also hold a signing key.
+
 CI can't sign, so the draft can't install anywhere yet. On a maintainer's own machine:
 
 1. Download every asset of the draft to an empty folder, and try them.

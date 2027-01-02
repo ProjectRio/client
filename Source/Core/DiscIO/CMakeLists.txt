@@ -36,6 +36,8 @@ add_library(discio
   RiivolutionParser.h
   RiivolutionPatcher.cpp
   RiivolutionPatcher.h
+  RioGameHash.cpp
+  RioGameHash.h
   ScrubbedBlob.cpp
   ScrubbedBlob.h
   SplitFileBlob.cpp
