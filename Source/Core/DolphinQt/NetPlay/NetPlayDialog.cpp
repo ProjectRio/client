@@ -22,6 +22,7 @@
 #include <QSplitter>
 #include <QTableWidget>
 #include <QTextBrowser>
+#include <QTimer>
 
 #include <algorithm>
 #include <cstdlib>
@@ -52,10 +53,13 @@
 #include "Core/SyncIdentifier.h"
 #include "Core/System.h"
 
+#include "DiscIO/RioGameHash.h"
+
 #include "DolphinQt/NetPlay/ChunkedProgressDialog.h"
 #include "DolphinQt/NetPlay/ClickBlurLabel.h"
 #include "DolphinQt/NetPlay/GameDigestDialog.h"
 #include "DolphinQt/NetPlay/GameListDialog.h"
+#include "DolphinQt/NetPlay/NetPlayQuickMatchWidget.h"
 #include "DolphinQt/NetPlay/PadMappingDialog.h"
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
 #include "DolphinQt/QtUtils/QueueOnObject.h"
@@ -150,6 +154,8 @@ void NetPlayDialog::CreateMainLayout()
   m_night_stadium = new QCheckBox(tr("Night Mario Stadium"));
   m_disable_replays = new QCheckBox(tr("Disable Replays"));
   m_fast_reset_from_HUD = new QCheckBox(tr("Fast Reset"));
+  m_quick_match = new QCheckBox(tr("Quick Match Set-up"));
+  m_quick_match_widget = new NetPlayQuickMatchWidget;
   m_spectator_toggle = new QCheckBox(tr("Spectator"));
 
   m_data_menu = m_menu_bar->addMenu(tr("Data"));
@@ -226,7 +232,7 @@ void NetPlayDialog::CreateMainLayout()
     if (gld.exec() != QDialog::Accepted)
       return;
     Settings::Instance().GetNetPlayServer()->ComputeGameDigest(
-        gld.GetSelectedGame().GetSyncIdentifier());
+        m_game_list_model.GetSyncIdentifier(gld.GetSelectedGame()));
   });
   m_game_digest_menu->addAction(tr("SD Card"), this, [] {
     Settings::Instance().GetNetPlayServer()->ComputeGameDigest(
@@ -259,14 +265,16 @@ void NetPlayDialog::CreateMainLayout()
   options_widget->addWidget(m_start_button, 0, 0, Qt::AlignVCenter);
   options_widget->addWidget(m_buffer_label, 0, 1, Qt::AlignVCenter);
   options_widget->addWidget(m_buffer_size_box, 0, 2, Qt::AlignVCenter);
-  options_widget->addWidget(m_quit_button, 0, 7, Qt::AlignVCenter | Qt::AlignRight);
-  options_widget->setColumnStretch(5, 1000);
+  options_widget->addWidget(m_quit_button, 0, 8, Qt::AlignVCenter | Qt::AlignRight);
+  options_widget->setColumnStretch(6, 1000);
   options_widget->addWidget(m_night_stadium, 0, 3, Qt::AlignVCenter);
   options_widget->addWidget(m_disable_replays, 0, 4, Qt::AlignVCenter);
   options_widget->addWidget(m_fast_reset_from_HUD, 0, 5, Qt::AlignVCenter);
-  options_widget->addWidget(m_spectator_toggle, 0, 6, Qt::AlignVCenter | Qt::AlignRight);
+  options_widget->addWidget(m_quick_match, 0, 6, Qt::AlignVCenter);
+  options_widget->addWidget(m_spectator_toggle, 0, 7, Qt::AlignVCenter | Qt::AlignRight);
 
-  m_main_layout->addLayout(options_widget, 2, 0, 1, -1, Qt::AlignRight);
+  m_main_layout->addWidget(m_quick_match_widget, 2, 0, 1, -1);
+  m_main_layout->addLayout(options_widget, 3, 0, 1, -1, Qt::AlignRight);
   m_main_layout->setRowStretch(1, 1000);
 
   setLayout(m_main_layout);
@@ -350,6 +358,14 @@ void NetPlayDialog::CreatePlayersLayout()
 
 void NetPlayDialog::ConnectWidgets()
 {
+  // A file that changes is removed from the games list and added again, so wait for that to settle
+  auto* rio_games_timer = new QTimer(this);
+  rio_games_timer->setSingleShot(true);
+  rio_games_timer->setInterval(300);
+  connect(rio_games_timer, &QTimer::timeout, this, &NetPlayDialog::OnRioGamesChanged);
+  connect(&m_game_list_model, &GameListModel::RioGamesChanged, rio_games_timer,
+          qOverload<>(&QTimer::start));
+
   // Players
   connect(m_room_box, &QComboBox::currentIndexChanged, this, &NetPlayDialog::UpdateGUI);
   connect(m_hostcode_action_button, &QPushButton::clicked, [this] {
@@ -411,14 +427,41 @@ void NetPlayDialog::ConnectWidgets()
       client->SendDisableReplays(disable);
   });
 
-  connect(m_fast_reset_from_HUD, &QCheckBox::toggled, this, [](bool load_from_hud) {
+  connect(m_fast_reset_from_HUD, &QCheckBox::toggled, this, [this](bool load_from_hud) {
     auto client = Settings::Instance().GetNetPlayClient();
     auto server = Settings::Instance().GetNetPlayServer();
     if (server)
       server->AdjustFastResetFromHUD(load_from_hud);
     else if (client)
       client->SendFastResetFromHUD(load_from_hud);
+    // A game can only start one of these ways
+    if (load_from_hud)
+      m_quick_match->setChecked(false);
   });
+
+  connect(m_quick_match, &QCheckBox::toggled, this, [this](bool enabled) {
+    if (enabled)
+      m_fast_reset_from_HUD->setChecked(false);
+    if (auto server = Settings::Instance().GetNetPlayServer())
+      server->SetQuickMatchEnabled(enabled);
+  });
+  connect(m_quick_match_widget, &NetPlayQuickMatchWidget::SettingsChanged, this,
+          [](const MSBNewMatch::Settings& settings) {
+            if (auto server = Settings::Instance().GetNetPlayServer())
+              server->SetQuickMatchSettings(settings);
+          });
+  connect(m_quick_match_widget, &NetPlayQuickMatchWidget::RosterChanged, this,
+          [](int side, const std::string& roster_json) {
+            if (auto client = Settings::Instance().GetNetPlayClient())
+              client->SendQuickMatchRoster(static_cast<u8>(side), roster_json);
+          });
+  connect(m_quick_match_widget, &NetPlayQuickMatchWidget::ReadyChanged, this,
+          [](int side, u32 revision, bool ready) {
+            if (auto client = Settings::Instance().GetNetPlayClient())
+              client->SendQuickMatchReady(static_cast<u8>(side), revision, ready);
+          });
+  connect(m_quick_match_widget, &NetPlayQuickMatchWidget::RosterSaved, this,
+          &NetPlayDialog::RosterSaved);
 
   connect(m_spectator_toggle, &QCheckBox::toggled, this, &NetPlayDialog::OnSpectatorToggle);
 
@@ -636,6 +679,48 @@ void NetPlayDialog::OnFastResetFromHUDResult(int load_from_hud_result_code)
     m_fast_reset_from_HUD->setChecked(false);  // if error enabling, uncheck the box.
 }
 
+void NetPlayDialog::OnQuickMatchChanged(const NetPlay::QuickMatch& match)
+{
+  QueueOnObject(this, [this, match] {
+    const auto client = Settings::Instance().GetNetPlayClient();
+    if (!client)
+      return;
+
+    if (match.IsEnabled() != m_quick_match_enabled)
+    {
+      m_quick_match_enabled = match.IsEnabled();
+      if (m_quick_match_enabled)
+        DisplayMessage(tr("Quick Match Set-up Enabled"), "steelblue");
+      else
+        DisplayMessage(tr("Quick Match Set-up Disabled"), "coral");
+    }
+    m_quick_match_widget->SetMatch(match, client->GetLocalPlayerId(), IsHosting());
+    UpdateQuickMatch();
+  });
+}
+
+void NetPlayDialog::UpdateQuickMatch()
+{
+  m_quick_match_widget->setVisible(m_quick_match_enabled &&
+                                   m_current_game_name == "Mario Superstar Baseball (GYQE01)");
+}
+
+void NetPlayDialog::SetQuickMatchBoxEnabled(bool enabled)
+{
+  const auto server = Settings::Instance().GetNetPlayServer();
+  const bool allowed = !server || server->IsQuickMatchAllowed();
+  m_quick_match->setEnabled(enabled && allowed);
+  m_quick_match->setToolTip(
+      allowed ? tr("Start the match from two saved rosters, without the menus") :
+                tr("This lobby's Game Mode doesn't allow Quick Match"));
+}
+
+void NetPlayDialog::UpdateSavedRosters()
+{
+  if (isVisible())
+    m_quick_match_widget->ReloadRosters();
+}
+
 void NetPlayDialog::OnActiveGeckoCodes(std::string codeStr)
 {
   DisplayMessage(QString::fromStdString(codeStr), "cornflowerblue");
@@ -671,25 +756,130 @@ void NetPlayDialog::OnIndexRefreshFailed(const std::string error)
   DisplayMessage(QString::fromStdString(error), "red");
 }
 
-void NetPlayDialog::OnStart()
+bool NetPlayDialog::CheckPlayersHaveGame()
 {
+  using Status = NetPlay::SyncIdentifierComparison;
+
   const auto client = Settings::Instance().GetNetPlayClient();
   const auto players = client->GetPlayers();
-  // Project Rio: a player without the game mode reports a different game
-  if (client->IsGameModeActive() && std::ranges::any_of(players, [](const auto* p) {
-        return p->game_status == NetPlay::SyncIdentifierComparison::DifferentGame;
-      }))
+  const auto names = [&players](Status status) {
+    QStringList list;
+    for (const auto* p : players)
+    {
+      if (p->game_status == status)
+        list << QString::fromStdString(p->name);
+    }
+    return list.join(QStringLiteral(", "));
+  };
+
+  const bool is_baseball = DiscIO::IsMarioSuperstarBaseball(m_current_game_identifier.game_id);
+  if (m_current_game_identifier.rio_game_is_checking)
   {
-    ModalMessageBox::critical(this, tr("Error"), tr("Not all players have this game mode."));
+    ModalMessageBox::critical(
+        this, tr("Error"),
+        tr("Your copy of the game is still being checked. Try again in a moment."));
+    return false;
+  }
+
+  const QString different = is_baseball ? names(Status::DifferentHash) : QString{};
+  const QString unknown = is_baseball ? names(Status::Unknown) : QString{};
+
+  if (client->IsGameModeActive())
+  {
+    if (!names(Status::DifferentGame).isEmpty())
+    {
+      ModalMessageBox::critical(this, tr("Error"),
+                                tr("Not all players have this game and game mode."));
+      return false;
+    }
+    if (!different.isEmpty())
+    {
+      ModalMessageBox::critical(
+          this, tr("Error"),
+          tr("These players have a modified copy of the game, so it can't start with a game mode: "
+             "%1")
+              .arg(different));
+      return false;
+    }
+    if (!unknown.isEmpty())
+    {
+      ModalMessageBox::critical(
+          this, tr("Error"),
+          tr("The game is still being checked for these players. Try again in a moment: %1")
+              .arg(unknown));
+      return false;
+    }
+    if (!client->DoAllPlayersHaveGame())
+    {
+      ModalMessageBox::critical(this, tr("Error"), tr("Not all players have the game."));
+      return false;
+    }
+    return true;
+  }
+
+  if (client->DoAllPlayersHaveGame())
+    return true;
+
+  const bool everyone_has_a_copy =
+      is_baseball && std::all_of(players.begin(), players.end(), [](const auto* p) {
+        return p->game_status == Status::SameGame || p->game_status == Status::DifferentHash ||
+               p->game_status == Status::Unknown;
+      });
+  const QString question =
+      everyone_has_a_copy ?
+          (unknown.isEmpty() ?
+               tr("These players have a different copy of the game than you, so the game may "
+                  "desync: "
+                  "%1\n\nDo you really want to start?") :
+               tr("These players have a different copy of the game, or one that's still being "
+                  "checked, so the game may desync: %1\n\nDo you really want to start?"))
+              .arg(different.isEmpty() || unknown.isEmpty() ?
+                       QString{different + unknown} :
+                       QStringLiteral("%1, %2").arg(different, unknown)) :
+          tr("Not all players have the game. Do you really want to start?");
+  return ModalMessageBox::question(this, tr("Warning"), question) != QMessageBox::No;
+}
+
+void NetPlayDialog::SetHostedGame(const std::string& path, const std::string& netplay_name,
+                                  const NetPlay::SyncIdentifier& sync_identifier)
+{
+  m_hosted_game_path = path;
+  m_hosted_game_name = netplay_name;
+  m_hosted_game_identifier = sync_identifier;
+}
+
+void NetPlayDialog::OnRioGamesChanged()
+{
+  const auto client = Settings::Instance().GetNetPlayClient();
+  if (!client || !isVisible())
     return;
-  }
-  if (!client->DoAllPlayersHaveGame())
+
+  // If the host's copy hadn't been checked yet when they started hosting, the other players need
+  // its hash now. The start button is disabled while a game is starting or running.
+  const auto server = Settings::Instance().GetNetPlayServer();
+  if (server && m_start_button->isEnabled() &&
+      m_hosted_game_identifier.rio_game_hash == Common::SHA1::Digest{})
   {
-    if (ModalMessageBox::question(
-            this, tr("Warning"),
-            tr("Not all players have the game. Do you really want to start?")) == QMessageBox::No)
-      return;
+    if (const auto game = m_game_list_model.FindGame(m_hosted_game_path))
+    {
+      const auto identifier = m_game_list_model.GetSyncIdentifier(*game);
+      if (identifier != m_hosted_game_identifier)
+      {
+        // This makes every player send their status again
+        m_hosted_game_identifier = identifier;
+        server->ChangeGame(identifier, m_hosted_game_name);
+        return;
+      }
+    }
   }
+
+  client->RequestGameStatusUpdate();
+}
+
+void NetPlayDialog::OnStart()
+{
+  if (!CheckPlayersHaveGame())
+    return;
 
   if (m_strict_settings_sync_action->isChecked() && Config::Get(Config::GFX_EFB_SCALE) == 0)
   {
@@ -769,6 +959,7 @@ void NetPlayDialog::show(bool use_traversal)
   m_disable_replays->setEnabled(is_hosting);
   m_fast_reset_from_HUD->setHidden(!is_hosting);
   m_fast_reset_from_HUD->setEnabled(is_hosting);
+  m_quick_match->setHidden(!is_hosting);
 
   // Start each netplay session with these host options off so a previous session's checkbox state
   // can't linger out of sync with the (reset) Gecko netplay flags. Signals are blocked because no
@@ -776,12 +967,17 @@ void NetPlayDialog::show(bool use_traversal)
   m_night_stadium->blockSignals(true);
   m_disable_replays->blockSignals(true);
   m_fast_reset_from_HUD->blockSignals(true);
+  m_quick_match->blockSignals(true);
   m_night_stadium->setChecked(false);
   m_disable_replays->setChecked(false);
   m_fast_reset_from_HUD->setChecked(false);
   m_night_stadium->blockSignals(false);
   m_disable_replays->blockSignals(false);
   m_fast_reset_from_HUD->blockSignals(false);
+  m_quick_match->setChecked(false);
+  m_quick_match->blockSignals(false);
+  m_quick_match_enabled = false;
+  m_quick_match_widget->Reset();
 
   UpdateLobbyLayout();
   SetOptionsEnabled(true);
@@ -889,9 +1085,28 @@ void NetPlayDialog::UpdateGUI()
     auto* name_item = new QTableWidgetItem(QString::fromStdString(p->name));
     name_item->setToolTip(name_item->text());
     const auto it = player_status.find(p->game_status);
-    const auto& status_info = it != player_status.end() ?
-                                  it->second :
-                                  std::make_pair(QStringLiteral("?"), QStringLiteral("?"));
+    auto status_info = it != player_status.end() ?
+                           it->second :
+                           std::make_pair(QStringLiteral("?"), QStringLiteral("?"));
+    if (DiscIO::IsMarioSuperstarBaseball(m_current_game_identifier.game_id))
+    {
+      if (p->game_status == NetPlay::SyncIdentifierComparison::Unknown)
+      {
+        status_info = {tr("Checking..."), tr("This player's copy of the game is being checked")};
+      }
+      else if (p->game_status == NetPlay::SyncIdentifierComparison::DifferentHash)
+      {
+        if (client->IsGameModeActive())
+        {
+          status_info = {tr("Modified game"), tr("Game modes need an original copy of the game")};
+        }
+        else
+        {
+          status_info = {tr("Different copy"),
+                         tr("This copy is different from the host's, so the game may desync")};
+        }
+      }
+    }
     auto* status_item = new QTableWidgetItem(status_info.first);
     status_item->setToolTip(status_info.second);
     auto* ping_item = new QTableWidgetItem(QStringLiteral("%1 ms").arg(p->ping));
@@ -1076,6 +1291,7 @@ void NetPlayDialog::UpdateLobbyLayout()
       m_night_stadium->setVisible(true);
       m_disable_replays->setVisible(true);
       m_fast_reset_from_HUD->setVisible(true);
+      m_quick_match->setVisible(true);
     }
 
     m_random_stadium->setVisible(true);
@@ -1087,11 +1303,13 @@ void NetPlayDialog::UpdateLobbyLayout()
     m_night_stadium->setVisible(false);
     m_disable_replays->setVisible(false);
     m_fast_reset_from_HUD->setVisible(false);
+    m_quick_match->setVisible(false);
 
     m_random_stadium->setVisible(false);
     m_random_9->setVisible(true);
     m_random_18->setVisible(true);
   }
+  UpdateQuickMatch();
 }
 
 void NetPlayDialog::OnMsgChangeGBARom(int pad, const NetPlay::GBAConfig& config)
@@ -1129,6 +1347,7 @@ void NetPlayDialog::SetOptionsEnabled(bool enabled)
     m_night_stadium->setEnabled(enabled);
     m_disable_replays->setEnabled(enabled);
     m_fast_reset_from_HUD->setEnabled(enabled);
+    SetQuickMatchBoxEnabled(enabled);
   }
 
   m_record_input_action->setEnabled(enabled);
@@ -1191,6 +1410,7 @@ void NetPlayDialog::OnMsgStopGame()
     m_night_stadium->setEnabled(is_hosting);
     m_disable_replays->setEnabled(is_hosting);
     m_fast_reset_from_HUD->setEnabled(is_hosting);
+    SetQuickMatchBoxEnabled(is_hosting);
     m_fast_reset_from_HUD->setChecked(false);
     m_spectator_toggle->setEnabled(true);
   });
@@ -1390,14 +1610,22 @@ NetPlayDialog::FindGameFile(const NetPlay::SyncIdentifier& sync_identifier,
 
   const std::optional<std::shared_ptr<const UICommon::GameFile>> game_file =
       RunOnObject(this, [this, &sync_identifier, found] {
+        std::vector<UICommon::LobbyCopy> copies;
         for (int i = 0; i < m_game_list_model.rowCount(QModelIndex()); i++)
         {
-          auto file = m_game_list_model.GetGameFile(i);
-          *found = std::min(*found, file->CompareSyncIdentifier(sync_identifier));
-          if (*found == NetPlay::SyncIdentifierComparison::SameGame)
-            return file;
+          const auto file = m_game_list_model.GetGameFile(i);
+          copies.push_back({m_game_list_model.CompareSyncIdentifier(*file, sync_identifier),
+                            m_game_list_model.GetRioGameState(*file)});
         }
-        return static_cast<std::shared_ptr<const UICommon::GameFile>>(nullptr);
+
+        // Without a game mode, players can use different copies at their own risk
+        const auto client = Settings::Instance().GetNetPlayClient();
+        const bool allow_different_copy = client && !client->IsGameModeActive() &&
+                                          DiscIO::IsMarioSuperstarBaseball(sync_identifier.game_id);
+        const auto choice = UICommon::ChooseLobbyCopy(copies, allow_different_copy);
+        *found = choice.status;
+        return choice.index ? m_game_list_model.GetGameFile(static_cast<int>(*choice.index)) :
+                              nullptr;
       });
   if (game_file)
     return *game_file;

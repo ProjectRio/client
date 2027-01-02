@@ -36,7 +36,7 @@ ExternalProject_Add(MoltenVK
   # MOLTENVK_VERSION changes the download step's inputs, which clones it again.
   UPDATE_COMMAND ""
 
-  PATCH_COMMAND ${CMAKE_CURRENT_LIST_DIR}/patch.sh ${CMAKE_SOURCE_DIR}/Externals/MoltenVK/patches/ ${MOLTENVK_VERSION}
+  PATCH_COMMAND ${CMAKE_CURRENT_LIST_DIR}/patch.sh ${PROJECT_SOURCE_DIR}/Externals/MoltenVK/patches/ ${MOLTENVK_VERSION}
 
   # libMoltenVK.dylib links -lMoltenVK for MoltenVK's static library, but the linker takes the
   # dylib from the last build when it finds one in the same folder, and fails with "can't link a

@@ -22,6 +22,7 @@
 #include "VideoCommon/OnScreenDisplay.h"
 #include <fmt/chrono.h>
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 
 #include <iostream>
 #include "Config/MainSettings.h"
@@ -193,13 +194,15 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
         // isLoadingFromHUD is a one-shot intent for the game being booted; clearing it here
         // prevents the value leaking into the next game played in the same session, which
         // previously left "Loaded from HUD": 1 on subsequent normal games.
-        m_game_info.fastResetFromHUD = Gecko::isLoadingFromHUD;
+        // A new match from saved rosters boots the same way, but nothing in it comes from a HUD.
+        m_game_info.fastResetFromHUD = Gecko::isLoadingFromHUD && !Gecko::HUDState.isNewMatch;
         Gecko::setFastResetFromHUD(false);
 
         m_game_info.netplay = m_state.m_netplay_session;
         m_game_info.netplay_opponent_alias = m_state.m_netplay_opponent_alias;
         m_game_info.tag_set_id =
             m_state.m_netplay_session ? m_state.tag_set_id_netplay : m_state.tag_set_id_local;
+        m_game_info.gecko_code_version_ids = Gecko::GetLoadedVersionIds();
 
         m_game_info.game_id = generateGameID();
 
@@ -1089,6 +1092,9 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
         tag_set_id_str = std::to_string(m_game_info.tag_set_id.value());
     }
     json_stream << "  \"TagSetID\": " << tag_set_id_str << ",\n";
+    // Without a game mode the codes are the player's own, which Rio Web doesn't know
+    json_stream << "  \"Gecko Code Versions\": " << (m_game_info.tag_set_id.has_value() ?
+        fmt::format("[{}]", fmt::join(m_game_info.gecko_code_version_ids, ", ")) : "null") << ",\n";
     json_stream << "  \"Netplay\": " << std::to_string(m_game_info.netplay) << ",\n";
     json_stream << "  \"Loaded from HUD\": " << std::to_string(m_game_info.fastResetFromHUD) << ",\n";
     json_stream << "  \"StadiumID\": " << decode("Stadium", m_game_info.stadium, inDecode) << ",\n";
@@ -1096,6 +1102,9 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
     json_stream << "  \"Home Player\": \"" << home_player_info << "\",\n";
     json_stream << "  \"Away Logo\": " << decode("Logo", m_game_info.away_logo, inDecode) << ",\n";
     json_stream << "  \"Home Logo\": " << decode("Logo", m_game_info.home_logo, inDecode) << ",\n";
+
+    json_stream << "  \"Away CPU Level\": " << cpuLevelToJSON(m_game_info.away_cpu_level, inDecode) << ",\n";
+    json_stream << "  \"Home CPU Level\": " << cpuLevelToJSON(m_game_info.home_cpu_level, inDecode) << ",\n";
 
     json_stream << "  \"Away Score\": " << std::dec << m_game_info.away_score << ",\n";
     json_stream << "  \"Home Score\": " << std::dec << m_game_info.home_score << ",\n";
@@ -1107,6 +1116,16 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
     json_stream << "  \"Average Ping\": " << std::to_string(m_game_info.avg_ping) << ",\n";
     json_stream << "  \"Lag Spikes\": " << std::to_string(m_game_info.lag_spikes) << ",\n";
     json_stream << "  \"Version\": \"" << Common::GetRioRevStr() << "\",\n";
+
+    // Empty if the hash doesn't describe the game that was played. See Core::GetRunningGameHash
+    std::string code_hash;
+    std::string game_hash;
+    if (const auto hash = Core::GetRunningGameHash()){
+        code_hash = fmt::format("{:02x}", fmt::join(hash->code_hash, ""));
+        game_hash = fmt::format("{:02x}", fmt::join(hash->game_hash, ""));
+    }
+    json_stream << "  \"Code Hash\": \"" << code_hash << "\",\n";
+    json_stream << "  \"Game Hash\": \"" << game_hash << "\",\n";
 
     json_stream << "  \"Character Game Stats\": {\n";
 
@@ -1448,6 +1467,8 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
     json_stream << "  \"Mercy On\": "            << std::to_string(m_game_info.mercy_on) << ",\n";
     json_stream << "  \"Away Logo\": "         << decode("Logo", m_game_info.away_logo, inDecode) << ",\n";
     json_stream << "  \"Home Logo\": "         << decode("Logo", m_game_info.home_logo, inDecode) << ",\n";
+    json_stream << "  \"Away CPU Level\": "    << cpuLevelToJSON(m_game_info.away_cpu_level, inDecode) << ",\n";
+    json_stream << "  \"Home CPU Level\": "    << cpuLevelToJSON(m_game_info.home_cpu_level, inDecode) << ",\n";
     json_stream << "  \"Event Num\": \""             << in_event_num << "\",\n";
     json_stream << "  \"Away Player\": \""           << m_game_info.getAwayTeamPlayer().GetUsername() << "\",\n";
     json_stream << "  \"Home Player\": \""           << m_game_info.getHomeTeamPlayer().GetUsername() << "\",\n";
@@ -1895,9 +1916,11 @@ void StatTracker::clearTagSetId(bool netplay) {
 bool StatTracker::shouldSubmitGame() {
     bool cpuInGame = (m_game_info.getAwayTeamPlayer().GetUserID() == "CPU") || (m_game_info.getHomeTeamPlayer().GetUserID() == "CPU");
     bool tag_set_game = m_game_info.tag_set_id.has_value();
-    std::cout << "Checking game submission. TagSetSelected=" << tag_set_game << " cpuInGame=" << cpuInGame << "\n";
+    // A modified disc doesn't boot with a game mode on, but one can still be picked after booting
+    bool original_game = Core::IsRunningOriginalGame();
+    std::cout << "Checking game submission. TagSetSelected=" << tag_set_game << " cpuInGame=" << cpuInGame << " originalGame=" << original_game << "\n";
 
-    return (!cpuInGame && tag_set_game);
+    return (!cpuInGame && tag_set_game && original_game);
 }
 
 void StatTracker::setNetplaySession(bool netplay_session, std::string opponent_name){
@@ -2012,6 +2035,15 @@ void StatTracker::initPlayerInfo(const Core::CPUThreadGuard& guard){
         {
             m_game_info.home_port = BattingPort;
             m_game_info.away_port = FieldingPort;
+        }
+
+        const bool team0_is_away = m_game_info.away_port == m_game_info.team0_port;
+        for (u32 team = 0; team < cNumOfTeams; ++team){
+            const bool is_away = (team == 0) == team0_is_away;
+            std::optional<u8>& level = is_away ? m_game_info.away_cpu_level : m_game_info.home_cpu_level;
+            level = std::nullopt;
+            if (PowerPC::MMU::HostRead<u8>(guard, aTeamIsCPU + team) != 0)
+                level = static_cast<u8>(PowerPC::MMU::HostRead<u32>(guard, aCPULevel + (is_away ? 0 : 4)));
         }
 
         readPlayerNames(!m_game_info.netplay);
@@ -2158,6 +2190,11 @@ void StatTracker::logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_
     }
 }
 
+// null for a team that a person plays
+std::string StatTracker::cpuLevelToJSON(std::optional<u8> level, bool inDecode){
+    return level ? decode("CPULevel", *level, inDecode) : "null";
+}
+
 std::string StatTracker::decode(std::string type, u8 value, bool decode){
     if (!decode) { return std::to_string(value);}
 
@@ -2293,6 +2330,11 @@ std::string StatTracker::decode(std::string type, u8 value, bool decode){
     else if (type == "DeadBallReason"){
         if (cDeadBallReason.count(value)){
             retVal = cDeadBallReason.at(value);
+        }
+    }
+    else if (type == "CPULevel"){
+        if (cCPULevel.count(value)){
+            retVal = cCPULevel.at(value);
         }
     }
     else if (type == "QuitterTeam"){

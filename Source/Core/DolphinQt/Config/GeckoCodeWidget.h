@@ -25,6 +25,7 @@ class QPushButton;
 namespace Gecko
 {
 class GeckoCode;
+struct RioCodeRecord;
 }
 
 class GeckoCodeWidget : public QWidget
@@ -59,6 +60,7 @@ private:
   void EditCode();
   void RemoveCode();
   void DownloadCodes();
+  void DownloadRioCodes();
   void ToggleAllCodes();
   void LoadCodes();
   void SaveCodes();
@@ -83,6 +85,7 @@ private:
 #endif  // USE_RETRO_ACHIEVEMENTS
   QLineEdit* m_search_box;  // Project Rio
   QListWidget* m_code_list;
+  QLabel* m_rio_note;
   QLabel* m_name_label;
   QLabel* m_creator_label;
   QTextEdit* m_code_description;
@@ -94,5 +97,6 @@ private:
   QPushButton* m_toggle_all_codes;
   CheatCodeEditor* m_cheat_code_editor;
   std::vector<Gecko::GeckoCode> m_gecko_codes;
+  std::vector<Gecko::RioCodeRecord> m_rio_records;
   bool m_restart_required;
 };

@@ -13,6 +13,8 @@
 #include "Core/GeckoCodeConfig.h"
 #include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
 
+#include "DiscIO/RioGameHash.h"
+
 namespace Tag {
   class TagSet;
 };
@@ -93,7 +95,18 @@ void SetTagSet(std::optional<TagSet> tagset, bool netplay);
 bool isTagSetActive(std::optional<bool> netplay = std::nullopt);
 bool isNetplay();
 std::optional<std::vector<std::string>> GetTagSetGeckoString();
+std::vector<int> GetTagSetGeckoVersionIds();
 bool GameSupportsTagSets();
+
+// The hash of the running copy of Mario Superstar Baseball. This is empty when the hash wouldn't
+// describe what's running: the disc couldn't be read, was swapped after booting or has Riivolution
+// patches, or it's another game.
+// checked_on_boot is false if the hash was saved earlier, instead of calculated for this boot.
+void SetRunningGameHash(std::optional<DiscIO::RioGameHash> hash, bool checked_on_boot = true);
+std::optional<DiscIO::RioGameHash> GetRunningGameHash();
+// Games are only submitted to Rio Web when this is true.
+// False if the hash was saved earlier, so that a game mode picked after booting doesn't count.
+bool IsRunningOriginalGame();
 
 static const u32 aRelState = 0x800E877C;
 static const u32 aBattingTeam = 0x80892990;   // team index (0 or 1), swaps each half inning

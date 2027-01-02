@@ -1,2 +1,3 @@
 add_dolphin_test(TexturePacksTest TexturePacksTest.cpp)
+add_dolphin_test(TextureDecoderTest TextureDecoderTest.cpp)
 add_dolphin_test(VertexLoaderTest VertexLoaderTest.cpp)

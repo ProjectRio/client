@@ -6,7 +6,6 @@ add_library(usb STATIC EXCLUDE_FROM_ALL
   libusb/libusb/strerror.c
   libusb/libusb/sync.c
 )
-dolphin_disable_warnings(usb)
 
 set_target_properties(usb PROPERTIES VERSION 1.0.26)
 if(WIN32)
@@ -109,6 +108,11 @@ check_type_size("nfds_t" NFDS_T)
 unset(CMAKE_EXTRA_INCLUDE_FILES)
 
 check_function_exists(pipe2 HAVE_PIPE2)
+if(APPLE)
+  # macOS only got pipe2 in macOS 27. The check above finds it when building with Xcode 27 or newer,
+  # whatever macOS the build is for, and calling it on an older Mac crashes. libusb has a fallback.
+  set(HAVE_PIPE2 FALSE)
+endif()
 check_function_exists(pthread_condattr_setclock HAVE_PTHREAD_CONDATTR_SETCLOCK)
 check_function_exists(pthread_setname_np HAVE_PTHREAD_SETNAME_NP)
 check_function_exists(pthread_threadid_np HAVE_PTHREAD_THREADID_NP)

@@ -22,10 +22,9 @@ std::expected<std::vector<GeckoCode>, int> DownloadCodes(std::string_view gametd
 {
   // codes.rc24.xyz is a mirror of the now defunct geckocodes.org.
   std::string endpoint;
-  // Project Rio: download Rio's own mods for the games it supports
-  if (gametdb_id == "GYQE01")
-    endpoint = "https://pastebin.com/raw/cPBAFkKf";
-  else if (gametdb_id == "GFTE01")
+  // Project Rio: download Rio's own mods for the games it supports. Mario Baseball's codes come from
+  // Rio Web instead, see RioGeckoCodes.h.
+  if (gametdb_id == "GFTE01")
     endpoint = "https://pastebin.com/raw/N1aupMyU";
   else
     endpoint = "https://codes.rc24.xyz/txt.php?txt=" + std::string(gametdb_id);

@@ -44,7 +44,7 @@ ShowUnInstDetails show
 !include "MUI2.nsh"
 
 ; MUI Settings
-!define MUI_ICON "ProjectRio.ico"
+!define MUI_ICON "..\Data\ProjectRio.ico"
 !define MUI_UNICON "${NSISDIR}\Contrib\Graphics\Icons\modern-uninstall.ico"
 
 ; License page

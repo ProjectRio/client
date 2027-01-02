@@ -128,6 +128,8 @@ add_library(core
   GeckoCode.h
   GeckoCodeConfig.cpp
   GeckoCodeConfig.h
+  RioGeckoCodes.cpp
+  RioGeckoCodes.h
   HLE/HLE_Misc.cpp
   HLE/HLE_Misc.h
   HLE/HLE_OS.cpp
@@ -454,8 +456,6 @@ add_library(core
   IOS/USB/Common.h
   IOS/USB/Emulated/Infinity.cpp
   IOS/USB/Emulated/Infinity.h
-  IOS/USB/Emulated/Microphone.cpp
-  IOS/USB/Emulated/Microphone.h
   IOS/USB/Emulated/Skylanders/Skylander.cpp
   IOS/USB/Emulated/Skylanders/Skylander.h
   IOS/USB/Emulated/Skylanders/SkylanderCrypto.cpp
@@ -506,6 +506,11 @@ add_library(core
   MSB_GenerateQuickMatchSetupGeckoCode.h
   MSB_HUDStateLoader.cpp
   MSB_HUDStateLoader.h
+  MSB_NewMatch.cpp
+  MSB_NewMatch.h
+  MSB_Roster.cpp
+  MSB_Roster.h
+  MSB_SafeJson.h
   MSB_StatTracker.cpp
   MSB_StatTracker.h
   MemTools.cpp
@@ -516,6 +521,8 @@ add_library(core
   NetPlayClient.h
   NetPlayCommon.cpp
   NetPlayCommon.h
+  NetPlayQuickMatch.cpp
+  NetPlayQuickMatch.h
   NetPlayServer.cpp
   NetPlayServer.h
   NetworkCaptureLogger.cpp
@@ -608,11 +615,11 @@ add_library(core
 add_custom_command(
   OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/AchievementApprovedHash.h
   COMMAND ${CMAKE_COMMAND}
-          -DJSON_FILE=${CMAKE_SOURCE_DIR}/Data/Sys/ApprovedInis.json
+          -DJSON_FILE=${PROJECT_SOURCE_DIR}/Data/Sys/ApprovedInis.json
           -DTEMPLATE_FILE=${CMAKE_CURRENT_SOURCE_DIR}/AchievementApprovedHash.h.in
           -DOUTPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/AchievementApprovedHash.h
-          -P ${CMAKE_SOURCE_DIR}/CMake/GenerateAchievementHash.cmake
-  DEPENDS ${CMAKE_SOURCE_DIR}/Data/Sys/ApprovedInis.json
+          -P ${PROJECT_SOURCE_DIR}/CMake/GenerateAchievementHash.cmake
+  DEPENDS ${PROJECT_SOURCE_DIR}/Data/Sys/ApprovedInis.json
           ${CMAKE_CURRENT_SOURCE_DIR}/AchievementApprovedHash.h.in
   COMMENT "Generating AchievementApprovedHash.h"
 )
@@ -648,7 +655,6 @@ if(_M_X86_64)
     PowerPC/Jit64/Jit_SystemRegisters.cpp
     PowerPC/Jit64/JitAsm.cpp
     PowerPC/Jit64/JitAsm.h
-    PowerPC/Jit64/RegCache/CachedReg.h
     PowerPC/Jit64/RegCache/FPURegCache.cpp
     PowerPC/Jit64/RegCache/FPURegCache.h
     PowerPC/Jit64/RegCache/GPRRegCache.cpp

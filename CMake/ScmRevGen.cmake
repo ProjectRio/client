@@ -48,8 +48,8 @@ endif()
 string(TIMESTAMP DOLPHIN_WC_BUILD_DATE "%Y-%m-%d" UTC)
 
 # version number
-set(DOLPHIN_VERSION_MAJOR "2609")
-set(DOLPHIN_VERSION_MINOR "2")
+set(DOLPHIN_VERSION_MAJOR "2612")
+set(DOLPHIN_VERSION_MINOR "0")
 set(DOLPHIN_VERSION_PATCH ${DOLPHIN_WC_REVISION})
 
 # Project Rio: Rio's own version number, for the macOS bundles. RIO_REV_STR in Version.cpp is the

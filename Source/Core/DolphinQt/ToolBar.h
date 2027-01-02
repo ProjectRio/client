@@ -37,6 +37,7 @@ signals:
   void StartNetPlayPressed();
   void ViewGeckoCodes();
   void ViewTexturePacks();
+  void ViewRosters();
   void ViewLocalPlayers();
   void DiscordPressed();
 
@@ -69,6 +70,7 @@ private:
   QAction* m_start_netplay_action;
   QAction* m_view_gecko_codes_action;
   QAction* m_view_texture_packs_action;
+  QAction* m_view_rosters_action;
   QAction* m_discord_action;
 
   QAction* m_step_action;

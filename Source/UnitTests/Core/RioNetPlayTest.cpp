@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <functional>
 #include <map>
@@ -19,7 +20,6 @@
 #include <utility>
 #include <vector>
 
-#include <SFML/Network/Packet.hpp>
 #include <enet/enet.h>
 #include <gtest/gtest.h>
 
@@ -27,23 +27,26 @@
 #include "Common/Config/Config.h"
 #include "Common/ENet.h"
 #include "Common/FileUtil.h"
-#include "Common/SFMLHelper.h"
 #include "Common/TagSet.h"
 #include "Common/Version.h"
 #include "Core/Boot/Boot.h"
 #include "Core/Config/NetplaySettings.h"
 #include "Core/GeckoCodeConfig.h"
 #include "Core/LocalPlayers.h"
+#include "Core/MSB_Roster.h"
 #include "Core/NetPlayClient.h"
 #include "Core/NetPlayProto.h"
+#include "Core/NetPlayQuickMatch.h"
 #include "Core/NetPlayServer.h"
 #include "Core/RioFunctions.h"
+#include "Core/RioGeckoCodes.h"
 #include "Core/SyncIdentifier.h"
 #include "UICommon/GameFile.h"
 
 namespace
 {
 using NetPlay::MessageID;
+using NetPlay::NetPacket;
 using RioPlayer = LocalPlayers::LocalPlayers::Player;
 using TagSets = std::map<int, Tag::TagSet>;
 
@@ -96,6 +99,21 @@ public:
   void OnNightResult(bool night) override { Add("night " + std::to_string(night)); }
   void OnDisableReplaysResult(bool disable) override { Add("replays " + std::to_string(disable)); }
   void OnFastResetFromHUDResult(int result) override { Add("reset " + std::to_string(result)); }
+  // E.g. "quick match 1: Away ready, -"
+  void OnQuickMatchChanged(const NetPlay::QuickMatch& match) override
+  {
+    std::string event = "quick match " + std::to_string(match.IsEnabled()) + ":";
+    for (size_t i = 0; i < NetPlay::QuickMatch::NUM_SIDES; i++)
+    {
+      const NetPlay::QuickMatch::Side& side = match.GetSide(i);
+      event += (i == 0 ? " " : ", ") + (side.roster ? side.roster->name : std::string("-"));
+      if (side.ready)
+        event += " ready";
+    }
+    m_quick_match_revision = match.GetRevision();
+    Add(event);
+  }
+  u32 GetQuickMatchRevision() const { return m_quick_match_revision; }
   void OnActiveGeckoCodes(std::string code) override { Add("code " + code); }
   void OnRandomStadiumResult(int stadium) override { Add("stadium " + std::to_string(stadium)); }
   void OnCourseResult(std::string message) override { Add("course " + message); }
@@ -151,7 +169,25 @@ private:
 
   mutable std::mutex m_mutex;
   std::vector<std::string> m_events;
+  std::atomic<u32> m_quick_match_revision = 0;
 };
+
+// A roster as the lobby sends it
+std::string MakeRosterJson(const std::string& name)
+{
+  MSBRoster::Roster roster;
+  roster.name = name;
+  for (u8 i = 0; i < MSBRoster::PLAYERS_PER_ROSTER; i++)
+  {
+    MSBRoster::Player& player = roster.players[i];
+    player.char_id = i;
+    player.fielding_position = i;
+    player.batting_hand = 0;
+    player.fielding_hand = 0;
+  }
+  roster.players[0].captain = true;
+  return NetPlay::GetQuickMatchRosterJson(roster);
+}
 
 // Rio's own client, without the account check
 class TestClient final : public NetPlay::NetPlayClient
@@ -181,12 +217,12 @@ public:
     if (enet_host_service(m_host, &event, 5000) <= 0 || event.type != ENET_EVENT_TYPE_CONNECT)
       return;
 
-    sf::Packet packet;
+    NetPacket packet;
     packet << version << std::string("test build") << name << "key of " + name;
     Send(packet);
 
     // the reply is the only packet without a message id
-    Receive([](sf::Packet&) { return true; });
+    Receive([](NetPacket&) { return true; });
     if (m_last.has_value())
     {
       m_error.emplace();
@@ -206,17 +242,17 @@ public:
 
   std::optional<NetPlay::ConnectionError> GetError() const { return m_error; }
 
-  void Send(const sf::Packet& packet)
+  void Send(const NetPacket& packet)
   {
     Common::ENet::SendPacket(m_peer, packet, NetPlay::DEFAULT_CHANNEL);
     enet_host_flush(m_host);
   }
 
   // Skips to the next message with this id. Empty if it doesn't arrive in time.
-  std::optional<sf::Packet> WaitFor(MessageID id, std::chrono::milliseconds timeout = TIMEOUT)
+  std::optional<NetPacket> WaitFor(MessageID id, std::chrono::milliseconds timeout = TIMEOUT)
   {
     Receive(
-        [id](sf::Packet& packet) {
+        [id](NetPacket& packet) {
           MessageID received{};
           packet >> received;
           return received == id;
@@ -228,7 +264,7 @@ public:
   // Everything this client sent before has been handled once the server answers this
   void WaitForServer()
   {
-    sf::Packet packet;
+    NetPacket packet;
     packet << MessageID::CoinFlip << 77;
     Send(packet);
     for (int coin = 0; coin != 77;)
@@ -242,12 +278,12 @@ public:
   // Whether a message with this id came in before the server had handled everything sent so far
   bool GotBeforeServerAnswered(MessageID id)
   {
-    sf::Packet packet;
+    NetPacket packet;
     packet << MessageID::CoinFlip << 78;
     Send(packet);
 
     bool got = false;
-    Receive([&](sf::Packet& received_packet) {
+    Receive([&](NetPacket& received_packet) {
       MessageID received{};
       received_packet >> received;
       if (received == id)
@@ -264,7 +300,7 @@ public:
   NetPlay::PlayerId pid{};
 
 private:
-  void Receive(const std::function<bool(sf::Packet&)>& accept,
+  void Receive(const std::function<bool(NetPacket&)>& accept,
                std::chrono::milliseconds timeout = TIMEOUT)
   {
     m_last.reset();
@@ -275,8 +311,8 @@ private:
       if (enet_host_service(m_host, &event, 10) <= 0 || event.type != ENET_EVENT_TYPE_RECEIVE)
         continue;
 
-      sf::Packet packet;
-      packet.append(event.packet->data, event.packet->dataLength);
+      NetPacket packet;
+      packet.append({event.packet->data, event.packet->dataLength});
       enet_packet_destroy(event.packet);
       if (accept(packet))
       {
@@ -289,13 +325,13 @@ private:
   ENetHost* m_host = nullptr;
   ENetPeer* m_peer = nullptr;
   std::optional<NetPlay::ConnectionError> m_error;
-  std::optional<sf::Packet> m_last;
+  std::optional<NetPacket> m_last;
 };
 
-sf::Packet HUDReport(bool valid, const std::string& game_id, u32 event_order,
+NetPacket HUDReport(bool valid, const std::string& game_id, u32 event_order,
                      const std::string& event_num, const std::string& json)
 {
-  sf::Packet packet;
+  NetPacket packet;
   packet << MessageID::FastResetHUDReport << valid << game_id << event_order << event_num << json;
   return packet;
 }
@@ -328,6 +364,8 @@ protected:
     Config::Init();
     // Never list a test lobby
     Config::SetCurrent(Config::NETPLAY_USE_INDEX, false);
+    // The host looks for newer codes when someone joins a lobby with a game mode
+    Gecko::SetFetchingAllowed(false);
 
     m_hud_folder = File::CreateTempDir();
     m_old_hud_folder = File::GetUserPath(D_HUDFILES_IDX);
@@ -337,7 +375,8 @@ protected:
     tag.id = 1;
     tag.name = "Test Rule";
     tag.type = "Component";
-    m_tag_sets.emplace(RIO_TAG_SET, Tag::TagSet(RIO_TAG_SET, "Test Mode", {tag}));
+    const Tag::GeckoCode code{7, 70, "Test Code", "v1", "00000000 00000000"};
+    m_tag_sets.emplace(RIO_TAG_SET, Tag::TagSet(RIO_TAG_SET, "Test Mode", {tag}, {code}));
 
     m_server = std::make_unique<NetPlay::NetPlayServer>(0, false, &m_server_ui,
                                                         NetPlay::NetTraversalConfig{});
@@ -349,6 +388,7 @@ protected:
     m_server.reset();
     Core::SetTagSet(std::nullopt, true);
     Gecko::resetNetplayGameOptions();
+    Gecko::SetFetchingAllowed(true);
     File::SetUserPath(D_HUDFILES_IDX, m_old_hud_folder);
     File::DeleteDirRecursively(m_hud_folder);
     Config::Shutdown();
@@ -428,7 +468,7 @@ TEST_F(RioNetPlayTest, NewPlayersGetTheHostsOptions)
   RecordingUI host_ui;
   const auto host = Join("Host", &host_ui);
   ASSERT_TRUE(host_ui.WaitFor("mode none"));
-  m_server->SetTagSet(true, RIO_TAG_SET);
+  m_server->SetTagSet(m_tag_sets.at(RIO_TAG_SET));
   m_server->AdjustNightStadium(true);
   m_server->AdjustReplays(true);
   EXPECT_TRUE(host_ui.WaitFor("mode Test Mode"));
@@ -450,11 +490,51 @@ TEST_F(RioNetPlayTest, PlayerWithoutTheGameModeIsWarned)
 {
   RecordingUI host_ui;
   const auto host = Join("Host", &host_ui);
-  m_server->SetTagSet(true, 9999);
+  m_server->SetTagSet(Tag::TagSet(9999, "Missing Mode", {}, {}));
   EXPECT_TRUE(host_ui.WaitFor(
       "chat ERROR: You don't have the host's game mode (ID 9999). Please leave this lobby."));
   EXPECT_TRUE(host->IsGameModeActive());
   EXPECT_FALSE(Core::GetActiveTagSet(true).has_value());
+}
+
+// Fetching is off, so the client can't get the host's versions
+TEST_F(RioNetPlayTest, PlayerWithOtherCodeVersionsIsWarned)
+{
+  RecordingUI host_ui;
+  const auto host = Join("Host", &host_ui);
+  Tag::TagSet newer = m_tag_sets.at(RIO_TAG_SET);
+  newer.gecko_codes[0].version_id = 71;
+  m_server->SetTagSet(newer);
+  EXPECT_TRUE(host_ui.WaitFor(
+      "chat ERROR: You have different versions of this game mode's codes than the host, and the "
+      "host's couldn't be downloaded. Please leave this lobby and open netplay again."));
+  EXPECT_FALSE(host_ui.Saw("mode Test Mode"));
+  EXPECT_FALSE(Core::GetActiveTagSet(true).has_value());
+}
+
+TEST_F(RioNetPlayTest, PlayersSeeEachOthersQuickMatchRoster)
+{
+  RecordingUI host_ui;
+  const auto host = Join("Host", &host_ui);
+  RecordingUI guest_ui;
+  const auto guest = Join("Guest", &guest_ui);
+  ASSERT_TRUE(WaitUntil([&] { return guest->PortHasPlayerAssigned(1); }));
+
+  m_server->SetQuickMatchEnabled(true);
+  ASSERT_TRUE(host_ui.WaitFor("quick match 1: -, -"));
+  ASSERT_TRUE(guest_ui.WaitFor("quick match 1: -, -"));
+
+  host->SendQuickMatchRoster(0, MakeRosterJson("Away"));
+  ASSERT_TRUE(guest_ui.WaitFor("quick match 1: Away, -"));
+  // Players can't choose for each other
+  guest->SendQuickMatchRoster(0, MakeRosterJson("Cheat"));
+  guest->SendQuickMatchRoster(1, MakeRosterJson("Home"));
+  ASSERT_TRUE(host_ui.WaitFor("quick match 1: Away, Home"));
+  ASSERT_TRUE(guest_ui.WaitFor("quick match 1: Away, Home"));
+  EXPECT_FALSE(host_ui.Saw("quick match 1: Cheat, -"));
+
+  guest->SendQuickMatchReady(1, guest_ui.GetQuickMatchRevision(), true);
+  EXPECT_TRUE(host_ui.WaitFor("quick match 1: Away, Home ready"));
 }
 
 TEST_F(RioNetPlayTest, BufferIsNeverSmallerThanEight)
@@ -522,19 +602,19 @@ TEST_F(RioNetPlayTest, OnlyTheHostSetsOptions)
   guest.WaitForServer();
   host_ui.Clear();
 
-  sf::Packet night;
+  NetPacket night;
   night << MessageID::NightStadium << true;
   guest.Send(night);
-  sf::Packet replays;
+  NetPacket replays;
   replays << MessageID::DisableReplays << true;
   guest.Send(replays);
-  sf::Packet codes;
+  NetPacket codes;
   codes << MessageID::SendCodes << std::string("Fake Code");
   guest.Send(codes);
-  sf::Packet reset;
+  NetPacket reset;
   reset << MessageID::FastResetFromHUD << true;
   guest.Send(reset);
-  sf::Packet game_id;
+  NetPacket game_id;
   game_id << MessageID::GameID << u64{0x1234};
   guest.Send(game_id);
   EXPECT_FALSE(guest.GotBeforeServerAnswered(MessageID::GameID));
@@ -560,7 +640,7 @@ TEST_F(RioNetPlayTest, CutOffMessagesAreIgnored)
                              MessageID::DisableReplays, MessageID::FastResetFromHUD,
                              MessageID::FastResetHUDReport, MessageID::Course, MessageID::Checksum})
   {
-    sf::Packet packet;
+    NetPacket packet;
     packet << id;
     guest.Send(packet);
   }
@@ -591,7 +671,7 @@ TEST_F(RioNetPlayTest, DifferentChecksumsAreADesync)
   EXPECT_EQ(id, 4);
 
   const auto send = [&guest](u32 value, u8 slot) {
-    sf::Packet report;
+    NetPacket report;
     report << MessageID::Checksum << value << slot;
     guest.Send(report);
     guest.WaitForServer();
@@ -693,7 +773,7 @@ TEST_F(RioNetPlayTest, FastResetDoesNotWaitForSpectatorsOrPlayersWhoLeft)
   RawClient host(m_server->GetPort(), "Host");
   auto guest = std::make_unique<RawClient>(m_server->GetPort(), "Guest");
   RawClient spectator(m_server->GetPort(), "Spectator");
-  sf::Packet spectate;
+  NetPacket spectate;
   spectate << MessageID::PadSpectator << true;
   spectator.Send(spectate);
   spectator.WaitForServer();

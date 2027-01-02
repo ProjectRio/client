@@ -19,6 +19,8 @@ add_library(uicommon
   ResourcePack/Manifest.h
   ResourcePack/ResourcePack.cpp
   ResourcePack/ResourcePack.h
+  RioGameHashCache.cpp
+  RioGameHashCache.h
   UICommon.cpp
   UICommon.h
 )

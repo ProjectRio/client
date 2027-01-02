@@ -4,6 +4,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <QAbstractTableModel>
@@ -17,6 +18,8 @@
 #include "Core/TitleDatabase.h"
 
 #include "DolphinQt/GameList/GameTracker.h"
+
+#include "UICommon/RioGameHashCache.h"
 
 namespace UICommon
 {
@@ -86,7 +89,38 @@ public:
 
   void PurgeCache();
 
+  // Whether a copy of Mario Superstar Baseball is modified. Unknown for other games, and until the
+  // copy has been checked.
+  UICommon::RioGameHashCache::State GetRioGameState(const UICommon::GameFile& game) const;
+  // Original if any copy in the games list is, including ones that are filtered out. Otherwise
+  // Unknown if that could still change, Unreadable if there's a copy that can't be read, and
+  // Modified if there's no original copy.
+  UICommon::RioGameHashCache::State GetBestRioGameState() const;
+  // The games list doesn't notice when a file inside of an extracted folder changes
+  void RecheckRioGameIfChanged(const UICommon::GameFile& game);
+  // Like the GameFile functions, but these also cover the contents of Mario Superstar Baseball's
+  // files. The comparison is Unknown if that still has to be checked.
+  NetPlay::SyncIdentifier GetSyncIdentifier(const UICommon::GameFile& game) const;
+  NetPlay::SyncIdentifierComparison
+  CompareSyncIdentifier(const UICommon::GameFile& game,
+                        const NetPlay::SyncIdentifier& sync_identifier) const;
+  // Keeps the background checks from slowing down the check when booting
+  void SetRioBootCheckRunning(bool running);
+  std::optional<DiscIO::RioGameHash> GetSavedRioGameHash(const std::string& path) const;
+  void StoreRioGameHash(const std::string& path,
+                        const std::optional<UICommon::RioGameHashCache::FileStamp>& stamp,
+                        const DiscIO::RioGameHash& hash);
+
+signals:
+  // A copy of Mario Superstar Baseball was added, removed or checked. A file that changes is
+  // removed and added again, so wait a moment before acting on a copy that's gone.
+  void RioGamesChanged();
+
 private:
+  void RequestRioGameCheck(const UICommon::GameFile& game);
+  void UpdateRioGameChecksPaused();
+  void OnRioGameChecked(const std::string& path);
+
   // Index in m_games, or -1 if it isn't found
   int FindGameIndex(const std::string& path) const;
 
@@ -101,4 +135,9 @@ private:
   TimePlayed m_timer;
   QString m_term;
   float m_scale = 1.0;
+
+  bool m_rio_boot_check_running = false;
+  bool m_refreshing = false;
+  // Last, so that its thread stops before anything else is destroyed
+  UICommon::RioGameHashCache m_rio_game_hashes;
 };

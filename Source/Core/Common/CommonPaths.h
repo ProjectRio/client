@@ -53,6 +53,7 @@
 #define STATFILES_DIR "StatFiles"
 #define MSSBFILES_DIR "MarioSuperstarBaseball"
 #define HUDFILES_DIR "HudFiles"
+#define ROSTERS_DIR "Rosters"
 #define STATELOGGERFILES_DIR "StateLoggerFiles"
 #define MAPS_DIR "Maps"
 #define CACHE_DIR "Cache"
@@ -97,6 +98,7 @@
 #define WIISDSYNC_DIR "WiiSDSync"
 #define ASSEMBLY_DIR "SavedAssembly"
 #define WIIBANNERS_DIR "WiiBanners"
+#define SOUNDS_DIR "Sounds"
 
 // This one is only used to remove it if it was present
 #define SHADERCACHE_LEGACY_DIR "ShaderCache"

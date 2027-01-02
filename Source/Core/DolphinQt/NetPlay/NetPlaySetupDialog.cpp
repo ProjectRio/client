@@ -31,6 +31,7 @@
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QTextEdit>
+#include <QTimer>
 #include <QUrl>
 
 #include "Common/StringUtil.h"
@@ -39,6 +40,8 @@
 
 #include "Core/Config/NetplaySettings.h"
 #include "Core/NetPlayProto.h"
+
+#include "DiscIO/RioGameHash.h"
 
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
 #include "DolphinQt/QtUtils/NonDefaultQPushButton.h"
@@ -276,6 +279,10 @@ void NetPlaySetupDialog::CreateMainLayout()
 
   m_host_game_mode->setCurrentIndex(0);
 
+  m_host_game_mode_warning = new QLabel;
+  m_host_game_mode_warning->setWordWrap(true);
+  m_host_game_mode_warning->hide();
+
 #ifdef USE_UPNP
   m_host_upnp = new QCheckBox(tr("Forward port (UPnP)"));
 #endif
@@ -309,7 +316,8 @@ void NetPlaySetupDialog::CreateMainLayout()
   game_config_layout->addWidget(m_host_games, 0, 1, 1, -1);
   game_config_layout->addWidget(new QLabel(tr("Game Mode: ")), 1, 0);
   game_config_layout->addWidget(m_host_game_mode, 1, 1, 1, -1);
-  game_config_layout->addWidget(m_host_server_browser, 2, 1, 1, -1);
+  game_config_layout->addWidget(m_host_game_mode_warning, 2, 1, 1, -1);
+  game_config_layout->addWidget(m_host_server_browser, 3, 1, 1, -1);
   game_config_layout->setAlignment(Qt::AlignLeft);
   game_config->setLayout(game_config_layout);
 
@@ -384,12 +392,30 @@ void NetPlaySetupDialog::ConnectWidgets()
   // Host widget
   connect(m_host_port_box, qOverload<int>(&QSpinBox::valueChanged), this,
           &NetPlaySetupDialog::SaveSettings);
-  connect(m_host_games, &QComboBox::currentIndexChanged, this, [this] {
-    Settings::GetQSettings().setValue(QStringLiteral("netplay/hostgame"),
-                                      m_host_games->currentText());
+  connect(m_host_games, &QComboBox::currentIndexChanged, this, [this](int index) {
+    // By path, because two copies of a game have the same name
+    const auto it = host_games_map.find(index);
+    if (it != host_games_map.end())
+    {
+      Settings::GetQSettings().setValue(QStringLiteral("netplay/hostgamepath"),
+                                        QString::fromStdString(it->second.GetFilePath()));
+      Settings::GetQSettings().setValue(
+          QStringLiteral("netplay/hostgame"),
+          QString::fromStdString(m_game_list_model.GetNetPlayName(it->second)));
+    }
   });
   connect(m_host_games, &QComboBox::currentIndexChanged, this,
           &NetPlaySetupDialog::CheckGameModesAreAllowed);
+
+  // A file that changes is removed from the games list and added again, so wait for that to settle
+  m_rio_games_timer = new QTimer(this);
+  m_rio_games_timer->setSingleShot(true);
+  m_rio_games_timer->setInterval(300);
+  connect(m_rio_games_timer, &QTimer::timeout, this, &NetPlaySetupDialog::RefreshGames);
+  connect(&m_game_list_model, &GameListModel::RioGamesChanged, this, [this] {
+    if (isVisible())
+      m_rio_games_timer->start();
+  });
 
   connect(m_host_game_mode, &QComboBox::currentIndexChanged, this,
           &NetPlaySetupDialog::UpdateGameModeDescription);
@@ -538,7 +564,7 @@ void NetPlaySetupDialog::UpdateGameModeDescription()
     return;
   }
 
-  std::vector<std::string> tags = selected_tagset.value().tag_names_vector();
+  std::vector<std::string> tags = selected_tagset.value().rule_names_vector();
   std::string tags_string = "\nRules:\n";
   for (auto& tag : tags)
   {
@@ -556,22 +582,47 @@ void NetPlaySetupDialog::UpdateGameModeDescription()
 
 void NetPlaySetupDialog::CheckGameModesAreAllowed()
 {
-  int currentIndex = m_host_games->currentIndex();
-  if (currentIndex < 0 || currentIndex >= m_host_games->count())
+  using State = UICommon::RioGameHashCache::State;
+
+  // The menu is off while this copy is being checked, but keeps the game mode. accept() makes sure
+  // that it isn't used before then.
+  bool enabled = false;
+  bool keep_game_mode = true;
+  QString warning;
+
+  const auto it = host_games_map.find(m_host_games->currentIndex());
+  if (it != host_games_map.end())
   {
-    m_host_game_mode->setCurrentIndex(0);
-    m_host_game_mode->setDisabled(true);
-    return;
+    const UICommon::GameFile& game = it->second;
+    const State state = m_game_list_model.GetRioGameState(game);
+    const bool is_baseball = DiscIO::IsMarioSuperstarBaseball(game.GetGameID());
+    enabled = state == State::Original || state == State::Unreadable;
+    keep_game_mode = is_baseball && state != State::Modified;
+
+    if (!is_baseball)
+      warning = tr("Game modes are only for Mario Superstar Baseball.");
+    else if (state == State::Modified)
+      warning = tr("Game modes are off because this copy of the game is modified. Choose an "
+                   "original copy to use them.");
+    else if (state == State::Unknown)
+      warning = tr("Checking this copy of the game...");
+    else if (state == State::Unreadable)
+      warning =
+          tr("This copy of the game can't be read, so it can't be used with a game mode. Make "
+             "sure that no other program is using it.");
   }
 
-  std::string game_id = host_games_map.at(m_host_games->currentIndex()).GetGameID();
-  if (game_id == "GYQE01")
-    m_host_game_mode->setEnabled(true);
-  else
-  {
+  if (!keep_game_mode)
     m_host_game_mode->setCurrentIndex(0);
-    m_host_game_mode->setDisabled(true);
-  }
+  m_host_game_mode->setEnabled(enabled);
+  m_host_game_mode_warning->setText(warning);
+  m_host_game_mode_warning->setVisible(!warning.isEmpty());
+}
+
+void NetPlaySetupDialog::RefreshGames()
+{
+  PopulateGameList();
+  CheckGameModesAreAllowed();
 }
 
 void NetPlaySetupDialog::show()
@@ -579,8 +630,7 @@ void NetPlaySetupDialog::show()
   m_host_server_browser->setChecked(true);
   RefreshBrowser();
 
-  PopulateGameList();
-  CheckGameModesAreAllowed();
+  RefreshGames();
   QDialog::show();
 }
 
@@ -624,7 +674,23 @@ void NetPlaySetupDialog::accept()
       return;
     }
 
-    emit Host(host_games_map.at(m_host_games->currentIndex()));
+    const UICommon::GameFile& game = host_games_map.at(m_host_games->currentIndex());
+    if (GetTagSet().has_value())
+    {
+      using State = UICommon::RioGameHashCache::State;
+      const State state = m_game_list_model.GetRioGameState(game);
+      if (state != State::Original)
+      {
+        ModalMessageBox::critical(
+            this, tr("Error"),
+            state == State::Unknown ?
+                tr("This copy of the game is still being checked. Try again in a moment.") :
+                tr("Game modes need an original copy of the game that can be read."));
+        return;
+      }
+    }
+
+    emit Host(game);
   }
 }
 
@@ -657,6 +723,7 @@ NetPlaySetupDialog::assignOnlineAccount(LocalPlayers::LocalPlayers::Player onlin
     m_host_game_mode->addItem(QString::fromStdString(tagset.second.name));
     tagset_map.insert(std::pair<int, std::optional<Tag::TagSet>>(combobox_index++, tagset.second));
   }
+  CheckGameModesAreAllowed();
   return user_tagsets;
 }
 
@@ -667,7 +734,17 @@ std::optional<Tag::TagSet> NetPlaySetupDialog::GetTagSet()
 
 void NetPlaySetupDialog::PopulateGameList()
 {
+  using State = UICommon::RioGameHashCache::State;
+
   QSignalBlocker blocker(m_host_games);
+
+  const auto& settings = Settings::GetQSettings();
+  const QString selected_path = settings.value(QStringLiteral("netplay/hostgamepath")).toString();
+  const QString selected_name = settings.value(QStringLiteral("netplay/hostgame")).toString();
+  int path_index = -1;
+  // If the file is gone, another copy of the same game, preferably an original one
+  int name_index = -1;
+  bool name_is_original = false;
 
   m_host_games->clear();
   host_games_map.clear();
@@ -678,16 +755,23 @@ void NetPlaySetupDialog::PopulateGameList()
     if (m_game_list_model.ShouldDisplayGameListItem(i))
     {
       auto item = QString::fromStdString(m_game_list_model.GetNetPlayName(*game));
+      const State state = m_game_list_model.GetRioGameState(*game);
+      if (QString::fromStdString(game->GetFilePath()) == selected_path)
+        path_index = itemIndex;
+      if (item == selected_name &&
+          (name_index < 0 || (!name_is_original && state == State::Original)))
+      {
+        name_index = itemIndex;
+        name_is_original = state == State::Original;
+      }
+      if (state == State::Modified)
+        item.append(tr(" (Modded)"));
       m_host_games->addItem(item);
       host_games_map.insert(std::pair<int, UICommon::GameFile>(itemIndex++, *(game.get())));
     }
   }
 
-  const QString selected_game =
-      Settings::GetQSettings().value(QStringLiteral("netplay/hostgame"), QString{}).toString();
-  const int find_list = m_host_games->findText(selected_game, Qt::MatchFlag::MatchExactly);
-
-  m_host_games->setCurrentIndex(find_list);
+  m_host_games->setCurrentIndex(path_index >= 0 ? path_index : name_index);
 }
 
 void NetPlaySetupDialog::ResetTraversalHost()

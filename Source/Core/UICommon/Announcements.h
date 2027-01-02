@@ -34,6 +34,8 @@ public:
     // Markdown: the release-notes subset plus [text](https://...) links and bare https:// URLs.
     std::string body;
     Action action = Action::None;
+    // Written by this client rather than posted on Rio Web, so it has no id and is shown only once.
+    bool is_notice = false;
   };
 
   // Fetches the raw announcements JSON for this client version from Rio Web. Blocks for at most

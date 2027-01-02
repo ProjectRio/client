@@ -40,6 +40,7 @@
 #include "DolphinQt/QtUtils/SetWindowDecorations.h"
 #endif
 #include "DolphinQt/Resources.h"
+#include "DolphinQt/RioCodeUpdater.h"
 #include "DolphinQt/Settings.h"
 #include "DolphinQt/Translation.h"
 #include "DolphinQt/Updater.h"
@@ -298,6 +299,7 @@ int main(int argc, char* argv[])
       // Rio.
       auto* announcements = new Announcements(&win);
       announcements->Start();
+      UpdateRioCodesAtLaunch(announcements);
 
       auto* updater = new Updater(&win, Config::Get(Config::MAIN_AUTOUPDATE_UPDATE_TRACK),
                                   Config::Get(Config::MAIN_AUTOUPDATE_HASH_OVERRIDE));

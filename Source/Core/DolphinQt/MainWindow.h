@@ -38,6 +38,8 @@ class GameList;
 class GBATASInputWindow;
 class GCTASInputWindow;
 class GeckoDialog;
+class RosterManagerDialog;
+struct MSBQuickMatchGameState;
 class HotkeyScheduler;
 class InfinityBaseWindow;
 class JITWidget;
@@ -174,6 +176,10 @@ private:
   void StartGame(const std::vector<std::string>& paths,
                  std::unique_ptr<BootSessionData> boot_session_data = nullptr);
   void StartGame(std::unique_ptr<BootParameters>&& parameters);
+  // Returns false if the game shouldn't be booted. The user has been told why, if they need to be.
+  // Returns false if the game shouldn't boot. The error is empty if the user cancelled, or the
+  // netplay game was stopped.
+  bool CheckRioGame(BootParameters* parameters, std::string* error);
   void ShowRenderWidget();
   void HideRenderWidget(bool reinit = true, bool is_exit = false);
 
@@ -201,6 +207,8 @@ private:
   void ShowLocalPlayersWindow();
   void ShowGeckoCodes();
   void ShowTexturePackManager();
+  void ShowRosterManager();
+  void StartMatch(const MSBQuickMatchGameState& match);
   void ShowDiscordMenu();
 
 #ifdef USE_RETRO_ACHIEVEMENTS
@@ -266,9 +274,9 @@ private:
   bool m_stop_confirm_showing = false;
   bool m_stop_requested = false;
   bool m_exit_requested = false;
+  bool m_checking_rio_game = false;
   bool m_fullscreen_requested = false;
   bool m_is_screensaver_inhibited = false;
-  u32 m_state_slot = 1;
   std::unique_ptr<BootParameters> m_pending_boot;
 
   SettingsWindow* m_settings_window = nullptr;
@@ -285,6 +293,7 @@ private:
   // Project Rio
   GeckoDialog* m_gecko_dialog = nullptr;
   TexturePackManagerDialog* m_texture_pack_dialog = nullptr;
+  RosterManagerDialog* m_roster_dialog = nullptr;
   LocalPlayersWindow* m_local_players_window = nullptr;
   QMenu* discord_menu = nullptr;
 

@@ -12,6 +12,7 @@
 
 #include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
 #include "Core/MSB_HUDStateLoader.h"
+#include "Core/MSB_Roster.h"
 
 namespace
 {
@@ -477,6 +478,41 @@ TEST(MSBHUDStateLoader, ValidHudLoadsAsHomePlayer)
   EXPECT_EQ(state.pitcherStaminaP2[1], 77);
 }
 
+// Saved rosters use the stat tracker's names and values, so the HUD loader can read their players.
+TEST(MSBHUDStateLoader, ReadsPlayersFromASavedRoster)
+{
+  MSBRoster::Roster roster;
+  for (u8 i = 0; i < MSBRoster::PLAYERS_PER_ROSTER; i++)
+  {
+    MSBRoster::Player& player = roster.players[i];
+    player.char_id = 20 + i;
+    player.fielding_position = (i + 5) % 9;
+    player.batting_hand = i % 2;
+    player.fielding_hand = i % 3 == 0 ? 1 : 0;
+    player.superstar = i == 7;
+    player.captain = i == 3;
+  }
+
+  picojson::value json;
+  ASSERT_EQ(picojson::parse(json, MSBRoster::ToJson(roster)), "");
+  HudNode hud = MakeHud();
+  for (size_t i = 0; i < roster.players.size(); i++)
+    hud.Set("Away Roster " + std::to_string(i), Raw(json.get("Players").get(i).serialize()));
+
+  MSBQuickMatchGameState state;
+  ASSERT_TRUE(LoadStateFromHudJson(hud.Serialize(), state, AWAY_USER, HOME_USER));
+  for (size_t i = 0; i < roster.players.size(); i++)
+  {
+    const MSBRoster::Player& player = roster.players[i];
+    const u8 position = *player.fielding_position;
+    EXPECT_EQ(state.charactersP1ByPosition[position], player.char_id);
+    EXPECT_EQ(state.battingHandP1ByPosition[position], player.batting_hand);
+    EXPECT_EQ(state.fieldingHandP1ByPosition[position], player.fielding_hand);
+    EXPECT_EQ(state.superstarP1ByPosition[position], player.superstar ? 1 : 0);
+  }
+  EXPECT_EQ(state.captainPositionP1, roster.players[3].fielding_position);
+}
+
 TEST(MSBHUDStateLoader, ValidHudEventInfo)
 {
   HUDEventInfo info;
@@ -512,6 +548,37 @@ TEST(MSBHUDStateLoader, LocalOpponentPortReachesThePayload)
   MSBQuickMatchGameState state;
   ASSERT_TRUE(LoadStateFromHudJson(json, state, AWAY_USER, HOME_USER, 3));
   EXPECT_EQ(state.p2Port, std::optional<uint8_t>(3));
+}
+
+TEST(MSBHUDStateLoader, CpuLevelsFollowTheTeams)
+{
+  // Files from before the levels were recorded
+  MSBQuickMatchGameState state;
+  ASSERT_TRUE(LoadStateFromHudJson(MakeHud().Serialize(), state, AWAY_USER, HOME_USER));
+  EXPECT_FALSE(state.cpuVsCpu);
+  EXPECT_FALSE(state.cpuLevelP1);
+  EXPECT_FALSE(state.cpuLevelP2);
+
+  // Player 1 is home, against the CPU
+  HudNode hud = MakeHud();
+  hud.Set("Away Player", Str("CPU"));
+  hud.Set("Away CPU Level", Num(0));
+  hud.Set("Home CPU Level", Raw("null"));
+  ASSERT_TRUE(LoadStateFromHudJson(hud.Serialize(), state, HOME_USER, ""));
+  EXPECT_EQ(state.isCpuMatch, 1);
+  EXPECT_FALSE(state.cpuVsCpu);
+  EXPECT_FALSE(state.cpuLevelP1);
+  EXPECT_EQ(state.cpuLevelP2, 0);
+
+  // The CPU plays both
+  hud.Set("Home CPU Level", Num(3));
+  ASSERT_TRUE(LoadStateFromHudJson(hud.Serialize(), state, HOME_USER, ""));
+  EXPECT_TRUE(state.cpuVsCpu);
+  EXPECT_EQ(state.cpuLevelP1, 3);
+  EXPECT_EQ(state.cpuLevelP2, 0);
+
+  hud.Set("Home CPU Level", Str("Weak"));
+  EXPECT_FALSE(LoadStateFromHudJson(hud.Serialize(), state, HOME_USER, ""));
 }
 
 TEST(MSBHUDStateLoader, ExistingFailureCodesAreKept)
@@ -968,7 +1035,8 @@ TEST(MSBHUDStateLoader, EveryEditOfAValidHudIsHandled)
 namespace
 {
 // Payload offsets (mirror MSB_GenerateQuickMatchSetupGeckoCode.cpp / Boot To Match.c).
-constexpr size_t PAYLOAD_SIZE = 336;
+constexpr size_t PAYLOAD_SIZE = 340;
+constexpr size_t SPEC_STADIUM_CURSOR = 82;
 constexpr size_t CFG_SCORE_AWAY = 94;
 constexpr size_t CFG_SCORE_HOME = 96;
 constexpr size_t CFG_INNING_RUNS = 260;  // u16[2][18], away then home
@@ -1045,6 +1113,19 @@ HudNode Scores(const std::vector<int>& runs)
   return Arr(std::move(items));
 }
 }  // namespace
+
+// The HUD has the game's stadium ID, and the payload the stadium select screen's order. Toy Field
+// isn't on that screen, so it keeps its ID.
+TEST(MSBBootToMatchPayload, EveryStadiumIsWritten)
+{
+  const std::vector<int> cursor_by_id = {0, 5, 2, 3, 1, 4, 6};
+  HudNode hud = MakeHud();
+  for (int id = 0; id < static_cast<int>(cursor_by_id.size()); id++)
+  {
+    hud.Set("StadiumID", Num(id));
+    EXPECT_EQ(PayloadFor(hud)[SPEC_STADIUM_CURSOR], cursor_by_id[id]) << id;
+  }
+}
 
 // The fixture is the bottom of the 3rd: away 1-3-0 (4), home 2-0-0 (2).
 TEST(MSBBootToMatchPayload, InningRunsAreWrittenInOrderPerTeam)

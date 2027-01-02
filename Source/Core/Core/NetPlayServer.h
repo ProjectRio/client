@@ -3,8 +3,6 @@
 
 #pragma once
 
-#include <SFML/Network/Packet.hpp>
-
 #include <atomic>
 #include <map>
 #include <mutex>
@@ -22,8 +20,14 @@
 #include "Common/Timer.h"
 #include "Common/TraversalClient.h"
 #include "Core/NetPlayProto.h"
+#include "Core/NetPlayQuickMatch.h"
 #include "Core/SyncIdentifier.h"
 #include "UICommon/NetPlayIndex.h"
+
+namespace Tag
+{
+class TagSet;
+}
 
 namespace NetPlay
 {
@@ -34,11 +38,11 @@ class NetPlayServer : public Common::TraversalClientClient
 {
 public:
   void ThreadFunc();
-  void SendAsync(sf::Packet&& packet, PlayerId pid, u8 channel_id = DEFAULT_CHANNEL);
-  void SendAsyncToClients(sf::Packet&& packet, PlayerId skip_pid = 0,
+  void SendAsync(NetPacket&& packet, PlayerId pid, u8 channel_id = DEFAULT_CHANNEL);
+  void SendAsyncToClients(NetPacket&& packet, PlayerId skip_pid = 0,
                           u8 channel_id = DEFAULT_CHANNEL);
-  void SendChunked(sf::Packet&& packet, PlayerId pid, const std::string& title = "");
-  void SendChunkedToClients(sf::Packet&& packet, PlayerId skip_pid = 0,
+  void SendChunked(NetPacket&& packet, PlayerId pid, const std::string& title = "");
+  void SendChunkedToClients(NetPacket&& packet, PlayerId skip_pid = 0,
                             const std::string& title = "");
 
   NetPlayServer(u16 port, bool forward_port, NetPlayUI* dialog,
@@ -68,10 +72,14 @@ public:
   void AdjustPadBufferSize(unsigned int size);
   void SetHostInputAuthority(bool enable);
   // Project Rio: the host's lobby options
-  void SetTagSet(bool exists, int tagset_id);
+  // Everyone uses these versions of the game mode's codes, until a check finds newer ones
+  void SetTagSet(const std::optional<Tag::TagSet>& tagset);
   void AdjustNightStadium(bool is_night);
   void AdjustReplays(bool disable);
   void AdjustFastResetFromHUD(bool load_from_hud);
+  bool IsQuickMatchAllowed();
+  void SetQuickMatchEnabled(bool enabled);
+  void SetQuickMatchSettings(const MSBNewMatch::Settings& settings);
 
   void KickPlayer(PlayerId player);
 
@@ -115,7 +123,7 @@ private:
 
   struct AsyncQueueEntry
   {
-    sf::Packet packet;
+    NetPacket packet;
     PlayerId target_pid{};
     TargetMode target_mode{};
     u8 channel_id = 0;
@@ -123,7 +131,7 @@ private:
 
   struct ChunkedDataQueueEntry
   {
-    sf::Packet packet;
+    NetPacket packet;
     PlayerId target_pid{};
     TargetMode target_mode{};
     std::string title;
@@ -142,12 +150,12 @@ private:
                             Data&&... data_to_send);
   template <typename... Data>
   void SendResponseToAllPlayers(const MessageID message_id, Data&&... data_to_send);
-  void SendToClients(const sf::Packet& packet, PlayerId skip_pid = 0,
+  void SendToClients(const NetPacket& packet, PlayerId skip_pid = 0,
                      u8 channel_id = DEFAULT_CHANNEL);
-  void Send(ENetPeer* socket, const sf::Packet& packet, u8 channel_id = DEFAULT_CHANNEL);
-  ConnectionError OnConnect(ENetPeer* socket, sf::Packet& received_packet);
+  void Send(ENetPeer* socket, const NetPacket& packet, u8 channel_id = DEFAULT_CHANNEL);
+  ConnectionError OnConnect(ENetPeer* socket, NetPacket& received_packet);
   unsigned int OnDisconnect(const Client& player);
-  unsigned int OnData(sf::Packet& packet, Client& player);
+  unsigned int OnData(NetPacket& packet, Client& player);
 
   void OnTraversalStateChanged() override;
   void OnConnectReady(ENetAddress) override {}
@@ -160,9 +168,14 @@ private:
   void BeginFastResetHUDSync();
   void CancelFastResetHUDSync();
   void FinishFastResetHUDSyncIfReady();
+  void UpdateQuickMatchPlayers();
+  void SendQuickMatch();
+  bool LockQuickMatch();
+  void UnlockQuickMatch();
+  bool PrepareToStartGame();
   std::vector<std::pair<std::string, std::string>> GetInterfaceListInternal() const;
   void ChunkedDataThreadFunc();
-  void ChunkedDataSend(sf::Packet&& packet, PlayerId pid, const TargetMode target_mode);
+  void ChunkedDataSend(NetPacket&& packet, PlayerId pid, const TargetMode target_mode);
   void ChunkedDataAbort();
 
   void SetupIndex();
@@ -213,11 +226,21 @@ private:
   bool m_fast_reset_hud_sync_active = false;
   std::set<PlayerId> m_fast_reset_hud_pending;
   std::map<PlayerId, FastResetHUDReport> m_fast_reset_hud_reports;
+  NetPacket MakeGameModePacket() const;
+  // Gets the newest versions of the game mode's codes from Rio Web, and has everyone switch to them
+  // if they're not the ones in use.
+  void StartCodeCheck();
+  void FinishCodeCheck();
   std::optional<int> m_tagset_id = std::nullopt;
+  std::vector<int> m_gecko_code_version_ids;
+  struct CodeCheck;
+  std::unique_ptr<CodeCheck> m_code_check;  // Only the netplay thread uses it
+
+  QuickMatch m_quick_match;
 
   std::map<PlayerId, Client> m_players;
 
-  std::unordered_map<u32, std::vector<std::pair<PlayerId, u64>>> m_timebase_by_frame;
+  std::unordered_map<u32, std::unordered_map<PlayerId, u64>> m_timebase_by_frame;
   // Project Rio: atomic because the stat tracker reads it from the CPU thread
   std::atomic<bool> m_desync_detected = false;
 
@@ -226,6 +249,7 @@ private:
     std::recursive_mutex game;
     // lock order
     std::recursive_mutex players;
+    std::recursive_mutex quick_match;
     std::recursive_mutex async_queue_write;
     std::recursive_mutex chunked_data_queue_write;
   } m_crit;

@@ -18,11 +18,12 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
+#include <QPainter>
+#include <QPalette>
 #include <QPushButton>
 #include <QScrollBar>
-#ifdef USE_RETRO_ACHIEVEMENTS
 #include <QStyle>
-#endif  // USE_RETRO_ACHIEVEMENTS
+#include <QStyledItemDelegate>
 #include <QTextEdit>
 #include <QVBoxLayout>
 
@@ -33,6 +34,7 @@
 #include "Core/ConfigManager.h"
 #include "Core/GeckoCode.h"
 #include "Core/GeckoCodeConfig.h"
+#include "Core/RioGeckoCodes.h"
 
 #include "DolphinQt/Config/CheatCodeEditor.h"
 #include "DolphinQt/Config/CheatWarningWidget.h"
@@ -41,9 +43,64 @@
 #include "DolphinQt/QtUtils/NonDefaultQPushButton.h"
 #include "DolphinQt/QtUtils/QtUtils.h"
 #include "DolphinQt/QtUtils/WrapInScrollArea.h"
+#include "DolphinQt/Resources.h"
 #ifdef USE_RETRO_ACHIEVEMENTS
 #include "DolphinQt/Settings.h"
 #endif  // USE_RETRO_ACHIEVEMENTS
+
+// Project Rio
+// The Rio icon is pixel art of this size, so it's only sharp at a multiple of it.
+constexpr int RIO_ICON_SIZE = 16;
+constexpr int RIO_ICON_GAP = 6;
+
+constexpr int CODE_INDEX_ROLE = Qt::UserRole;
+constexpr int IS_RIO_CODE_ROLE = Qt::UserRole + 1;
+
+namespace
+{
+// Puts the Rio icon right after the names of Rio's codes. An item's own icon would go before it.
+class CodeListDelegate final : public QStyledItemDelegate
+{
+public:
+  using QStyledItemDelegate::QStyledItemDelegate;
+
+  void paint(QPainter* painter, const QStyleOptionViewItem& option,
+             const QModelIndex& index) const override
+  {
+    if (!index.data(IS_RIO_CODE_ROLE).toBool())
+    {
+      QStyledItemDelegate::paint(painter, option, index);
+      return;
+    }
+
+    QStyleOptionViewItem item = option;
+    initStyleOption(&item, index);
+    const QStyle* const style = item.widget->style();
+    // Styles leave this much space on both sides of the text
+    const int margin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, &item, item.widget) + 1;
+    const QRect text_rect = style->subElementRect(QStyle::SE_ItemViewItemText, &item, item.widget)
+                                .adjusted(margin, 0, -margin, 0);
+    item.text = item.fontMetrics.elidedText(item.text, item.textElideMode,
+                                            text_rect.width() - RIO_ICON_GAP - RIO_ICON_SIZE);
+    style->drawControl(QStyle::CE_ItemViewItem, &item, painter, item.widget);
+
+    const QRect icon_rect(
+        text_rect.left() + item.fontMetrics.horizontalAdvance(item.text) + RIO_ICON_GAP,
+        text_rect.top() + (text_rect.height() - RIO_ICON_SIZE) / 2, RIO_ICON_SIZE, RIO_ICON_SIZE);
+    Resources::GetMisc(Resources::MiscID::RioIcon)
+        .paint(painter, QStyle::visualRect(item.direction, text_rect, icon_rect));
+  }
+
+  QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
+  {
+    // Every row is tall enough for the icon, so they're all the same height
+    const QSize size = QStyledItemDelegate::sizeHint(option, index);
+    const bool is_rio_code = index.data(IS_RIO_CODE_ROLE).toBool();
+    return QSize(size.width() + (is_rio_code ? RIO_ICON_GAP + RIO_ICON_SIZE : 0),
+                 std::max(size.height(), RIO_ICON_SIZE + 2));
+  }
+};
+}  // namespace
 
 GeckoCodeWidget::GeckoCodeWidget(std::string game_id, std::string gametdb_id, u16 game_revision,
                                  bool restart_required)
@@ -101,6 +158,19 @@ void GeckoCodeWidget::CreateWidgets()
   m_search_box->setPlaceholderText(tr("Search codes..."));
   m_search_box->setClearButtonEnabled(true);
   m_code_list = new QtUtils::MinimumSizeHintWidget<QListWidget>;
+  m_code_list->setItemDelegate(new CodeListDelegate(m_code_list));
+
+  m_rio_note = new QLabel(
+      tr("Codes with the Rio icon come from Rio Web and get bug fixes automatically."));
+  m_rio_note->setWordWrap(true);
+  // It's only a note, so it stands back from the details of the selected code below it
+  QFont rio_note_font = m_rio_note->font();
+  rio_note_font.setItalic(true);
+  rio_note_font.setPointSizeF(rio_note_font.pointSizeF() * 0.9);
+  m_rio_note->setFont(rio_note_font);
+  m_rio_note->setForegroundRole(QPalette::PlaceholderText);
+  m_rio_note->setContentsMargins(0, 0, 0, 8);
+
   m_name_label = new QLabel;
   m_creator_label = new QLabel;
 
@@ -138,6 +208,7 @@ void GeckoCodeWidget::CreateWidgets()
 #endif  // USE_RETRO_ACHIEVEMENTS
   layout->addWidget(m_search_box);
   layout->addWidget(m_code_list);
+  layout->addWidget(m_rio_note);
 
   auto* info_layout = new QFormLayout;
 
@@ -208,7 +279,7 @@ void GeckoCodeWidget::OnSelectionChanged()
 
   const QListWidgetItem* const selected = items[0];
 
-  const int index = selected->data(Qt::UserRole).toInt();
+  const int index = selected->data(CODE_INDEX_ROLE).toInt();
 
   const auto& code = m_gecko_codes[index];
 
@@ -232,7 +303,7 @@ void GeckoCodeWidget::OnSelectionChanged()
 
 void GeckoCodeWidget::OnItemChanged(QListWidgetItem* item)
 {
-  const int index = item->data(Qt::UserRole).toInt();
+  const int index = item->data(CODE_INDEX_ROLE).toInt();
   m_gecko_codes[index].enabled = (item->checkState() == Qt::Checked);
 
   if (!m_restart_required)
@@ -263,13 +334,27 @@ void GeckoCodeWidget::EditCode()
   if (item == nullptr)
     return;
 
-  const int index = item->data(Qt::UserRole).toInt();
+  const int index = item->data(CODE_INDEX_ROLE).toInt();
   const bool enabled = item->checkState() == Qt::Checked;
 
-  m_cheat_code_editor->SetGeckoCode(&m_gecko_codes[index]);
-  if (m_cheat_code_editor->exec() == QDialog::Rejected)
-    return;
+  // Project Rio: changing one of Rio's codes makes it the player's own, so check that they mean to
+  Gecko::GeckoCode edited = m_gecko_codes[index];
+  const bool was_rio_code = Gecko::IsRioCode(edited, m_rio_records);
 
+  m_cheat_code_editor->SetGeckoCode(&edited);
+  do
+  {
+    // Goes back to the editor, with what they typed, if they don't want to go through with it
+    if (m_cheat_code_editor->exec() == QDialog::Rejected)
+      return;
+  } while (was_rio_code && !Gecko::IsRioCode(edited, m_rio_records) &&
+           ModalMessageBox::warning(
+               this, tr("Make this your own code?"),
+               tr("This code is from Project Rio. If you change its name or its code, it becomes "
+                  "your own and stops getting fixes.\n\nDo you want to save it?"),
+               QMessageBox::Save | QMessageBox::Cancel) != QMessageBox::Save);
+
+  m_gecko_codes[index] = std::move(edited);
   SaveCodes();
   UpdateList();
 
@@ -284,7 +369,7 @@ void GeckoCodeWidget::RemoveCode()
   if (item == nullptr)
     return;
 
-  m_gecko_codes.erase(m_gecko_codes.begin() + item->data(Qt::UserRole).toInt());
+  m_gecko_codes.erase(m_gecko_codes.begin() + item->data(CODE_INDEX_ROLE).toInt());
 
   UpdateList();
   SaveCodes();
@@ -303,6 +388,7 @@ void GeckoCodeWidget::LoadCodes()
     const Common::IniFile game_ini_default =
         SConfig::LoadDefaultGameIni(m_game_id, m_game_revision);
     m_gecko_codes = Gecko::LoadCodes(game_ini_default, game_ini_local, m_game_id, false);
+    m_rio_records = Gecko::LoadRioCodeRecords(game_ini_local);
   }
 
   m_code_list->setEnabled(!m_game_id.empty());
@@ -398,7 +484,7 @@ void GeckoCodeWidget::OnListReordered()
 
   for (int i = 0; i < m_code_list->count(); i++)
   {
-    const int index = m_code_list->item(i)->data(Qt::UserRole).toInt();
+    const int index = m_code_list->item(i)->data(CODE_INDEX_ROLE).toInt();
 
     codes.push_back(std::move(m_gecko_codes[index]));
   }
@@ -412,6 +498,8 @@ void GeckoCodeWidget::OnListReordered()
 void GeckoCodeWidget::UpdateList()
 {
   m_code_list->clear();
+
+  m_rio_note->setHidden(m_rio_records.empty());
 
   for (size_t i = 0; i < m_gecko_codes.size(); i++)
   {
@@ -428,7 +516,8 @@ void GeckoCodeWidget::UpdateList()
     item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable |
                    Qt::ItemIsDragEnabled);
     item->setCheckState(code.enabled ? Qt::Checked : Qt::Unchecked);
-    item->setData(Qt::UserRole, static_cast<int>(i));
+    item->setData(CODE_INDEX_ROLE, static_cast<int>(i));
+    item->setData(IS_RIO_CODE_ROLE, Gecko::IsRioCode(code, m_rio_records));
 
 #ifdef USE_RETRO_ACHIEVEMENTS
     const AchievementManager& achievement_manager = AchievementManager::GetInstance();
@@ -484,8 +573,50 @@ void GeckoCodeWidget::MakeEnabledList()
       tr("\nCurrently Enabled Codes: \n- %1").arg(enabled_codes.join(QStringLiteral("\n- "))));
 }
 
+// Project Rio
+void GeckoCodeWidget::DownloadRioCodes()
+{
+  const auto rio_codes = Gecko::FetchRioCodes();
+  if (!rio_codes)
+  {
+    ModalMessageBox::critical(this, tr("Error"), tr("Failed to download codes."));
+    return;
+  }
+
+  const std::string ini_path = File::GetUserPath(D_GAMESETTINGS_IDX) + m_game_id + ".ini";
+  const auto changes = Gecko::UpdateAndSaveRioCodes(*rio_codes, true, ini_path, &m_gecko_codes);
+  if (!changes)
+  {
+    ModalMessageBox::critical(this, tr("Error"),
+                              tr("The codes were downloaded, but couldn't be saved to %1.")
+                                  .arg(QString::fromStdString(ini_path)));
+    return;
+  }
+  LoadCodes();
+
+  QString message = tr("Added %1, updated %2 and removed %3 codes.")
+                        .arg(changes->added.size())
+                        .arg(changes->updated.size() + changes->new_names.size())
+                        .arg(changes->removed.size());
+  if (!changes->renamed.empty())
+  {
+    message += QStringLiteral("\n\n") +
+               tr("These codes of your own had the same name as one of Project Rio's, so they were "
+                  "renamed:");
+    for (const std::string& name : changes->renamed)
+      message += QStringLiteral("\n") + QString::fromStdString(name);
+  }
+  ModalMessageBox::information(this, tr("Download complete"), message);
+}
+
 void GeckoCodeWidget::DownloadCodes()
 {
+  if (m_gametdb_id == Gecko::RIO_CODES_GAME_ID)
+  {
+    DownloadRioCodes();
+    return;
+  }
+
   const auto codes_result = Gecko::DownloadCodes(m_gametdb_id);
 
   if (!codes_result)
@@ -513,18 +644,22 @@ void GeckoCodeWidget::DownloadCodes()
 
   for (const auto& code : codes)
   {
-    auto it = std::ranges::find(m_gecko_codes, code);
-
-    if (it == m_gecko_codes.end())
+    // Project Rio: a changed code replaces the one with the same name. By name first, because a code
+    // someone tried as a beta has the same text under another name.
+    const auto same_name = std::ranges::find(m_gecko_codes, code.name, &Gecko::GeckoCode::name);
+    if (same_name != m_gecko_codes.end())
     {
-      // Project Rio: a changed code replaces the one with the same name
-      const size_t replaced_count = std::erase_if(
-          m_gecko_codes, [&code](const Gecko::GeckoCode& c) { return c.name == code.name; });
-      updated_count += replaced_count;
-
+      if (*same_name != code)
+      {
+        m_gecko_codes.erase(same_name);
+        m_gecko_codes.push_back(code);
+        updated_count++;
+      }
+    }
+    else if (std::ranges::find(m_gecko_codes, code) == m_gecko_codes.end())
+    {
       m_gecko_codes.push_back(code);
-      if (replaced_count == 0)
-        added_count++;
+      added_count++;
     }
   }
 
@@ -553,7 +688,7 @@ void GeckoCodeWidget::ToggleAllCodes()
     for (int i = 0; i < m_code_list->count(); ++i)
     {
       QListWidgetItem* const item = m_code_list->item(i);
-      m_gecko_codes[item->data(Qt::UserRole).toInt()].enabled = new_state;
+      m_gecko_codes[item->data(CODE_INDEX_ROLE).toInt()].enabled = new_state;
       item->setCheckState(new_check_state);
     }
   }
