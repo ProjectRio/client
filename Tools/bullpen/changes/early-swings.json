@@ -1,0 +1,21 @@
+{
+  "name": "How the batter swung",
+  "why": "The tracker went by the game's swing flag, which clears when a swing ends, and by the kind of swing the game holds as the ball arrives. An early swing is over by then, so it was recorded as no swing. A CPU batter's kind of swing says bunt from the moment a bunt is shown, so one that was pulled back was recorded as a bunt, and so were the batter's later pitches. The tracker now also reads the game's record of a missed swing, keeps the kind of swing while the swing lasts, and tells a bunt by the game's bunt status.",
+  "changes": [
+    {"path": "*:*Pitch/Type of Swing", "kinds": ["changed"]}
+  ],
+  "must_change": [
+    {"game": "early_swings", "path": "stat/decoded.*:Events/0/Pitch/Type of Swing", "kinds": ["changed"], "why": "an early slap at strike three"},
+    {"game": "early_swings", "path": "stat/decoded.*:Events/1/Pitch/Type of Swing", "kinds": ["changed"], "why": "an early charge swing"},
+    {"game": "early_swings", "path": "stat/decoded.*:Events/2/Pitch/Type of Swing", "kinds": ["changed"], "why": "an early star swing"},
+    {"game": "early_swings", "path": "stat/decoded.*:Events/4/Pitch/Type of Swing", "kinds": ["changed"], "why": "an early slap at strike three, out of the zone"},
+    {"game": "early_swings", "path": "stat/decoded.*:Events/6/Pitch/Type of Swing", "kinds": ["changed"], "why": "a bunt after a star swing that was over"},
+    {"game": "hit_by_pitch_swings", "path": "stat/decoded.*:Events/0/Pitch/Type of Swing", "kinds": ["changed"], "why": "an early swing before the pitch hit the batter"},
+    {"game": "cpu_bunt_pulled_back", "path": "stat/decoded.*:Events/1/Pitch/Type of Swing", "kinds": ["changed"], "why": "a CPU batter's bunt, pulled back"}
+  ],
+  "release_notes": [
+    "- `Type of Swing` no longer says `None` for a swing that ends before the ball reaches the batter. Early swings now have their real type, so more strikes are swinging strikes.",
+    "- `Type of Swing` no longer says `Bunt` when a CPU batter pulls a bunt back, or for that batter's later pitches in the same at-bat. It's `None` if the batter took the pitch.",
+    "- A bunt after an early star swing is now `Bunt`. It was `None`."
+  ]
+}

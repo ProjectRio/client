@@ -1,0 +1,128 @@
+{
+  "about": "a swap mid at bat, a pickoff for the third out, and the same batter up again next inning",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "perfect"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "perfect",
+      "swap": "UP"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "perfect"
+    },
+    {
+      "do": "at_bat",
+      "pickoff": "SECOND",
+      "steal": true,
+      "field": {
+        "inputs": [
+          [
+            45,
+            [
+              "A"
+            ],
+            [
+              0,
+              128
+            ]
+          ],
+          [
+            50,
+            []
+          ]
+        ]
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1216,
+          -20,
+          90
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1216,
+          -20,
+          90
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1216,
+          -20,
+          90
+        ]
+      },
+      "field": {
+        "throw_to": "FIRST"
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          400,
+          250
+        ]
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Event Num": 2,
+        "Result of AB": "Strikeout"
+      }
+    },
+    {
+      "event": {
+        "Event Num": 3,
+        "Outs": 2,
+        "Result of AB": "None",
+        "Runner 2B/Out Type": "Tag"
+      }
+    },
+    {
+      "event": {
+        "Event Num": 7,
+        "Half Inning": 1,
+        "Result of AB": "HR"
+      }
+    }
+  ],
+  "categories": [
+    "game-flow",
+    "fielding",
+    "pause"
+  ],
+  "made_by": {}
+}

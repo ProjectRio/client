@@ -1,0 +1,41 @@
+{
+  "about": "a throw goes into the stands with runners on second and third, and the run from third wins the game",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          704,
+          60,
+          150
+        ]
+      },
+      "field": {
+        "throw_to": "SECOND",
+        "wild": [
+          1.2,
+          0.5,
+          -0.2
+        ]
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Dead Ball Reason": "Ball Dead"
+      }
+    },
+    {
+      "check": "walk_off"
+    }
+  ],
+  "categories": [
+    "fielding",
+    "baserunning"
+  ],
+  "made_by": {}
+}

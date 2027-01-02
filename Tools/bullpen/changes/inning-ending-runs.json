@@ -1,0 +1,33 @@
+{
+  "name": "Runs that count, and only those, on the play that ends an inning",
+  "why": "A runner who touches home reads base 4 in the game's memory whether or not the run counts. The tracker recorded a run for a runner who got home before a strikeout or a catch ended the inning, and dropped one that had already counted when a double play then ended the inning on a force. When a play ends the inning, it now gives out as many runs as the game added to the score, lead runner first, as the game does.",
+  "must_change": [
+    {
+      "game": "runner_home_on_catch",
+      "path": "*:*Runner 3B/Runner Result Base",
+      "kinds": ["changed"],
+      "why": "the runner's run didn't count, so they end on 3 instead of 4"
+    },
+    {
+      "game": "steal_home_caught",
+      "path": "*:*Runner 3B/Runner Result Base",
+      "kinds": ["changed"],
+      "why": "the runner's run didn't count, so they end on 3 instead of 4"
+    },
+    {
+      "game": "steal_home_strikeout",
+      "path": "*:*Runner 3B/Runner Result Base",
+      "kinds": ["changed"],
+      "why": "the runner's run didn't count, so they end on 3 instead of 4"
+    },
+    {
+      "game": "double_play_run_scores",
+      "path": "*:*Runner 3B/Runner Result Base",
+      "kinds": ["changed"],
+      "why": "the run counted before the double play, so the runner ends on 4 instead of 3"
+    }
+  ],
+  "release_notes": [
+    "- On the play that ends an inning, `Runner Result Base` is 4 only if the run counted. A runner who got home before a strikeout or a catch ended the inning was recorded as scoring, and now ends on the base they started on. A runner whose run counted before a double play ended the inning on a force out was recorded back on their base, and now ends on 4."
+  ]
+}

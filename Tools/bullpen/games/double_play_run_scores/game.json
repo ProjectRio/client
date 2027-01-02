@@ -1,0 +1,82 @@
+{
+  "about": "the runner from third scores before a double play: the one from second is tagged, then a slow batter is forced out at first to end the inning",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1440,
+          -10,
+          120
+        ]
+      },
+      "steal": true,
+      "steal_stick": [
+        128,
+        0
+      ],
+      "field": {
+        "inputs": [
+          [
+            80,
+            [],
+            [
+              230,
+              230
+            ]
+          ],
+          [
+            144,
+            [
+              "A"
+            ],
+            [
+              255,
+              128
+            ]
+          ],
+          [
+            149,
+            []
+          ],
+          [
+            154,
+            [
+              "A"
+            ],
+            [
+              255,
+              128
+            ]
+          ],
+          [
+            159,
+            []
+          ]
+        ]
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Runner 2B/Out Type": "Tag",
+        "Runner Batter/Out Type": "Force",
+        "RBI": 1
+      }
+    },
+    {
+      "game": {
+        "Away Score": 1
+      }
+    }
+  ],
+  "categories": [
+    "baserunning",
+    "fielding"
+  ],
+  "made_by": {}
+}

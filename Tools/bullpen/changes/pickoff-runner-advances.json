@@ -1,0 +1,211 @@
+{
+  "name": "Runners who advance on a pickoff",
+  "why": "After a pickoff the game puts the runners back on the bases they start the next pitch from, a few frames before it clears the pickoff. The tracker went on reading them in between, so every runner looked like they never moved: the bases and runs they took were in no event. It now stops reading when the play is over, and marks a steal for each runner the game credits with one. A game that ends on a pickoff is also written once the play is over, not in the middle of it.",
+  "must_change": [
+    {
+      "game": "steal_third_on_pickoff",
+      "path": "*:*Runner 2B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner ended the play on a later base"
+    },
+    {
+      "game": "steal_third_on_pickoff",
+      "path": "*:*Runner 2B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "steal_home_on_pickoff",
+      "path": "*:*Runner 3B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner ended the play on a later base"
+    },
+    {
+      "game": "steal_home_on_pickoff",
+      "path": "*:*Runner 3B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_all_advance",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner ended the play on a later base"
+    },
+    {
+      "game": "pickoff_all_advance",
+      "path": "*:*Runner 1B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_all_advance",
+      "path": "*:*Runner 2B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner ended the play on a later base"
+    },
+    {
+      "game": "pickoff_all_advance",
+      "path": "*:*Runner 2B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_all_advance",
+      "path": "*:*Runner 3B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner ended the play on a later base"
+    },
+    {
+      "game": "pickoff_all_advance",
+      "path": "*:*Runner 3B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_one_out_one_safe",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner ended the play on a later base"
+    },
+    {
+      "game": "pickoff_one_out_one_safe",
+      "path": "*:*Runner 1B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_walk_off",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner ended the play on a later base"
+    },
+    {
+      "game": "pickoff_walk_off",
+      "path": "*:*Runner 1B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_walk_off",
+      "path": "*:*Runner 3B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_walk_off",
+      "path": "*:*Bases Stolen",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the totals now include the last play"
+    },
+    {
+      "game": "pickoff_walk_off",
+      "path": "*:*RBI",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game gives no RBI for a run on a pickoff"
+    },
+    {
+      "game": "pickoff_walk_off_second_runner_home",
+      "path": "*:*Runner 2B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner got home, though too late to count"
+    },
+    {
+      "game": "pickoff_walk_off_second_runner_home",
+      "path": "*:*Runner 3B/Steal",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game credits a stolen base"
+    },
+    {
+      "game": "pickoff_walk_off_second_runner_home",
+      "path": "*:*Bases Stolen",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the totals now include the last play"
+    },
+    {
+      "game": "pickoff_walk_off_second_runner_home",
+      "path": "*:*RBI",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game gives no RBI for a run on a pickoff"
+    },
+    {
+      "game": "pickoff_walk_off_second_runner_home",
+      "path": "*:*",
+      "kinds": [
+        "frame"
+      ],
+      "why": "the game's files are written when the play is over, as after any other play, not at the winning run or last out"
+    },
+    {
+      "game": "pickoff_last_out",
+      "path": "*:*Outs Pitched",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the totals now include the last play"
+    },
+    {
+      "game": "pickoff_walk_off",
+      "path": "*:*",
+      "kinds": [
+        "frame"
+      ],
+      "why": "the game's files are written when the play is over, as after any other play, not at the winning run or last out"
+    },
+    {
+      "game": "pickoff_last_out",
+      "path": "*:*",
+      "kinds": [
+        "frame"
+      ],
+      "why": "the game's files are written when the play is over, as after any other play, not at the winning run or last out"
+    }
+  ],
+  "release_notes": [
+    "- When runners advance on a pickoff play, the pickoff's event now has the base each one reached in `Runner Result Base` (4 for a run). Before, it had their starting base, so runners moved and runs scored between two events.",
+    "- Those runners now have `Steal` set to `Normal`, since the game credits them with a stolen base. A runner who gets back safely, is out, gets home after the winning run, or is only given bases for a pickoff thrown out of play still has `None`.",
+    "- A game that ends on a pickoff now counts that play's stolen bases and outs in `Bases Stolen` and `Outs Pitched`, and no longer gives the batter an `RBI` for a run that scores on it."
+  ]
+}

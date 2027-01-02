@@ -215,7 +215,8 @@ def _coverage(out_dir: Path, base_label: str) -> dict:
 def build(reports: dict[str, "GameReport"], labels: list[tuple[str, Path]], opts: "Options", *,
           out_dir: Path, games_dir: Path, games_available: int, only: list[str] | None,
           selection: str | None = None,
-          seconds: float, command: list[str], played: bool, coverage: bool = True) -> dict:
+          seconds: float, command: list[str], played: bool, coverage: bool = True,
+          base_reused: int = 0) -> dict:
     from . import changes
     scrub = Scrubber((Path(out_dir), "<out>"), (Path(games_dir), "<games>"))
     base_label = labels[0][0]
@@ -351,7 +352,7 @@ def build(reports: dict[str, "GameReport"], labels: list[tuple[str, Path]], opts
                                                       "sha256": manifest.sha256},
             "allow": list(opts.allow),
             "options": {"strict": opts.strict, "ignore_frames": opts.ignore_frames,
-                        "replayed": played},
+                        "replayed": played, "base_reused": base_reused},
             "command": " ".join(scrub.arg(a) for a in command),
             "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "os": f"{platform.system()} {platform.version()} ({platform.machine()})",
@@ -437,6 +438,8 @@ def markdown(d: dict, html_name: str = "report.html") -> str:
             f"- **Manifest:** " + (f"{m['name']} (`{m['file']}`, `{(m['sha256'] or '')[:12]}`)" if m else "none")
             + (f"; --allow {', '.join(f'`{a}`' for a in p['allow'])}" if p["allow"] else ""),
             f"- **Command:** `{p['command']}`",
+            *([f"- **Base build:** {p['options']['base_reused']} games from its earlier runs, with nothing that went "
+               "into them changed since"] if p["options"]["base_reused"] else []),
             f"- **When:** {p['date']} on {p['os']}, {d['timing']['seconds']:.0f} s"
             + (" (over the 10-minute budget)" if d["timing"]["over_budget"] else ""),
             ""]
@@ -581,7 +584,8 @@ def to_html(d: dict) -> str:
     opts = p["options"]
     h.append(f"<dt>Options</dt><dd>strict {'on' if opts['strict'] else 'off'}, frames "
              f"{'ignored' if opts['ignore_frames'] else 'compared'}, "
-             f"{'games played' if opts['replayed'] else 'captures rechecked, nothing played'}</dd>")
+             f"{'games played' if opts['replayed'] else 'captures rechecked, nothing played'}, "
+             f"{opts['base_reused']} of the base's games from earlier runs</dd>")
     h.append(f"<dt>When</dt><dd>{_e(p['date'])} on {_e(p['os'])}, Python {_e(p['python'])}</dd></dl>")
     if d["manifest"]:
         mf = d["manifest"]

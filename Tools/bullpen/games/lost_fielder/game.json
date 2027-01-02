@@ -1,0 +1,34 @@
+{
+  "about": "a fielder whose position the game has lost (nan) catches a fly ball",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "swing": {
+        "aim": 100,
+        "hit": [
+          1024,
+          300,
+          130
+        ]
+      },
+      "field": {
+        "lost": 15
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Caught",
+        "Pitch/Contact/First Fielder/Fielder Position - X": null,
+        "Pitch/Contact/First Fielder/Fielder Position - Z": null
+      }
+    }
+  ],
+  "categories": [
+    "fielding"
+  ],
+  "made_by": {}
+}

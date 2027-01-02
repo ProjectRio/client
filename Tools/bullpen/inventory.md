@@ -713,7 +713,7 @@ By source: 6 bug · 72 sweep · 432 tracker
 | A runner out is logged with its type and location | MSB_StatTracker.cpp logRunnerEvents, aRunner_OutType | any runner out | target | search | baserunning | log |
 | A home run puts every runner at base 4 | MSB_StatTracker.cpp logRunnerEvents, DEAD_BALL_REASON::HOME_RUN | a home run | target | search | baserunning | event |
 | A ground rule double moves runners two bases | MSB_StatTracker.cpp logRunnerEvents, DEAD_BALL_REASON::GROUND_RULE_DOUBLE | a ball that bounces out of the park | target | record | baserunning | event |
-| A dead ball moves runners two bases from where they are | MSB_StatTracker.cpp logRunnerEvents, DEAD_BALL_REASON::BALL_DEAD | a thrown ball that leaves the field | target | record | baserunning | event |
+| A ball thrown out of play gives runners two bases from where they were at the throw | MSB_StatTracker.cpp ballDeadAward | a thrown ball that leaves the field | target | record | baserunning | event |
 | A steal is logged with its type | MSB_StatTracker.cpp logRunnerEvents, aRunner_Stealing | a runner steals | target | search | baserunning | log |
 
 ## path.onGameQuit
@@ -737,7 +737,7 @@ By source: 6 bug · 72 sweep · 432 tracker
 | Item | Where | How a game reaches it | Class | Reach | Categories | Detector |
 |---|---|---|---|---|---|---|
 | Fix 1: a runner who isn't out never ends a play on base 0 | ProjectRio PR #181, fix 1; MSB_StatTracker.cpp logRunnerEvents, home plate reads 0 | a play ending the inning with a runner on third | target | search | baserunning | event + check |
-| Fix 1: a runner at base 4 is a run that counted | ProjectRio PR #181, fix 1; MSB_StatTracker.cpp logRunnerEvents, aAB_ForcedOutToEndInning | the runner on third touches home but the third out ends the play first | target | search | baserunning | event + check |
+| Fix 1: a runner at base 4 is a run that counted | ProjectRio PR #181, fix 1; MSB_StatTracker.cpp logFinalResults, runs_scored | the runner on third touches home but the third out ends the play first | target | search | baserunning | event + check |
 | Fix 2: after a foul every runner is back where they started | ProjectRio PR #181, fix 2; MSB_StatTracker.cpp logFinalResults, final_ball_result FOUL | a foul with runners on Kept fixed by: foul_runners_on. | target | search | at-bat, baserunning | event + check |
 | Fix 3: on a walk the batter reaches first and forced runners move up | ProjectRio PR #181, fix 3; MSB_StatTracker.cpp logFinalResults, WALK or HIT_BY_PITCH | a walk with a runner on first Kept fixed by: bases_loaded_walk. | target | search | at-bat, baserunning | event + check |
 | Fix 4: Num Outs During Play counts runners caught stealing or picked off | ProjectRio PR #181, fix 4; MSB_StatTracker.cpp logFinalResults, num_outs_during_play | a runner caught stealing or picked off Kept fixed by: caught_stealing_third_out, caught_stealing_not_third_out, caught_stealing_mid_game_third_out, pickoff_out. | target | search | baserunning | event + check |

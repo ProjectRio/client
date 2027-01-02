@@ -1,0 +1,164 @@
+{
+  "about": "swings that are over before the ball arrives, and the pitches after them",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "batter": [
+        [
+          30,
+          [
+            "A"
+          ]
+        ],
+        [
+          32,
+          []
+        ]
+      ]
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "batter": [
+        [
+          0,
+          [
+            "A"
+          ]
+        ],
+        [
+          30,
+          []
+        ]
+      ],
+      "curve": "left"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "batter": [
+        [
+          30,
+          [
+            "A",
+            "R"
+          ]
+        ],
+        [
+          32,
+          [
+            "R"
+          ]
+        ],
+        [
+          35,
+          []
+        ]
+      ],
+      "curve": "left"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "curve": "left",
+      "bunt": {
+        "pull_back": true
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "batter": [
+        [
+          30,
+          [
+            "A"
+          ]
+        ],
+        [
+          32,
+          []
+        ]
+      ],
+      "curve": "left"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "change-up",
+      "batter": [
+        [
+          0,
+          [
+            "A",
+            "R"
+          ]
+        ],
+        [
+          2,
+          [
+            "R"
+          ]
+        ],
+        [
+          5,
+          []
+        ],
+        [
+          68,
+          [
+            "B"
+          ]
+        ],
+        [
+          400,
+          []
+        ]
+      ],
+      "field": {
+        "throw_to": "FIRST"
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Strikeout",
+        "Pitch/In Strikezone": 1
+      }
+    },
+    {
+      "event": {
+        "Result of AB": "Strikeout",
+        "Pitch/In Strikezone": 0
+      }
+    },
+    {
+      "event": {
+        "Balls": 1,
+        "Strikes": 2,
+        "Away Stars": 4
+      }
+    },
+    {
+      "event": {
+        "Strikes": 1,
+        "Pitch/Contact/Contact Result - Primary": {
+          "in": [
+            "Fair",
+            "Fielded"
+          ]
+        }
+      }
+    }
+  ],
+  "categories": [
+    "at-bat"
+  ],
+  "made_by": {}
+}

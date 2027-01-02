@@ -1,0 +1,39 @@
+{
+  "about": "a CPU batter shows a bunt and pulls it back, on pitches that are balls",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "perfect"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "curve": "left"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "curve": "left"
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "curve": "left"
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "None",
+        "Outs": 1,
+        "Balls": 1,
+        "Pitch/In Strikezone": 0
+      }
+    }
+  ],
+  "categories": [
+    "at-bat"
+  ],
+  "made_by": {}
+}

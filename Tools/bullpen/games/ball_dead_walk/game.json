@@ -1,0 +1,37 @@
+{
+  "about": "the catcher throws the ball away on ball four, with the runner on first stealing: the runner from third scores and the one from first only gets second",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "curve": "left",
+      "steal": true,
+      "field": {
+        "throw_to": "SECOND",
+        "wild": [
+          1.2,
+          0.5,
+          -0.2
+        ]
+      }
+    },
+    {
+      "do": "at_bat",
+      "pitch": "curve"
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Dead Ball Reason": "Ball Dead",
+        "Result of AB": "Walk (BB)"
+      }
+    }
+  ],
+  "categories": [
+    "fielding",
+    "baserunning"
+  ],
+  "made_by": {}
+}

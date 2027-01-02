@@ -1,0 +1,83 @@
+{
+  "name": "Runners on a ball thrown out of play",
+  "why": "When a throw leaves the field the game gives runners two bases from where they were when the ball was thrown. The tracker counted from where they were when it went dead, a moment later, so anyone who touched a base in between was recorded a base too far, and could score a run that didn't happen. It now reads what the game itself used: the base it stored for each runner at the throw, and its mark on the runners it scored.",
+  "must_change": [
+    {
+      "game": "ball_dead_before_first",
+      "path": "*:*Runner Batter/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "second, since the batter wasn't on first yet at the throw"
+    },
+    {
+      "game": "ball_dead_before_first",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "third, and no run scores"
+    },
+    {
+      "game": "ball_dead_runner_reaches_home",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the runner scored, and is no longer put on second for crossing home after the ball went dead"
+    },
+    {
+      "game": "ball_dead_walk_off",
+      "path": "*:*Runner Batter/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the game gives nobody a base after the winning run, so the base they had reached"
+    },
+    {
+      "game": "ball_dead_walk_off",
+      "path": "*:*Runner 2B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the run after the winning one doesn't count"
+    },
+    {
+      "game": "ball_dead_steal",
+      "path": "*:*Runner Batter/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the batter is still at bat, and no longer put on second"
+    },
+    {
+      "game": "ball_dead_steal",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "third, and no run scores"
+    },
+    {
+      "game": "ball_dead_walk",
+      "path": "*:*Runner 1B/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "after ball four the game leaves the runner where they got to"
+    },
+    {
+      "game": "ball_dead_pickoff",
+      "path": "*:*Runner Batter/Runner Result Base",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the batter is still at bat, and no longer put on second"
+    }
+  ],
+  "release_notes": [
+    "- `Runner Result Base` is now right when `Dead Ball Reason` is `Ball Dead`, a throw that left the field. The game gives runners two bases from where they were at the throw; the file counted from where they were when the ball went dead, so runners could be a base too far or score a run that didn't happen.",
+    "- When the ball is thrown away on a steal or a pickoff, the batter, who is still at bat, no longer has a `Runner Result Base` of 2.",
+    "- When a ball thrown out of play brings in the winning run, runners the game doesn't score keep the base they had reached. Before, they could all have 4."
+  ]
+}

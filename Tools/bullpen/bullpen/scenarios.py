@@ -80,15 +80,24 @@ def fixed(hud_args: dict, plan: list[dict], boot: bool = False):
 
 def both(situation: dict, plan: list[dict]):
     """A set plan with both teams played by controllers, so nothing hangs on what a CPU does or on the
-    game's luck: hits are placed (see batting.swing's hit), and the fielders throw where the plan says."""
+    game's luck: hits are placed (see batting.swing's hit), and the fielders throw where the plan says.
+    home_player="CPU" gives that team back to the CPU."""
     def find(work: Path, binary: Path) -> tuple[str, list[dict]]:
-        return str(hud.boot_hud(work / "hud", home_player="Bullpen 2", **situation)), plan
+        return str(hud.boot_hud(work / "hud", **{"home_player": "Bullpen 2", **situation})), plan
     return find
 
 
 def _placed(horizontal: int, vertical: int, power: int, **step) -> dict:
     """A pitch hit to a set place: 0x200 is down the first base line, 0x400 to center, 0x600 to third."""
     return {"do": "at_bat", "pitch": "curve", "swing": {"aim": 100, "hit": [horizontal, vertical, power]}, **step}
+
+
+def _offer(inputs: list, **step) -> dict:
+    """A pitch with the batter's inputs from the windup on."""
+    return {"do": "at_bat", "pitch": "curve", "batter": inputs, **step}
+
+
+_SLAP_EARLY = [[30, ["A"]], [32, []]]
 
 
 def search(hud_args: dict, candidates: list[dict], want: Callable[[dict], bool], tries: int = 10,
@@ -152,7 +161,9 @@ def _stole(o: dict) -> bool:
 
 _RUNNER_OUT = {"Runner 1B/Out Type": {"not": "None"}}
 _ONE_OUT_EMPTY = dict(innings_selected=3, inning=3, half="top", outs=1, runners="none", lead=6)
+_GROUNDER = _placed(0x400, 30, 60, field={"throw_to": "FIRST"})     # to the pitcher
 _WALK_OFF = dict(innings_selected=3, inning=3, half="bottom", outs=1, runners="3", lead=0)
+_WILD = [1.2, 0.5, -0.2]   # a throw over the first base stands
 _TWO_OUTS_EMPTY = dict(innings_selected=3, inning=3, half="top", outs=2, balls=0, strikes=0, runners="none")
 
 
@@ -162,6 +173,21 @@ def _pickoff_after(name: str, result: str, count: dict, first: dict, runners: st
         both(dict(_ONE_OUT_EMPTY, outs=0, runners=runners, **count),
              [first, {"do": "at_bat", "pickoff": "FIRST", "field": {"inputs": []}}, {"do": "at_bat", "pitch": "curve"}]),
         [{"event": {"Result of AB": result}}], ["baserunning"])
+
+
+def _runners_go_on_pickoff(name: str, about: str, situation: dict, pickoff: dict, expect: list[dict],
+                           then: bool = True) -> Scenario:
+    return Scenario(
+        f"pickoff_{name}", about,
+        both(dict(innings_selected=3, inning=3, **situation),
+             [{"do": "at_bat", "steal": True, "field": {"inputs": []}, **pickoff}]
+             + [{"do": "at_bat", "pitch": "curve"}] * then),
+        expect, ["baserunning"], pen={"no_replays": True},
+        known=[{"rule": "web", "about": "Rio Web can't store a game whose first event is a pickoff"}])
+
+
+# The fielder who takes the throw at second throws on to third
+_ON_TO_THIRD = {"pickoff": "SECOND", "field": {"inputs": [[45, ["A"], [0, 128]], [50, []]]}}
 
 
 SCENARIOS: list[Scenario] = [
@@ -193,6 +219,24 @@ SCENARIOS: list[Scenario] = [
              [{"event": {"Runner 1B/Steal": {"not": "None"}, "Runner 1B/Out Type": "None",
                          "Runner 1B/Runner Result Base": {">=": 2}}}],
              ["baserunning"]),
+    # Where each kind of out is made. The runners' own bases don't say: a runner who is forced or tagged
+    # hasn't reached the base, and a batter can be past first when their fly is caught
+    Scenario("outs_forced_and_caught", "a force at home with the bases loaded, a high fly caught once the batter is past "
+                                       "first, and a force at second",
+             both(dict(_ONE_OUT_EMPTY, outs=0, runners="1,2,3"),
+                  [_placed(0x400, -40, 60, field={"throw_to": "HOME"}), _placed(0x400, 600, 130, field={"throw_to": "SECOND"}),
+                   _placed(0x4C0, -20, 90, field={"throw_to": "SECOND"})]),
+             [{"event": {"Runner 3B/Out Type": "Force"}}, {"event": {"Runner Batter/Out Type": "Caught"}},
+              {"event": {"Runner 1B/Out Type": "Force"}}], ["fielding", "baserunning"]),
+    Scenario("outs_tagged", "a runner steps off first and is tagged by the fielder on the base; the next one is chased "
+                            "down between first and second",
+             both(dict(_ONE_OUT_EMPTY, outs=0, runners="1"),
+                  [{"do": "at_bat", "pickoff": "FIRST", "run": [[60, ["Y"]], [63, []], [500, []]], "field": {"inputs": []}},
+                   _placed(0x400, 60, 170, field={"throw_to": "SECOND"}),
+                   {"do": "at_bat", "pickoff": "FIRST", "steal": True, "run": [[40, ["X"]], [44, []], [500, []]],
+                    "field": {"inputs": [[20, [], [56, 200]], [500, []]]}}]),
+             [{"event": {"Outs": 0, "Runner 1B/Out Type": "Tag"}}, {"event": {"Outs": 1, "Runner 1B/Out Type": "Tag"}}],
+             ["fielding", "baserunning"]),
     Scenario("double_play", "a ground ball turned into a double play",
              search(dict(innings_selected=3, inning=3, half="top", outs=0, runners="1"),
                     _swings(), lambda o: _runner_outs(o) >= 2, tries=12, max_takes=0),
@@ -210,6 +254,24 @@ SCENARIOS: list[Scenario] = [
              whole_game(dict(innings_selected=9, inning=4, half="bottom", outs=0, lead=9),
                         [{"check": "ended_early"}], tries=5),
              [{"check": "ended_early"}], ["game-flow"]),
+
+    # What each fielder's batters by position could miss or count twice: a swap during the at bat, an inning
+    # that ends on a pickoff so its batter leads off the next, and a last batter with nobody after them
+    Scenario("batters_by_position", "a swap mid at bat, a pickoff for the third out, and the same batter up again next inning",
+             both(dict(innings_selected=3, inning=2, half="bottom", outs=1, runners="2"),
+                  [{"do": "at_bat", "pitch": "perfect"}, {"do": "at_bat", "pitch": "perfect", "swap": "UP"},
+                   {"do": "at_bat", "pitch": "perfect"},
+                   {"do": "at_bat", "pickoff": "SECOND", "steal": True,
+                    "field": {"inputs": [[45, ["A"], [0, 128]], [50, []]]}},
+                   *[_placed(0x4C0, -20, 90, field={"throw_to": "FIRST"})] * 3,
+                   _placed(0x400, 400, 250)]),
+             [{"event": {"Event Num": 2, "Result of AB": "Strikeout"}},
+              {"event": {"Event Num": 3, "Outs": 2, "Result of AB": "None", "Runner 2B/Out Type": "Tag"}},
+              {"event": {"Event Num": 7, "Half Inning": 1, "Result of AB": "HR"}}], ["game-flow", "fielding", "pause"]),
+    Scenario("walk_off_walk", "a bases loaded walk wins the game",
+             both(dict(innings_selected=3, inning=3, half="bottom", outs=0, balls=3, runners="1,2,3"),
+                  [{"do": "at_bat", "pitch": "curve", "curve": "left"}]),
+             [{"event": {"Result of AB": "Walk (BB)", "RBI": 1}}, {"game": {"Home Score": 1}}], ["game-flow"]),
 
     # On contact a runner drifts off the base, and one who's off it when the ball is caught has to go
     # back first. So: stop, back to third, and go once it's caught
@@ -237,27 +299,85 @@ SCENARIOS: list[Scenario] = [
                      "about": "The Manual Fielder Select code players have now numbers its buttons differently, so "
                               "R is recorded as Pitcher, Y as Catcher and X as Closest to Ball"}]),
 
+    # Diddy's curves used to be DBs too: his pitches pass the mound a frame later than most. The last pitch is straight
+    # again, so a curve that isn't forgotten before the next pitch shows
+    Scenario("double_ball", "pitches from the middle of the mound: only the straight ones are DBs",
+             both(dict(_ONE_OUT_EMPTY, balls=0, strikes=0,
+                       roster_home=["Mario", "Luigi", "Peach", "Daisy", "Yoshi", "Birdo", "Wario", "Waluigi", "Diddy"]),
+                  [{"do": "at_bat", "pitch": "curve"}, {"do": "at_bat", "pitch": "curve", "curve": "left"},
+                   {"do": "at_bat", "pitch": "curve", "curve": "right"}, {"do": "at_bat", "pitch": "curve"}]),
+             [{"event": {"Event Num": 0, "Pitch/DB": 1}}, {"event": {"Event Num": 3, "Pitch/DB": 1}},
+              {"event": {"Event Num": 1, "Pitch/Ball Position - Strikezone": {"<=": -1}}},
+              {"event": {"Event Num": 2, "Pitch/Ball Position - Strikezone": {">=": 1}}}], ["at-bat"]),
+
+    # nan isn't JSON, so a tracker that writes it loses the whole game's file
+    Scenario("lost_fielder", "a fielder whose position the game has lost (nan) catches a fly ball",
+             both(_ONE_OUT_EMPTY, [_placed(0x400, 300, 130, field={"lost": 15})]),
+             [{"event": {"Result of AB": "Caught", "Pitch/Contact/First Fielder/Fielder Position - X": None,
+                         "Pitch/Contact/First Fielder/Fielder Position - Z": None}}],
+             ["fielding"]),
+
     # A fly ball just over reach at the wall in right, where Mario plays
     Scenario("wall_jump", "the right fielder jumps off the wall and catches a fly ball",
              both(dict(_ONE_OUT_EMPTY, roster_home=["Bowser", "Bowser Jr", "Wario", "Waluigi", "Boo", "Mario", "Luigi",
                                                     "Toadette", "Magikoopa(B)"]),
                   [_placed(0x280, 360, 160, field={"wall_jump": True})]),
-             [{"event": {"Result of AB": "Caught", "Pitch/Contact/First Fielder/Fielder Action": "Walljump"}}],
+             [{"event": {"Result of AB": "Caught", "Pitch/Contact/First Fielder/Fielder Action": "Walljump",
+                         "Pitch/Contact/First Fielder/Fielder Position - Y": {">=": 1}}}],
              ["fielding"]),
 
     # A throw that leaves the field: the game gives everyone two bases from where they were at the throw
     Scenario("ball_dead", "a throw goes into the stands once the batter is on first, and everyone gets two bases",
              both(dict(_ONE_OUT_EMPTY, runners="2"),
-                  [_placed(0x2C0, 60, 150, field={"throw_to": "SECOND", "hold": "runner 0 first", "wild": [1.2, 0.5, -0.2]})]),
+                  [_placed(0x2C0, 60, 150, field={"throw_to": "SECOND", "hold": "runner 0 first", "wild": _WILD})]),
              [{"event": {"Dead Ball Reason": "Ball Dead", "Runner Batter/Runner Result Base": 3}}], ["fielding", "baserunning"]),
-    Scenario("wrong_ball_dead", "a throw goes into the stands before the batter is on first",
+    Scenario("ball_dead_before_first", "a throw goes into the stands before the batter is on first: the batter gets "
+                                       "second and the runner from first third, though both have gone on since",
              both(dict(_ONE_OUT_EMPTY, runners="1"),
-                  [_placed(0x2C0, 60, 150, field={"throw_to": "SECOND", "wild": [1.2, 0.5, -0.2]})]),
-             [{"event": {"Dead Ball Reason": "Ball Dead"}}], ["fielding", "baserunning"],
-             known=[{"rule": r, "about": "On a ball thrown out of play, runners are recorded two bases past where they were "
-                                         "when it went dead, and the game counts from when it was thrown",
-                     "random": ", ball dead"}
-                    for r in ("runners", "score")]),
+                  [_placed(0x2C0, 60, 150, field={"throw_to": "SECOND", "wild": _WILD})]),
+             [{"event": {"Dead Ball Reason": "Ball Dead"}}], ["fielding", "baserunning"]),
+    Scenario("ball_dead_runner_reaches_home", "a throw goes into the stands with a runner on third, who gets home, and "
+                                              "the batter on second",
+             both(dict(_ONE_OUT_EMPTY, runners="1"),
+                  [_placed(0x2C0, 60, 150, run=[[20, ["Y"]], [400, []]],
+                           field={"throw_to": "SECOND", "hold": "runner 0 second", "wild": _WILD})]),
+             [{"event": {"Dead Ball Reason": "Ball Dead", "RBI": 2}}], ["fielding", "baserunning"]),
+    # The game scores no more runners once the winning run is in
+    Scenario("ball_dead_walk_off", "a throw goes into the stands with runners on second and third, and the run from "
+                                   "third wins the game",
+             both(dict(_WALK_OFF, runners="2,3"),
+                  [_placed(0x2C0, 60, 150, field={"throw_to": "SECOND", "wild": _WILD})]),
+             [{"event": {"Dead Ball Reason": "Ball Dead"}}, {"check": "walk_off"}], ["fielding", "baserunning"]),
+    Scenario("ground_rule_double_walk_off", "a ground-rule double with runners on second and third, and the run from "
+                                            "third wins the game",
+             both(dict(_WALK_OFF, runners="2,3", outs=0, balls=1, strikes=2, batter=8, stars=(4, 1), stadium=4,
+                       seed=140430, home_player="Bullpen2"),
+                  [{"do": "at_bat", "pitch": "charged star", "curve": "right", "field": {"throw_to": None},
+                    "swing": {"kind": "slap", "contact_frame": 6, "direction": "push", "aim": 100,
+                              "hit": [952, 251, 228]}}]),
+             [{"event": {"Dead Ball Reason": "Ground Rule Double", "RBI": 1}}, {"check": "walk_off"}],
+             ["at-bat", "baserunning"]),
+    Scenario("ball_dead_steal", "the catcher throws the ball away on a double steal: the runner from second scores and "
+                                "the one from first gets third",
+             both(dict(_ONE_OUT_EMPTY, runners="1,2"),
+                  [{"do": "at_bat", "pitch": "curve", "curve": "left", "steal": True,
+                    "field": {"throw_to": "THIRD", "wild": _WILD}}, {"do": "at_bat", "pitch": "curve"}]),
+             [{"event": {"Dead Ball Reason": "Ball Dead", "Result of AB": "None", "Runner 2B/Steal": {"not": "None"}}}],
+             ["fielding", "baserunning"]),
+    # Ball four with an empty base behind a stealing runner: they aren't forced, and the game leaves them
+    # where they got to instead of giving them two bases
+    Scenario("ball_dead_walk", "the catcher throws the ball away on ball four, with the runner on first stealing: the "
+                               "runner from third scores and the one from first only gets second",
+             both(dict(_ONE_OUT_EMPTY, runners="1,3", balls=3),
+                  [{"do": "at_bat", "pitch": "curve", "curve": "left", "steal": True,
+                    "field": {"throw_to": "SECOND", "wild": _WILD}}, {"do": "at_bat", "pitch": "curve"}]),
+             [{"event": {"Dead Ball Reason": "Ball Dead", "Result of AB": "Walk (BB)"}}],
+             ["fielding", "baserunning"]),
+    Scenario("ball_dead_pickoff", "the pitcher throws a pickoff away, and the runner on first gets third",
+             both(dict(_ONE_OUT_EMPTY, runners="1"),
+                  [{"do": "at_bat", "pitch": "curve"}, {"do": "at_bat", "pickoff": "FIRST", "field": {"wild": _WILD}},
+                   {"do": "at_bat", "pitch": "curve"}]),
+             [{"event": {"Event Num": 2, "Runner 3B/Out Type": "None"}}], ["fielding", "baserunning"]),
 
     # A pickoff thrown to the next batter: until the pitch, the game still holds the last one's result, which
     # isn't the pickoff's. With the bases loaded, giving it to the pickoff would score a run too
@@ -265,6 +385,45 @@ SCENARIOS: list[Scenario] = [
     _pickoff_after("hit_by_pitch", "Walk (HBP)", dict(balls=0, strikes=0),
                    {"do": "at_bat", "pitch": "curve", "curve": "right"}, runners="1,2"),
     _pickoff_after("strikeout", "Strikeout", dict(balls=0, strikes=2), {"do": "at_bat", "pitch": "perfect"}),
+    # The game keeps that batter's RBI too, and gives none for a run on the pickoff
+    Scenario("pickoff_walk_off_after_an_rbi", "a walk ties the game, then the winning run steals home on a pickoff",
+             both(dict(innings_selected=3, inning=3, half="bottom", outs=1, balls=3, runners="1,2,3", lead=-1),
+                  [{"do": "at_bat", "pitch": "curve", "curve": "left"},
+                   {"do": "at_bat", "pickoff": "THIRD", "steal": True, "field": {"inputs": []}}]),
+             [{"event": {"Result of AB": "Walk (BB)", "RBI": 1}}, {"check": "walk_off"}], ["baserunning", "game-flow"],
+             pen={"no_replays": True}),
+
+    # The runners go on a pickoff. The game puts them back on the bases they start the next at-bat from
+    # before it clears the pickoff, so a tracker that reads them until then loses the bases they took
+    _runners_go_on_pickoff(
+        "all_advance", "three runners each take a base on a pickoff throw to first, and one scores",
+        dict(half="top", outs=0, runners="1,2,3", lead=5), {"pickoff": "FIRST"},
+        [{"event": {"Event Num": 1, "Away Score": 1, "Runner 2B/Out Type": "None", "Runner 3B/Out Type": "None"}}]),
+    _runners_go_on_pickoff(
+        "one_out_one_safe", "a runner is tagged out at third on a pickoff while the one behind takes second",
+        dict(half="top", outs=0, runners="1,2", lead=5), _ON_TO_THIRD,
+        [{"event": {"Event Num": 0, "Runner 2B/Out Type": "Tag", "Runner 1B/Out Type": "None"}},
+         {"event": {"Event Num": 1, "Outs": 1, "Runner 2B/Out Type": "None"}}]),
+    _runners_go_on_pickoff(
+        "runner_goes_back", "the runner on first runs halfway to second during a pickoff to third, and goes back",
+        dict(half="top", outs=0, runners="1,3", lead=5),
+        {"pickoff": "THIRD", "steal_stick": [128, 255],
+         "run": [[60, ["X"]], [64, []], [70, ["X"]], [74, []], [80, ["X"]], [84, []]]},
+        [{"event": {"Event Num": 1, "Outs": 0, "Runner 1B/Out Type": "None", "Runner 3B/Out Type": "None"}}]),
+    _runners_go_on_pickoff(
+        "walk_off", "the winning run steals home on a pickoff, and the runner on first reaches second after it",
+        dict(half="bottom", outs=1, runners="1,3", lead=0), {"pickoff": "THIRD"}, [{"check": "walk_off"}], then=False),
+    # The game counts steals when the play is over, and the second runner home is off the field by then
+    _runners_go_on_pickoff(
+        "walk_off_second_runner_home", "the winning run steals home on a pickoff, and the runner behind it gets home too late",
+        dict(half="bottom", outs=2, runners="2,3", lead=0, strikes=1, batter=2, seed=138828),
+        {"pickoff": "FIRST", "steal": False, "field": {"inputs": [[30, ["A"], None], [58, []]]},
+         "run": [[8, ["X"], [0, 128]], [34, []], [64, ["Y"], [0, 128]], [88, []]]},
+        [{"check": "walk_off"}, {"event": {"Event Num": 0, "Runner 3B/Runner Result Base": 4}}], then=False),
+    _runners_go_on_pickoff(
+        "last_out", "a pickoff play ends the game: a runner is tagged out at third for the last out",
+        dict(half="top", outs=2, runners="1,2", lead=4), _ON_TO_THIRD,
+        [{"event": {"Event Num": 0, "Outs": 2, "Runner 2B/Out Type": "Tag"}}], then=False),
 
     # The game doesn't clear its steal until the next batter is up. A tracker that waits for that misses
     # the change of batter and loses the whole next at bat, as 2.2.0 did
@@ -280,17 +439,92 @@ SCENARIOS: list[Scenario] = [
              both(dict(_ONE_OUT_EMPTY, runners="2", balls=3), [{"do": "at_bat", "pitch": "curve", "curve": "left", "steal": True}]),
              [{"event": {"Result of AB": "Walk (BB)", "Runner 2B/Steal": {"not": "None"}}}], ["at-bat", "baserunning"]),
 
+    # A runner who gets home on the play that ends the inning. A force takes the run off, but not one
+    # the game had already counted, and a tag leaves it
+    Scenario("force_third_out_no_run", "the runner from third gets home, then the batter is forced out at first to end the inning",
+             both(dict(_TWO_OUTS_EMPTY, runners="3", lead=6),
+                  [_placed(0x540, -10, 100, steal=True, field={"throw_to": "FIRST", "hold": "runner 3 home"})]),
+             [{"event": {"Runner Batter/Out Type": "Force", "RBI": 0}}, {"game": {"Away Score": 0}}], ["baserunning"]),
+    # The game replays this one, and puts back the score from before the play to do it
+    Scenario("tag_third_out_run_scores", "the runner from third scores, then the one from second is tagged out at home to end the inning",
+             both(dict(innings_selected=3, inning=2, half="bottom", outs=2, runners="2,3", lead=0),
+                  [_placed(0x540, 30, 150, run=[[20, ["Y"]], [600, []]], field={"throw_to": "HOME", "hold": "runner 3 home"})]),
+             [{"event": {"Runner 2B/Out Type": "Tag", "RBI": 1}}, {"game": {"Home Score": 1}}], ["baserunning"]),
+    Scenario("double_play_run_scores", "the runner from third scores before a double play: the one from second is tagged, "
+                                       "then a slow batter is forced out at first to end the inning",
+             both(dict(_ONE_OUT_EMPTY, runners="2,3", captains=(4, 0), roster_away=pr181.FAST_ON_BASE_SLOW_AT_BAT),
+                  [_placed(0x5A0, -10, 120, steal=True, steal_stick=[128, 0],
+                           field={"inputs": [[80, [], [230, 230]], [144, ["A"], [255, 128]], [149, []],
+                                             [154, ["A"], [255, 128]], [159, []]]})]),
+             [{"event": {"Runner 2B/Out Type": "Tag", "Runner Batter/Out Type": "Force", "RBI": 1}},
+              {"game": {"Away Score": 1}}], ["baserunning", "fielding"]),
+    # The game drops its swing flag when a swing ends, and an early one ends before the ball arrives. Each
+    # kind of early swing, then pitches that are taken after them, and last a bunt after a star swing
+    Scenario("early_swings", "swings that are over before the ball arrives, and the pitches after them",
+             both(dict(_ONE_OUT_EMPTY, outs=0, strikes=2, stars=(5, 5)),
+                  [_offer(_SLAP_EARLY),
+                   _offer([[0, ["A"]], [30, []]], pitch="change-up", curve="left"),
+                   _offer([[30, ["A", "R"]], [32, ["R"]], [35, []]], curve="left"),
+                   {"do": "at_bat", "pitch": "curve", "curve": "left", "bunt": {"pull_back": True}},
+                   _offer(_SLAP_EARLY, curve="left"),
+                   {"do": "at_bat", "pitch": "curve"},
+                   _offer([[0, ["A", "R"]], [2, ["R"]], [5, []], [68, ["B"]], [400, []]], pitch="change-up",
+                          field={"throw_to": "FIRST"})]),
+             [{"event": {"Result of AB": "Strikeout", "Pitch/In Strikezone": 1}},
+              {"event": {"Result of AB": "Strikeout", "Pitch/In Strikezone": 0}},
+              {"event": {"Balls": 1, "Strikes": 2, "Away Stars": 4}},
+              {"event": {"Strikes": 1, "Pitch/Contact/Contact Result - Primary": {"in": ["Fair", "Fielded"]}}}], ["at-bat"]),
+    Scenario("hit_by_pitch_swings", "a batter hit by the pitch after an early swing, and one who swings after being hit",
+             both(dict(innings_selected=3, inning=3, half="bottom", outs=1, balls=1, strikes=1, lead=-6, stars=(2, 3), seed=203385),
+                  [_offer([[12, ["A"]], [14, []]], curve="left"), _offer([[126, ["A"]], [128, []]], curve="right")]),
+             [{"event": {"Result of AB": "Walk (HBP)", "Balls": 1, "Strikes": 1}},
+              {"event": {"Result of AB": "Walk (HBP)", "Runner 1B/Runner Result Base": 2, "Pitch/Type of Swing": "None"}}],
+             ["at-bat"]),
+    Scenario("cpu_bunt_pulled_back", "a CPU batter shows a bunt and pulls it back, on pitches that are balls",
+             both(dict(innings_selected=3, inning=3, half="bottom", outs=0, lead=-1, runners="1", strikes=2, seed=7,
+                       home_player="CPU"),
+                  [{"do": "at_bat", "pitch": "perfect"}, *[{"do": "at_bat", "pitch": "curve", "curve": "left"}] * 3]),
+             [{"event": {"Result of AB": "None", "Outs": 1, "Balls": 1, "Pitch/In Strikezone": 0}}], ["at-bat"]),
+    Scenario("pickoff_thrown_away", "the pitcher throws a pickoff into the stands, and the runner on second scores; the "
+                                    "next pickoff's ball stays in play",
+             both(dict(_ONE_OUT_EMPTY, runners="1,2"),
+                  [{"do": "at_bat", "pitch": "curve"}, {"do": "at_bat", "pickoff": "FIRST", "field": {"wild": [1.2, 0.5, -0.2]}},
+                   {"do": "at_bat", "pickoff": "THIRD", "field": {"inputs": []}}, {"do": "at_bat", "pitch": "curve"}]),
+             [{"event": {"Event Num": 2, "Away Score": 1, "Runner 3B/Out Type": "None", "Dead Ball Reason": "N/A"}}],
+             ["fielding", "baserunning"]),
+
+    # The game only gives a reason to a foul that leaves the field, and none to a home run that doesn't
+    Scenario("dead_ball_reasons", "a foul bunt for strike three, a foul that stays on the field with the runner stealing "
+                                  "and one into the stands, then a home run inside the park",
+             both(dict(_ONE_OUT_EMPTY, runners="1", strikes=2),
+                  [{"do": "at_bat", "pitch": "curve", "bunt": {"aim": 198}, "field": {"throw_to": None}},
+                   _placed(0x080, -10, 90, field={"throw_to": None}, steal=True),
+                   _placed(0, 300, 200, field={"throw_to": None}),
+                   _placed(0x2C0, 60, 150, field={"inputs": []}, run=[[20, ["Y"]], [900, []]])]),
+             [{"event": {"Event Num": 0, "Pitch/Contact/Contact Result - Primary": "Foul", "Result of AB": "Strikeout"}},
+              {"event": {"Event Num": 1, "Pitch/Contact/Contact Result - Primary": "Foul", "Runner 1B/Steal": {"not": "None"}}},
+              {"event": {"Event Num": 2, "Dead Ball Reason": "Foul Ball"}},
+              {"event": {"Event Num": 3, "Result of AB": "HR", "Dead Ball Reason": "N/A"}}],
+             ["at-bat", "baserunning"]),
+
     # Trading places in the field, on the pause menu
-    Scenario("fielder_swap", "the pitcher and third baseman trade places, and the new pitcher catches a pop-up",
+    Scenario("fielder_swap", "the pitcher and shortstop trade places, and the new pitcher catches a pop-up",
              both(_ONE_OUT_EMPTY, [_placed(0x400, 0x380, 90, field={"throw_to": "FIRST"}, swap="UP")]),
              [{"event": {"Pitch/Contact/First Fielder/Fielder Swap": 1}}], ["fielding", "pause"]),
-    Scenario("wrong_fielder_swap_grounder", "the same swap, and the new pitcher fields a ground ball",
-             both(_ONE_OUT_EMPTY, [_placed(0x400, 30, 60, field={"throw_to": "FIRST"}, swap="UP")]),
-             [{"event": {"Pitch/Contact/First Fielder/Fielder Position": "P", "Result of AB": "Out"}}],
-             ["fielding", "pause"],
-             known=[{"rule": "event", "event": {"Pitch/Contact/First Fielder/Fielder Swap": 1},
-                     "about": "A fielder swapped in is marked only if they catch the ball in the air, not if they "
-                              "pick it up"}]),
+    # First without a swap, so the answer key knows who pitched to the batter before. Then a bobble, the next batter,
+    # and for the other team a pick-up and a swap back that lasts for a second pitch
+    Scenario("fielder_swap_grounder", "both teams' pitchers trade places with the shortstop, and the new ones field ground balls",
+             both(dict(_ONE_OUT_EMPTY, inning=2, outs=0),
+                  [_GROUNDER, dict(_GROUNDER, swap="UP", bobble=True), _GROUNDER,
+                   _GROUNDER, dict(_GROUNDER, swap="UP"), {"do": "at_bat", "pitch": "curve", "curve": "left", "swap": "UP"},
+                   _GROUNDER]),
+             [{"event": {"Half Inning": 0, "Pitcher Roster Loc": 2, "Pitch/Contact/First Fielder/Fielder Position": "P",
+                         "Pitch/Contact/First Fielder/Fielder Bobble": {"not": "None"}}},
+              {"event": {"Half Inning": 1, "Pitcher Roster Loc": 2, "Pitch/Contact/First Fielder/Fielder Position": "P",
+                         "Pitch/Contact/First Fielder/Fielder Bobble": "None"}},
+              {"event": {"Half Inning": 1, "Pitcher Roster Loc": 8, "Balls": 1,
+                         "Pitch/Contact/First Fielder/Fielder Position": "P"}}],
+             ["fielding", "pause"]),
 
     # Results of an at bat
     Scenario("single", "a single",

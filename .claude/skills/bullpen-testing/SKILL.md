@@ -29,19 +29,33 @@ Commands are `python -m bullpen.<name>` with Bullpen's Python environment. `--he
 
 ## Fix a stat file bug
 
-1. **See it fail first.** Find or make a kept game that shows the bug on the build without the fix. A game that never failed can't show that the fix works. Games named `wrong_*` already show known bugs, and `coverage` lists what no game reaches yet.
-2. **Say what should change.** Write a manifest in `Tools/bullpen/changes/`. Put the corrected field under `must_change` for that game, so a fix that does nothing fails too. Keep `changes` narrow: a pattern like `*:*` would hide a side effect.
-3. **Fix it, build, and compare** with the build from step 1, over every kept game.
-4. **Take the bug's `known` entry out** of each `game.json` that has it. The tests fail until you do, and from then on the game guards the fix.
+1. **Check real games first**, if this machine has a local copy of Rio Web's data (the rio-data skill). Group the bad values by what could explain them, such as swing type, batting hand, CPU or client version. That can show the cause, or that there's no bug, in minutes. Only read the copy, and keep players' names out of commits, tests and reports.
+2. **See it fail.** Find or make a kept game that shows the bug on the build without the fix. A game that never failed can't show that the fix works. Games named `wrong_*` already show known bugs, and `coverage` lists what no game reaches yet.
+3. **Say what should change.** Write a manifest in `Tools/bullpen/changes/`. Put the corrected field under `must_change` for that game, so a fix that does nothing fails too. Keep `changes` narrow: a pattern like `*:*` would hide a side effect.
+4. **Fix it, build, and compare** with the build from step 2, over every kept game.
+5. **Take the bug's `known` entry out** of each `game.json` that has it. The tests fail until you do, and from then on the game guards the fix.
+
+For step 2, `lab` is the quickest way to find the play: it plays short variations on one or more builds in seconds and judges each.
 
 To add a game, write a `Scenario` in `scenarios.py` and `make` it. Set the play up with both controllers (`at_bat` steps) where you can, since a play against the CPU has to be searched for. For a rare bug, `test --random` finds cases and `shrink` turns one into a small kept game.
 
 Decide what the right value is from the game itself: its own at-bat log and line score (which `answer_key.py` reads), its memory, or the mssb-dtk decompilation. The old build's output only shows what changed, not what's right.
 
+## Several fixes at once
+
+For a batch of fixes that ship together, give each its own branch and run the full checks once, on all of them merged:
+
+- **Each branch:** `test --quick`, and `compare --only <game>` for the games that show the bug and others like the plays it touches. Say in its summary that the full suite is still to come (`--not-tested`).
+- **Before finishing a branch:** `git merge-tree --write-tree <branch> <other branch>` shows conflicts with the others in seconds.
+- **The merged build:** the full `test`, `compare --all-games` with a manifest that joins the branches' own, and `test --random 5`. Fixes can affect each other, so look at every unexpected difference. A batch isn't tested until this passes.
+
+A fix that gets its own PR still needs the full checks.
+
 ## Builds
 
 - Both builds in a `compare` need Bullpen's code. For a release that doesn't have it, build that release with Bullpen merged in.
-- Keep each build under its own name and note its commit. On Windows, copies stay in `Binary/x64`, next to `Sys`.
+- On Windows, use two names and no others, both in `Binary/x64` next to `Sys`: `DolphinNoGUI.exe` for the change and `DolphinNoGUI-base.exe` for the build it's compared with. Windows Firewall stops and asks the user about every new name. The report names each build's commit, so check there that they're the right two.
+- `compare` uses the base's earlier runs again while nothing behind them has changed. `--fresh-base` plays them all, if a result looks stale.
 - `test` rebuilds only a ninja build folder. For a Visual Studio build it tests the existing program, so build first or you'll be testing the old code.
 - A change only to Bullpen's Python needs no new client build.
 

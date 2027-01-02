@@ -1,0 +1,42 @@
+{
+  "name": "DB flag and lost fielders",
+  "why": "DB was set on pitches that curve, for pitchers whose pitches pass the mound on a later frame than most (Diddy and Dixie, say): the tracker took the frame number for a flag that is 1. It now reads the game's own record of whether the pitcher curved the pitch (anyCurveInput). A fielder the game has lost has nan for a position, which isn't JSON, so the game's file couldn't be read. It's now null.",
+  "changes": [
+    {
+      "path": "*:*Pitch/DB",
+      "kinds": [
+        "changed"
+      ],
+      "why": "a pitch that curves is no longer a DB, whoever threw it"
+    }
+  ],
+  "must_change": [
+    {
+      "game": "double_ball",
+      "path": "stat/decoded.*:Events/*/Pitch/DB",
+      "kinds": [
+        "changed"
+      ],
+      "why": "Diddy's two curved pitches are no longer DBs"
+    },
+    {
+      "game": "lost_fielder",
+      "path": "stat/*:(text)",
+      "why": "the stat file can be read"
+    },
+    {
+      "game": "lost_fielder",
+      "path": "hud/*:(text)",
+      "why": "the HUD can be read"
+    },
+    {
+      "game": "lost_fielder",
+      "path": "web/populate_db:(text)",
+      "why": "the upload can be read"
+    }
+  ],
+  "release_notes": [
+    "- `DB` is `1` only for pitches thrown from the middle of the mound and not curved. Before, some pitchers, such as Diddy and Dixie, got it on curved pitches too.",
+    "- A number the game has lost is `null`, such as the position of a fielder it no longer knows. Before, it was written as `nan`, and the whole file couldn't be read."
+  ]
+}

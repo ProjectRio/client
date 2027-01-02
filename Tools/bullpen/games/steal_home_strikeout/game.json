@@ -1,0 +1,52 @@
+{
+  "about": "A runner stealing home on the strikeout that ends the inning: no run counts",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "charged star",
+      "steal": true,
+      "field": {
+        "inputs": []
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Strikeout",
+        "Runner 3B/Steal": {
+          "not": "None"
+        },
+        "Runner 3B/Out Type": "None"
+      }
+    }
+  ],
+  "categories": [
+    "baserunning"
+  ],
+  "made_by": {
+    "from": "explore.py",
+    "found": "score: the game ended #-#, but the last event started #-# and # scored | Strikeout, stealing",
+    "situation": {
+      "innings_selected": 3,
+      "inning": 3,
+      "half": "top",
+      "outs": 2,
+      "balls": 0,
+      "strikes": 2,
+      "runners": "3",
+      "lead": -5,
+      "batter": 3,
+      "stars": [
+        5,
+        3
+      ],
+      "stadium": 0,
+      "seed": 284754,
+      "home_player": "Bullpen 2"
+    }
+  }
+}

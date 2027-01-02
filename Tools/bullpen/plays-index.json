@@ -1,0 +1,874 @@
+{
+ "ball_dead": [
+  "Top 3, 1 out: Single [inning 3, top, 1 out, human bats, runners on 2B, AB: Single, dead ball: Ball Dead, pitch: Curve, swing: Slap, contact: Fair, secondary: Single, contact type: Perfect, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "ball_dead_before_first": [
+  "Top 3, 1 out: Single [inning 3, top, 1 out, human bats, runners on 1B, AB: Single, dead ball: Ball Dead, pitch: Curve, swing: Slap, contact: Fair, secondary: Single, contact type: Perfect, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 2B, 3B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 2B, 3B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 2B, 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 2B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 2B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 2B, 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "ball_dead_pickoff": [
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve, first event]",
+  "Top 3, 1 out: pickoff [inning 3, top, 1 out, human bats, runners on 1B, pickoff]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "ball_dead_runner_reaches_home": [
+  "Top 3, 1 out: Double [inning 3, top, 1 out, human bats, runners on 1B, AB: Double, dead ball: Ball Dead, pitch: Curve, swing: Slap, contact: Fair, secondary: Double, contact type: Perfect, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "ball_dead_steal": [
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, 2B, dead ball: Ball Dead, pitch: Curve, steal, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "ball_dead_walk": [
+  "Top 3, 1 out: Walk (BB) [inning 3, top, 1 out, human bats, runners on 1B, 3B, AB: Walk (BB), dead ball: Ball Dead, pitch: Curve, steal, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 1B, 2B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, 2B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "ball_dead_walk_off": [
+  "Bottom 3, 1 out: Single [inning 3, bottom, 1 out, human bats, runners on 2B, 3B, AB: Single, dead ball: Ball Dead, pitch: Curve, swing: Slap, contact: Fair, secondary: Single, contact type: Perfect, first event, last event]"
+ ],
+ "bases_loaded_walk": [
+  "Top 3, 2 outs: Walk (BB) [inning 3, top, 2 outs, human bats, runners on 1B, 2B, 3B, AB: Walk (BB), pitch: Curve, first event]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, 2B, 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "batter_safe_throw_elsewhere": [
+  "Top 3, 2 outs: Batter safe, throw elsewhere [inning 3, top, 2 outs, human bats, runners on 2B, AB: Batter safe, throw elsewhere, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Batter safe, throw elsewhere, contact type: Perfect, first event]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 3B, pitch: ChangeUp, swing: Bunt]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "batter_tagged_out": [
+  "Bottom 3, 2 outs: Out [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, 3B, AB: Out, pitch: Charge, charge: Perfect, swing: Bunt, contact: Fair, secondary: Out-tag, contact type: Nice - Left, batter out, first event, last event]"
+ ],
+ "batters_by_position": [
+  "Bottom 2, 1 out: pitch [inning 2, bottom, 1 out, human bats, runners on 2B, pitch: Charge, charge: Perfect, first event]",
+  "Bottom 2, 1 out: pitch [inning 2, bottom, 1 out, human bats, runners on 2B, pitch: Charge, charge: Perfect]",
+  "Bottom 2, 1 out: Strikeout [inning 2, bottom, 1 out, human bats, runners on 2B, AB: Strikeout, pitch: Charge, charge: Perfect, batter out]",
+  "Bottom 2, 2 outs: pickoff [inning 2, bottom, 2 outs, human bats, runners on 2B, pickoff, runner out]",
+  "Top 3, 0 outs: Out [inning 3, top, 0 outs, human bats, bases empty, AB: Out, pitch: Curve, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, star chance]",
+  "Top 3, 1 out: Out [inning 3, top, 1 out, human bats, bases empty, AB: Out, pitch: Curve, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, star chance]",
+  "Top 3, 2 outs: Out [inning 3, top, 2 outs, human bats, bases empty, AB: Out, pitch: Curve, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 3, 0 outs: HR [inning 3, bottom, 0 outs, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: Curve, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "bobble": [
+  "Top 3, 0 outs: Single [inning 3, top, 0 outs, human bats, runners on 2B, AB: Single, pitch: Curve, swing: Charge, contact: Fair, secondary: Single, contact type: Perfect, first event]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, runners on 1B, 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 1B, 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "caught_stealing_mid_game_third_out": [
+  "Top 2, 2 outs: pitch [inning 2, top, 2 outs, human bats, runners on 1B, pitch: Curve, steal, runner out, first event]",
+  "Bottom 2, 0 outs: Caught [inning 2, bottom, 0 outs, CPU bats, bases empty, AB: Caught, pitch: Curve, swing: Charge, contact: Out, secondary: Out-caught, contact type: Nice - Right, batter out, star chance]",
+  "Bottom 2, 1 out: pitch [inning 2, bottom, 1 out, CPU bats, bases empty, pitch: Curve, star chance]",
+  "Bottom 2, 1 out: pitch [inning 2, bottom, 1 out, CPU bats, bases empty, pitch: Curve, swing: Charge, star chance]",
+  "Bottom 2, 1 out: Caught [inning 2, bottom, 1 out, CPU bats, bases empty, AB: Caught, pitch: Curve, swing: Charge, contact: Out, secondary: Out-caught, contact type: Nice - Right, batter out, star chance]",
+  "Bottom 2, 2 outs: Foul [inning 2, bottom, 2 outs, CPU bats, bases empty, pitch: Curve, swing: Charge, contact: Foul, secondary: Foul, contact type: Nice - Right]",
+  "Bottom 2, 2 outs: pitch [inning 2, bottom, 2 outs, CPU bats, bases empty, pitch: Curve]",
+  "Bottom 2, 2 outs: Strikeout [inning 2, bottom, 2 outs, CPU bats, bases empty, AB: Strikeout, pitch: Curve, swing: Charge, batter out]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, star chance]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve]"
+ ],
+ "caught_stealing_not_third_out": [
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve, steal, runner out, first event]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Charge, charge: Slider, batter out, last event]"
+ ],
+ "caught_stealing_third_out": [
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve, steal, runner out, first event, last event]"
+ ],
+ "cpu_bunt_pulled_back": [
+  "Bottom 3, 0 outs: Strikeout [inning 3, bottom, 0 outs, CPU bats, runners on 1B, AB: Strikeout, pitch: Charge, charge: Perfect, swing: Slap, batter out, first event]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, CPU bats, runners on 1B, pitch: Curve, swing: Bunt]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, CPU bats, runners on 1B, pitch: Curve, swing: Bunt]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, CPU bats, runners on 1B, pitch: Curve, swing: Bunt]",
+  "Bottom 3, 1 out: Bunt [inning 3, bottom, 1 out, CPU bats, runners on 1B, AB: Bunt, pitch: Curve, swing: Bunt, contact: Fair, secondary: Bunt, contact type: Perfect, batter out]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, CPU bats, runners on 2B, pitch: Curve]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, CPU bats, runners on 2B, pitch: Curve]",
+  "Bottom 3, 2 outs: Strikeout [inning 3, bottom, 2 outs, CPU bats, runners on 2B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "crash_mid_game": [
+  "Top 2, 1 out: Caught [inning 2, top, 1 out, human bats, runners on 1B, AB: Caught, pitch: ChangeUp, swing: Slap, contact: Out, secondary: Out-caught, contact type: Perfect, batter out, first event, last event]"
+ ],
+ "dead_ball_reasons": [
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 1B, AB: Strikeout, pitch: Curve, swing: Bunt, contact: Foul, secondary: Foul, contact type: Sour - Right, batter out, first event]",
+  "Top 3, 2 outs: Foul [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve, swing: Slap, contact: Foul, secondary: Foul, contact type: Perfect, steal]",
+  "Top 3, 2 outs: Foul [inning 3, top, 2 outs, human bats, runners on 1B, dead ball: Foul Ball, pitch: Curve, swing: Slap, contact: Foul, secondary: Foul, contact type: Perfect]",
+  "Top 3, 2 outs: HR [inning 3, top, 2 outs, human bats, runners on 1B, AB: HR, pitch: Curve, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "double": [
+  "Bottom 3, 0 outs: Double [inning 3, bottom, 0 outs, human bats, runners on 2B, 3B, AB: Double, dead ball: Ground Rule Double, pitch: Curve, charge: Charged Captain Star, swing: Slap, star pitch, contact: Fair, secondary: Double, contact type: Perfect, first event]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, runners on 2B, pitch: Curve]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, runners on 2B, pitch: Curve]",
+  "Bottom 3, 0 outs: Strikeout [inning 3, bottom, 0 outs, human bats, runners on 2B, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, runners on 2B, pitch: Curve]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, runners on 2B, pitch: Curve]",
+  "Bottom 3, 1 out: Strikeout [inning 3, bottom, 1 out, human bats, runners on 2B, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 2B, pitch: Curve]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 2B, pitch: Curve]",
+  "Bottom 3, 2 outs: Strikeout [inning 3, bottom, 2 outs, human bats, runners on 2B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "double_ball": [
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, star chance, last event]"
+ ],
+ "double_play_run_no_rbi": [
+  "Top 3, 0 outs: Ground ball double Play [inning 3, top, 0 outs, human bats, runners on 1B, 2B, 3B, AB: Ground ball double Play, pitch: Curve, swing: Slap, contact: Fair, secondary: Ground ball double Play, contact type: Perfect, runner out, first event]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, bases empty, pitch: Curve]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, bases empty, pitch: Curve]",
+  "Bottom 3, 0 outs: Strikeout [inning 3, bottom, 0 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, bases empty, pitch: Curve]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, bases empty, pitch: Curve]",
+  "Bottom 3, 1 out: Strikeout [inning 3, bottom, 1 out, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, bases empty, pitch: Curve]"
+ ],
+ "double_play_run_scores": [
+  "Top 3, 1 out: Out [inning 3, top, 1 out, human bats, runners on 2B, 3B, AB: Out, pitch: Curve, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, runner out, steal, first event, last event]"
+ ],
+ "doubled_off": [
+  "Top 3, 0 outs: Caught line-drive [inning 3, top, 0 outs, human bats, runners on 1B, AB: Caught line-drive, pitch: ChangeUp, swing: Slap, contact: Out, secondary: Out-caught, contact type: Perfect, batter out, steal, runner out, first event]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, star chance, last event]"
+ ],
+ "early_swings": [
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: ChangeUp]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: Error [inning 3, top, 2 outs, human bats, bases empty, AB: Error, pitch: ChangeUp, contact: Fair, secondary: Error, contact type: Perfect]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "failed_moonshot": [
+  "Top 3, 0 outs: Single [inning 3, top, 0 outs, human bats, bases empty, AB: Single, pitch: Curve, swing: Star, contact: Fair, secondary: Single, contact type: Nice - Left, first event]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "fielder_swap": [
+  "Top 3, 1 out: Caught [inning 3, top, 1 out, human bats, bases empty, AB: Caught, pitch: Curve, swing: Slap, contact: Out, secondary: Out-caught, contact type: Perfect, batter out, first event]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, star chance, last event]"
+ ],
+ "fielder_swap_grounder": [
+  "Top 2, 0 outs: Out [inning 2, top, 0 outs, human bats, bases empty, AB: Out, pitch: Curve, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Top 2, 1 out: Out [inning 2, top, 1 out, human bats, bases empty, AB: Out, pitch: Curve, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Top 2, 2 outs: Out [inning 2, top, 2 outs, human bats, bases empty, AB: Out, pitch: Curve, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 2, 0 outs: Out [inning 2, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: Curve, swing: Slap, contact: Fair, secondary: Out-force, contact type: Nice - Left, batter out]",
+  "Bottom 2, 1 out: Out [inning 2, bottom, 1 out, human bats, bases empty, AB: Out, pitch: Curve, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 2, 2 outs: pitch [inning 2, bottom, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Bottom 2, 2 outs: Out [inning 2, bottom, 2 outs, human bats, bases empty, AB: Out, pitch: Curve, swing: Slap, contact: Fair, secondary: Out-force, contact type: Nice - Left, batter out]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, star chance]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve]"
+ ],
+ "fireball_knockout": [
+  "Top 3, 0 outs: Single [inning 3, top, 0 outs, human bats, bases empty, AB: Single, pitch: ChangeUp, swing: Star, contact: Fair, secondary: Single, contact type: Perfect, first event]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "force_third_out_no_run": [
+  "Top 3, 2 outs: Out [inning 3, top, 2 outs, human bats, runners on 3B, AB: Out, pitch: Curve, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, steal, first event, last event]"
+ ],
+ "foul_catch": [
+  "Bottom 3, 0 outs: Single [inning 3, bottom, 0 outs, human bats, runners on 1B, 2B, AB: Single, pitch: Charge, charge: Perfect, swing: Charge, contact: Fair, secondary: Single, contact type: Nice - Right, first event]",
+  "Bottom 3, 0 outs: Foul catch [inning 3, bottom, 0 outs, human bats, runners on 1B, 2B, 3B, AB: Foul catch, pitch: Curve, swing: Charge, star pitch, contact: Out, secondary: Out-caught, contact type: Perfect, batter out]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Bottom 3, 1 out: Strikeout [inning 3, bottom, 1 out, human bats, runners on 1B, 2B, 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Bottom 3, 2 outs: Strikeout [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "foul_runners_on": [
+  "Top 3, 2 outs: Foul [inning 3, top, 2 outs, human bats, runners on 1B, 2B, 3B, dead ball: Foul Ball, pitch: Curve, swing: Slap, contact: Foul, secondary: Foul, contact type: Perfect, steal, first event]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, 2B, 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "game_ends_on_strikeout": [
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, first event, last event]"
+ ],
+ "game_ends_on_strikeout_no_replays": [
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, first event, last event]"
+ ],
+ "ground_ball_fielded": [
+  "Bottom 3, 0 outs: Error [inning 3, bottom, 0 outs, human bats, runners on 1B, AB: Error, pitch: Curve, swing: Slap, contact: Fielded, secondary: Error, contact type: Sour - Left, first event]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 0 outs: Strikeout [inning 3, bottom, 0 outs, human bats, runners on 1B, 2B, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 1 out: Strikeout [inning 3, bottom, 1 out, human bats, runners on 1B, 2B, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 2 outs: Strikeout [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "ground_rule_double_walk_off": [
+  "Bottom 3, 0 outs: Double [inning 3, bottom, 0 outs, human bats, runners on 2B, 3B, AB: Double, dead ball: Ground Rule Double, pitch: Curve, charge: Charged Captain Star, swing: Slap, star pitch, contact: Fair, secondary: Double, contact type: Perfect, first event, last event]"
+ ],
+ "hit_by_pitch": [
+  "Bottom 3, 2 outs: Walk (HBP) [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, 3B, AB: Walk (HBP), pitch: Curve, first event]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Bottom 3, 2 outs: Strikeout [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "hit_by_pitch_swings": [
+  "Bottom 3, 1 out: Walk (HBP) [inning 3, bottom, 1 out, human bats, bases empty, AB: Walk (HBP), pitch: Curve, first event]",
+  "Bottom 3, 1 out: Walk (HBP) [inning 3, bottom, 1 out, human bats, runners on 1B, AB: Walk (HBP), pitch: Curve]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 1 out: Strikeout [inning 3, bottom, 1 out, human bats, runners on 1B, 2B, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 2 outs: Strikeout [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "infield_fly": [
+  "Top 3, 0 outs: Caught [inning 3, top, 0 outs, human bats, runners on 1B, 2B, AB: Caught, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-caught, contact type: Perfect, batter out, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 2B, 3B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 2B, 3B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 2B, 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 2B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 2B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 2B, 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "lost_fielder": [
+  "Top 3, 1 out: Caught [inning 3, top, 1 out, human bats, bases empty, AB: Caught, pitch: Curve, swing: Slap, contact: Out, secondary: Out-caught, contact type: Perfect, batter out, first event]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, star chance, last event]"
+ ],
+ "manual_select_catcher": [
+  "Top 3, 1 out: Single [inning 3, top, 1 out, human bats, bases empty, AB: Single, pitch: Curve, swing: Slap, contact: Fair, secondary: Single, contact type: Perfect, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "manual_select_closest_to_ball": [
+  "Top 3, 1 out: Single [inning 3, top, 1 out, human bats, bases empty, AB: Single, pitch: Curve, swing: Slap, contact: Fair, secondary: Single, contact type: Perfect, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "manual_select_closest_to_drop": [
+  "Top 3, 1 out: Single [inning 3, top, 1 out, human bats, bases empty, AB: Single, pitch: Curve, swing: Slap, contact: Fair, secondary: Single, contact type: Perfect, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "manual_select_pitcher": [
+  "Top 3, 1 out: Single [inning 3, top, 1 out, human bats, bases empty, AB: Single, pitch: Curve, swing: Slap, contact: Fair, secondary: Single, contact type: Perfect, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "menu_game_quit": [
+  "Top 1, 0 outs: pitch [inning 1, top, 0 outs, CPU bats, bases empty, pitch: Curve, swing: Slap, first event]",
+  "Top 1, 0 outs: pitch [inning 1, top, 0 outs, CPU bats, bases empty, pitch: Curve, swing: Slap, last event]"
+ ],
+ "mercy": [
+  "Bottom 4, 0 outs: Caught line-drive [inning 4, bottom, 0 outs, CPU bats, bases empty, AB: Caught line-drive, pitch: Curve, swing: Charge, contact: Out, secondary: Out-caught, contact type: Nice - Left, batter out, first event]",
+  "Bottom 4, 1 out: HR [inning 4, bottom, 1 out, CPU bats, bases empty, AB: HR, pitch: Curve, swing: Slap, contact: Fair, secondary: HR, contact type: Nice - Left, last event]"
+ ],
+ "moonshot": [
+  "Top 3, 0 outs: HR [inning 3, top, 0 outs, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: Curve, swing: Star, contact: Fair, secondary: HR, contact type: Perfect, first event]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, star chance]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "netplay_desync": [
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve, first event]",
+  "Top 3, 1 out: Caught [inning 3, top, 1 out, human bats, runners on 1B, AB: Caught, pitch: ChangeUp, swing: Slap, contact: Out, secondary: Out-caught, contact type: Perfect, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "netplay_game": [
+  "Top 3, 1 out: Caught [inning 3, top, 1 out, human bats, runners on 1B, AB: Caught, pitch: ChangeUp, swing: Slap, contact: Out, secondary: Out-caught, contact type: Perfect, batter out, first event]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve, steal]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 2B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "netplay_quit": [
+  "Top 2, 1 out: Caught [inning 2, top, 1 out, human bats, runners on 1B, AB: Caught, pitch: ChangeUp, swing: Slap, contact: Out, secondary: Out-caught, contact type: Perfect, batter out, first event, last event]"
+ ],
+ "outs_forced_and_caught": [
+  "Top 3, 0 outs: Out [inning 3, top, 0 outs, human bats, runners on 1B, 2B, 3B, AB: Out, pitch: Curve, swing: Slap, contact: Fair, secondary: Batter safe, runner out, contact type: Perfect, runner out, first event]",
+  "Top 3, 1 out: Caught [inning 3, top, 1 out, human bats, runners on 1B, 2B, 3B, AB: Caught, pitch: Curve, swing: Slap, contact: Out, secondary: Out-caught, contact type: Perfect, batter out]",
+  "Top 3, 2 outs: Out [inning 3, top, 2 outs, human bats, runners on 1B, 2B, 3B, AB: Out, pitch: Curve, swing: Slap, contact: Fair, secondary: Batter safe, runner out, contact type: Perfect, runner out, last event]"
+ ],
+ "outs_tagged": [
+  "Top 3, 0 outs: pickoff [inning 3, top, 0 outs, human bats, runners on 1B, pickoff, runner out, first event]",
+  "Top 3, 1 out: Single [inning 3, top, 1 out, human bats, bases empty, AB: Single, pitch: Curve, swing: Slap, contact: Fair, secondary: Single, contact type: Perfect]",
+  "Top 3, 1 out: pickoff [inning 3, top, 1 out, human bats, runners on 1B, pickoff, runner out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "pause_mid_at_bat": [
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve, first event]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, AB: Strikeout, pitch: ChangeUp, batter out, last event]"
+ ],
+ "perfect_pitch": [
+  "Bottom 3, 0 outs: Foul [inning 3, bottom, 0 outs, human bats, runners on 1B, 2B, 3B, pitch: Curve, swing: Slap, contact: Foul, secondary: Foul, contact type: Sour - Left, first event]",
+  "Bottom 3, 0 outs: Out [inning 3, bottom, 0 outs, human bats, runners on 1B, 2B, 3B, AB: Out, pitch: Charge, charge: Perfect, swing: Slap, contact: Fair, secondary: Batter safe, runner out, contact type: Sour - Left, runner out]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Bottom 3, 1 out: Strikeout [inning 3, bottom, 1 out, human bats, runners on 1B, 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Bottom 3, 2 outs: Strikeout [inning 3, bottom, 2 outs, human bats, runners on 1B, 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "pickoff_after_hit_by_pitch": [
+  "Top 3, 0 outs: Walk (HBP) [inning 3, top, 0 outs, human bats, runners on 1B, 2B, AB: Walk (HBP), pitch: Curve, first event]",
+  "Top 3, 0 outs: pickoff [inning 3, top, 0 outs, human bats, runners on 1B, 2B, 3B, pickoff]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, runners on 1B, 2B, 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 1B, 2B, 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 2B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, 2B, 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "pickoff_after_strikeout": [
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, runners on 1B, AB: Strikeout, pitch: Charge, charge: Perfect, batter out, first event]",
+  "Top 3, 1 out: pickoff [inning 3, top, 1 out, human bats, runners on 1B, pickoff]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "pickoff_after_walk": [
+  "Top 3, 0 outs: Walk (BB) [inning 3, top, 0 outs, human bats, runners on 1B, AB: Walk (BB), pitch: Curve, first event]",
+  "Top 3, 0 outs: pickoff [inning 3, top, 0 outs, human bats, runners on 1B, 2B, pickoff]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, runners on 1B, 2B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 1B, 2B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, 2B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "pickoff_all_advance": [
+  "Top 3, 0 outs: pickoff [inning 3, top, 0 outs, human bats, runners on 1B, 2B, 3B, pickoff, first event]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 2B, 3B, pitch: Curve]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 2B, 3B, pitch: Curve]",
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, runners on 2B, 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 2B, 3B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 2B, 3B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 2B, 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 2B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 2B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 2B, 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "pickoff_last_out": [
+  "Top 3, 2 outs: pickoff [inning 3, top, 2 outs, human bats, runners on 1B, 2B, pickoff, runner out, first event, last event]"
+ ],
+ "pickoff_one_out_one_safe": [
+  "Top 3, 0 outs: pickoff [inning 3, top, 0 outs, human bats, runners on 1B, 2B, pickoff, runner out, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 2B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 2B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "pickoff_out": [
+  "Top 3, 1 out: pickoff [inning 3, top, 1 out, human bats, runners on 1B, pickoff, runner out, first event]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: ChangeUp]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "pickoff_runner_goes_back": [
+  "Top 3, 0 outs: pickoff [inning 3, top, 0 outs, human bats, runners on 1B, 3B, pickoff, first event]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, runners on 1B, 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 1B, 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "pickoff_thrown_away": [
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, 2B, pitch: Curve, first event]",
+  "Top 3, 1 out: pickoff [inning 3, top, 1 out, human bats, runners on 1B, 2B, pickoff]",
+  "Top 3, 1 out: pickoff [inning 3, top, 1 out, human bats, runners on 3B, pickoff]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "pickoff_walk_off": [
+  "Bottom 3, 1 out: pickoff [inning 3, bottom, 1 out, human bats, runners on 1B, 3B, pickoff, first event, last event]"
+ ],
+ "pickoff_walk_off_after_an_rbi": [
+  "Bottom 3, 1 out: Walk (BB) [inning 3, bottom, 1 out, human bats, runners on 1B, 2B, 3B, AB: Walk (BB), pitch: Curve, first event]",
+  "Bottom 3, 1 out: pickoff [inning 3, bottom, 1 out, human bats, runners on 1B, 2B, 3B, pickoff, last event]"
+ ],
+ "pickoff_walk_off_second_runner_home": [
+  "Bottom 3, 2 outs: pickoff [inning 3, bottom, 2 outs, human bats, runners on 2B, 3B, pickoff, first event, last event]"
+ ],
+ "quit_away_batting": [
+  "Top 2, 1 out: Caught [inning 2, top, 1 out, human bats, runners on 1B, AB: Caught, pitch: ChangeUp, swing: Slap, contact: Out, secondary: Out-caught, contact type: Perfect, batter out, first event, last event]"
+ ],
+ "quit_away_fielding": [
+  "Bottom 2, 1 out: pitch [inning 2, bottom, 1 out, human bats, runners on 1B, pitch: Curve, first event, last event]"
+ ],
+ "quit_home_batting": [
+  "Bottom 2, 1 out: Caught [inning 2, bottom, 1 out, human bats, runners on 1B, AB: Caught, pitch: ChangeUp, swing: Slap, contact: Out, secondary: Out-caught, contact type: Nice - Left, batter out, first event, last event]"
+ ],
+ "quit_home_fielding": [],
+ "quit_then_new_game": [],
+ "reset_before_pitch": [
+  "Top 2, 1 out: Caught [inning 2, top, 1 out, human bats, runners on 1B, AB: Caught, pitch: ChangeUp, swing: Slap, contact: Out, secondary: Out-caught, contact type: Perfect, batter out, first event, last event]"
+ ],
+ "reset_in_replay": [
+  "Top 2, 1 out: HR [inning 2, top, 1 out, human bats, runners on 1B, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, first event, last event]"
+ ],
+ "roster_01": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_02": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Nice - Left, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, star chance]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_03": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, star chance]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_04": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_05": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_06": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_07": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_08": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, star chance]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_09": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_10": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, star chance]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_11": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Nice - Left, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Nice - Left, last event]"
+ ],
+ "roster_12": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Nice - Left, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Nice - Left, batter out, star chance]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Nice - Left, last event]"
+ ],
+ "roster_13": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_14": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_15": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_16": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_17": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_18": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, star chance, last event]"
+ ],
+ "roster_19": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Nice - Left, batter out, star chance]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Nice - Left, star chance, last event]"
+ ],
+ "roster_20": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, star chance, last event]"
+ ],
+ "roster_21": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, star chance, last event]"
+ ],
+ "roster_22": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_23": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_24": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, star chance]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_25": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "roster_26": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, star chance, last event]"
+ ],
+ "roster_27": [
+  "Top 1, 2 outs: Out [inning 1, top, 2 outs, human bats, runners on 1B, 2B, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out, first event]",
+  "Bottom 1, 0 outs: Out [inning 1, bottom, 0 outs, human bats, bases empty, AB: Out, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Out-force, contact type: Perfect, batter out]",
+  "Bottom 1, 1 out: HR [inning 1, bottom, 1 out, human bats, bases empty, AB: HR, dead ball: Home Run, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: HR, contact type: Perfect, last event]"
+ ],
+ "runner_home_on_catch": [
+  "Bottom 3, 2 outs: Caught [inning 3, bottom, 2 outs, human bats, runners on 3B, AB: Caught, pitch: Curve, swing: Star, contact: Out, secondary: Out-caught, contact type: Perfect, batter out, first event, last event]"
+ ],
+ "sac_fly": [
+  "Top 3, 0 outs: SacFly [inning 3, top, 0 outs, human bats, runners on 3B, AB: SacFly, pitch: Curve, swing: Slap, contact: Out, secondary: SacFly, contact type: Perfect, batter out, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "single": [
+  "Top 3, 2 outs: Single [inning 3, top, 2 outs, human bats, bases empty, AB: Single, pitch: Curve, swing: Slap, contact: Fair, secondary: Single, contact type: Perfect, first event]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "sour_contact": [
+  "Top 3, 0 outs: Bunt [inning 3, top, 0 outs, human bats, runners on 2B, AB: Bunt, pitch: Curve, swing: Bunt, contact: Fair, secondary: Bunt, contact type: Sour - Right, batter out, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "star_hit_then_pickoff": [
+  "Bottom 3, 0 outs: Single [inning 3, bottom, 0 outs, human bats, runners on 1B, AB: Single, pitch: ChangeUp, swing: Star, contact: Fair, secondary: Single, contact type: Nice - Left, first event]",
+  "Bottom 3, 0 outs: pickoff [inning 3, bottom, 0 outs, human bats, runners on 1B, 2B, pickoff]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 0 outs: Strikeout [inning 3, bottom, 0 outs, human bats, runners on 1B, 2B, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 1 out: Strikeout [inning 3, bottom, 1 out, human bats, runners on 1B, 2B, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, pitch: Curve]",
+  "Bottom 3, 2 outs: Strikeout [inning 3, bottom, 2 outs, human bats, runners on 1B, 2B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "star_pitch_then_pickoff": [
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, runners on 1B, pitch: Curve, star pitch, first event]",
+  "Bottom 3, 0 outs: pickoff [inning 3, bottom, 0 outs, human bats, runners on 1B, pickoff]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, runners on 1B, pitch: Curve]",
+  "Bottom 3, 0 outs: Strikeout [inning 3, bottom, 0 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Bottom 3, 1 out: Strikeout [inning 3, bottom, 1 out, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Bottom 3, 2 outs: Strikeout [inning 3, bottom, 2 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "steal_home_caught": [
+  "Top 3, 2 outs: Caught [inning 3, top, 2 outs, human bats, runners on 3B, AB: Caught, pitch: Curve, swing: Slap, contact: Out, secondary: Out-caught, contact type: Perfect, batter out, steal, first event]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Bottom 3, 0 outs: Strikeout [inning 3, bottom, 0 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, star chance]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, bases empty, pitch: Curve]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, bases empty, pitch: Curve]",
+  "Bottom 3, 1 out: Strikeout [inning 3, bottom, 1 out, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Bottom 3, 2 outs: Strikeout [inning 3, bottom, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "steal_home_on_pickoff": [
+  "Top 3, 0 outs: pickoff [inning 3, top, 0 outs, human bats, runners on 3B, pickoff, first event]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, star chance]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, bases empty, pitch: Curve]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, bases empty, pitch: Curve]"
+ ],
+ "steal_home_strikeout": [
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 3B, AB: Strikeout, pitch: Curve, charge: Slider, star pitch, batter out, steal, first event]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, bases empty, pitch: Curve, star chance]",
+  "Bottom 3, 0 outs: Strikeout [inning 3, bottom, 0 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, star chance]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, bases empty, pitch: Curve]",
+  "Bottom 3, 1 out: pitch [inning 3, bottom, 1 out, human bats, bases empty, pitch: Curve]",
+  "Bottom 3, 1 out: Strikeout [inning 3, bottom, 1 out, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Bottom 3, 2 outs: pitch [inning 3, bottom, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Bottom 3, 2 outs: Strikeout [inning 3, bottom, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "steal_perfect": [
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 1B, pitch: Curve, steal, first event]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, runners on 2B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 2B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 2B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "steal_third_on_pickoff": [
+  "Top 3, 0 outs: pickoff [inning 3, top, 0 outs, human bats, runners on 2B, pickoff, first event]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, bases empty, pitch: Curve]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, human bats, bases empty, pitch: Curve]"
+ ],
+ "stolen_base": [
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: ChangeUp, steal, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 2B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 2B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "strikeout_caught_stealing": [
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out, steal, runner out, first event]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Charge, charge: Slider]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "strikeout_stealing": [
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, runners on 1B, AB: Strikeout, pitch: Charge, charge: Perfect, batter out, steal, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 2B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 2B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 2B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "strikeout_swinging": [
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, swing: Slap, batter out, first event, last event]"
+ ],
+ "tag_third_out_run_scores": [
+  "Bottom 2, 2 outs: Single [inning 2, bottom, 2 outs, human bats, runners on 2B, 3B, AB: Single, pitch: Curve, swing: Slap, contact: Fair, secondary: Single, contact type: Perfect, runner out, first event]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, bases empty, pitch: Curve, star chance]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, star chance]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "triple": [
+  "Top 3, 0 outs: Triple [inning 3, top, 0 outs, human bats, bases empty, AB: Triple, pitch: ChangeUp, swing: Slap, contact: Fair, secondary: Triple, contact type: Perfect, first event]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 0 outs: pitch [inning 3, top, 0 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 0 outs: Strikeout [inning 3, top, 0 outs, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "walk_off": [
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, first event]",
+  "Bottom 3, 0 outs: Single [inning 3, bottom, 0 outs, CPU bats, bases empty, AB: Single, pitch: Curve, swing: Slap, contact: Fair, secondary: Single, contact type: Perfect]",
+  "Bottom 3, 0 outs: Foul [inning 3, bottom, 0 outs, CPU bats, runners on 1B, dead ball: Foul Ball, pitch: Curve, swing: Charge, contact: Foul, secondary: Foul, contact type: Nice - Right]",
+  "Bottom 3, 0 outs: pitch [inning 3, bottom, 0 outs, CPU bats, runners on 1B, pitch: Curve]",
+  "Bottom 3, 0 outs: Strikeout [inning 3, bottom, 0 outs, CPU bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out]",
+  "Bottom 3, 1 out: Caught [inning 3, bottom, 1 out, CPU bats, runners on 1B, AB: Caught, pitch: Curve, swing: Slap, contact: Out, secondary: Out-caught, contact type: Perfect, batter out]",
+  "Bottom 3, 2 outs: Single [inning 3, bottom, 2 outs, CPU bats, runners on 1B, AB: Single, pitch: Curve, swing: Charge, contact: Fair, secondary: Single, contact type: Nice - Right]",
+  "Bottom 3, 2 outs: Caught [inning 3, bottom, 2 outs, CPU bats, runners on 1B, 2B, AB: Caught, pitch: Curve, swing: Charge, contact: Out, secondary: Out-caught, contact type: Perfect, batter out]",
+  "Top 4, 0 outs: pitch [inning 4, top, 0 outs, human bats, bases empty, pitch: Charge, charge: Slider]",
+  "Top 4, 0 outs: pitch [inning 4, top, 0 outs, human bats, bases empty, pitch: Curve]",
+  "Top 4, 0 outs: Strikeout [inning 4, top, 0 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 4, 1 out: pitch [inning 4, top, 1 out, human bats, bases empty, pitch: Curve, star chance]"
+ ],
+ "walk_off_bunt_out": [
+  "Bottom 3, 0 outs: Bunt [inning 3, bottom, 0 outs, human bats, runners on 3B, AB: Bunt, pitch: Curve, swing: Bunt, contact: Fair, secondary: Bunt, contact type: Perfect, batter out, first event, last event]"
+ ],
+ "walk_off_no_replays": [
+  "Bottom 3, 1 out: Single [inning 3, bottom, 1 out, human bats, runners on 3B, AB: Single, pitch: Curve, swing: Slap, contact: Fair, secondary: Single, contact type: Perfect, first event, last event]"
+ ],
+ "walk_off_walk": [
+  "Bottom 3, 0 outs: Walk (BB) [inning 3, bottom, 0 outs, human bats, runners on 1B, 2B, 3B, AB: Walk (BB), pitch: Curve, first event, last event]"
+ ],
+ "walk_stealing": [
+  "Top 3, 1 out: Walk (BB) [inning 3, top, 1 out, human bats, runners on 2B, AB: Walk (BB), pitch: Curve, steal, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 1B, 3B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, 3B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, 3B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "wall_jump": [
+  "Top 3, 1 out: Caught [inning 3, top, 1 out, human bats, bases empty, AB: Caught, pitch: Curve, swing: Slap, contact: Out, secondary: Out-caught, contact type: Perfect, batter out, first event]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, bases empty, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, bases empty, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ],
+ "wrong_manual_select": [
+  "Top 3, 1 out: Single [inning 3, top, 1 out, human bats, bases empty, AB: Single, pitch: Curve, swing: Slap, contact: Fair, secondary: Single, contact type: Perfect, first event]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: pitch [inning 3, top, 1 out, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 1 out: Strikeout [inning 3, top, 1 out, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: pitch [inning 3, top, 2 outs, human bats, runners on 1B, pitch: Curve]",
+  "Top 3, 2 outs: Strikeout [inning 3, top, 2 outs, human bats, runners on 1B, AB: Strikeout, pitch: Curve, batter out, last event]"
+ ]
+}

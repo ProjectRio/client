@@ -1,0 +1,41 @@
+{
+  "name": "Only the RBI the game credits",
+  "why": "The tracker read the count of runs that could become RBI, before the game decides whether to credit them. The game gives no RBI on a ground ball double play, or for a run during a pickoff. So on those plays the event could have an RBI that the game's own totals and at-bat log don't. The tracker now reads the RBI the game credited to the batter.",
+  "must_change": [
+    {
+      "game": "double_play_run_no_rbi",
+      "path": "*:Events/*/RBI",
+      "kinds": [
+        "changed"
+      ],
+      "why": "a run scores on a ground ball double play, so the event has 0 RBI instead of 1"
+    },
+    {
+      "game": "double_play_run_no_rbi",
+      "path": "hud/*:Previous Event/RBI",
+      "kinds": [
+        "changed"
+      ],
+      "why": "a run scores on a ground ball double play, so the event has 0 RBI instead of 1"
+    },
+    {
+      "game": "pickoff_walk_off_after_an_rbi",
+      "path": "*:Events/*/RBI",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the winning run steals home on a pickoff, which gives nobody an RBI, so the event has 0 instead of 1"
+    },
+    {
+      "game": "pickoff_walk_off_after_an_rbi",
+      "path": "hud/*:Previous Event/RBI",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the winning run steals home on a pickoff, which gives nobody an RBI, so the event has 0 instead of 1"
+    }
+  ],
+  "release_notes": [
+    "- An event's `RBI` is now what the game credits to the batter. Before, it was 1 when a run scored on a ground ball double play, or when a pickoff let in the run that won the game, and the batter's own `RBI` total didn't count those."
+  ]
+}

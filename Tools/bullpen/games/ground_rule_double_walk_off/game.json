@@ -1,0 +1,41 @@
+{
+  "about": "a ground-rule double with runners on second and third, and the run from third wins the game",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "charged star",
+      "curve": "right",
+      "field": {
+        "throw_to": null
+      },
+      "swing": {
+        "kind": "slap",
+        "contact_frame": 6,
+        "direction": "push",
+        "aim": 100,
+        "hit": [
+          952,
+          251,
+          228
+        ]
+      }
+    }
+  ],
+  "pen": {},
+  "expect": [
+    {
+      "event": {
+        "Dead Ball Reason": "Ground Rule Double",
+        "RBI": 1
+      }
+    },
+    {
+      "check": "walk_off"
+    }
+  ],
+  "categories": [
+    "at-bat",
+    "baserunning"
+  ],
+  "made_by": {}
+}

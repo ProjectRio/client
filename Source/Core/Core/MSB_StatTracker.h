@@ -2,6 +2,8 @@
 
 #include <string>
 #include <array>
+#include <cmath>
+#include <sstream>
 #include <vector>
 #include <map>
 #include <set>
@@ -638,7 +640,6 @@ static const u32 aAB_HalfInning      = 0x8089294D;
 static const u32 aAB_Balls           = 0x8089296F;
 static const u32 aAB_Strikes         = 0x8089296B;
 static const u32 aAB_Outs            = 0x80892973;
-static const u32 aAB_ForcedOutToEndInning = 0x8089297B; //g_BallsStrikesOuts.forcedOutToEndInningInd (int, low byte): the third out was a force, so no run on the play counts
 static const u32 aAB_P1_Stars        = 0x80892AD6;
 static const u32 aAB_P2_Stars        = 0x80892AD7;
 static const u32 aAB_IsStarChance    = 0x80892AD8;
@@ -660,8 +661,7 @@ static const u32 aAB_ChargePitchType       = 0x80890B1F; //1=Charged Captain Sta
 static const u32 aAB_StarPitch_Captain     = 0x80890B25;
 static const u32 aAB_StarPitch_NonCaptain  = 0x80890B34;
 static const u32 aAB_PitchSpeed            = 0x80890B0A;
-static const u32 aAB_PitchCurveInput       = 0x80890A24; //0 if no curve is applied, otherwise its non-zero
-static const u32 aAB_PitcherHasCtrlofPitch = 0x80890B12; //Above addr is valid when this addr =1
+static const u32 aAB_AnyCurveInput         = 0x80890B2A; //anyCurveInput in the decomp. 1 once the pitcher (or the CPU) curves the pitch, cleared before the next one
 static const u32 aAB_PitchBallPosZStrikezone  = 0x80890A14;
 static const u32 aAB_PitchStrikezoneEdgeLeft  = 0x80890A3C;
 static const u32 aAB_PitchStrikezoneEdgeRight = 0x80890A40;
@@ -704,7 +704,7 @@ static const u32 aAB_MoonShot       = 0x808909B5; //Cleared by the game on non-p
 static const u32 aAB_FullyCharged   = 0x808909AE; //Stays set on a star swing, unlike aAB_ChargeUp/aAB_ChargeDown
 static const u8 cMoonShot_StarCost  = 5;
 static const u32 aAB_TypeOfContact  = 0x808909A2; //0=Sour, 1=Nice, 2=Perfect, 3=Nice, 4=Sour
-static const u32 aAB_RBI            = 0x80893B9A; //RBI for the AB
+static const u32 aAB_RBI            = 0x80893BB0; //RBI credited to the batter of the last finished AB (none on a double play). Kept until the next AB ends
 static const u32 aAB_FramesUnitlBallArrivesBatter  = 0x80890AF2;
 static const u32 aAB_TotalFramesOfPitch            = 0x80890AF4;
 static const u32 aAB_MissedBall                    = 0x80890b18;
@@ -719,7 +719,9 @@ static const u8 cControl_Offset = 0x10;
 //At-Bat Miss
 static const u32 aAB_Miss_SwingOrBunt = 0x808909A9; //(0=NoSwing, 1=Swing, 2=Bunt)
 static const u32 aAB_Miss_AnyStrike = 0x80890B17;
-static const u32 aAB_AnySwing = 0x8089099D; //1=Charge, Star, or Slap swing
+static const u32 aAB_AnySwing = 0x8089099D; //1=Charge, Star, or Slap swing, until it ends
+static const u32 aAB_BuntStatus = 0x8089099F; //g_Batter.buntStatus
+static const u8 cBuntStatus_Bunted = 3; //Set when a bunt hits or misses the ball, until the next pitch. A bunt pulled back never gets here
 
 //At-Bat Contact Result
 static const u32 aAB_BallPos_X = 0x80890B38;
@@ -729,6 +731,7 @@ static const u32 aAB_BallPos_Z = 0x80890B40;
 static const u32 aAB_NumOutsDuringPlay = 0x808938AD;
 static const u32 aAB_HitByPitch = 0x808909A3;
 
+static const u32 aAB_StrikeoutOrWalk = 0x80890B0E; //1=Strikeout, 2=Walk, 3=HBP
 static const u32 aAB_DeadBallReason = 0x80892709; //0 = n/a, 1 = HR, 2=foul, 3=ground rule double, 4 = ball dead
 static const u32 aAB_FinalResult = 0x80893BAA; //AT_BAT_RESULT
 
@@ -748,7 +751,7 @@ static const u32 aFielder_Bobble = 0x8088F5C0; //Pitcher
 static const u32 aFielder_Knockout = 0x8088F578; //Pitcher
 static const u32 aFielder_Pos_X = 0x8088F368; //Pitcher
 static const u32 aFielder_Pos_Z = 0x8088F370; //Pitcher
-static const u32 aFielder_Pos_Y = 0x8088F374; //Pitcher
+static const u32 aFielder_Pos_Y = 0x8088F374; //Pitcher. actionYOffset, the fielder's height: jumps don't move the position's own Y (0x8088F36C)
 static const u32 aFielder_ManualSelectArg = 0x802EBF97; //Pitcher
 static const u32 cFielder_Offset = 0x268;
 
@@ -761,13 +764,17 @@ static const u8 cBattingOrderAndPosition_Offset = 0x4;
 static const u8 cRoster_Offset = 0x8;
 
 //Runner addrs
+static const u32 aFielderWithBall_Base = 0x808926BF; //g_Ball.baseBallAndFielderAreOn: 0=Home, 0xFF=None
 static const u32 aRunner_BasepathPercentage = 0x8088EE7C;
 static const u32 aRunner_RosterLoc = 0x8088EEF9;
 static const u32 aRunner_CharId = 0x8088EEFB;
 static const u32 aRunner_OutType = 0x8088EF44; //OUT_TYPE
-static const u32 aRunner_OutLoc = 0x8088EF3F; //Technically holds the next base
+static const u32 aRunner_RunningTowards = 0x8088EF3F; //Base they're running to, or last ran to. 0=Home, 0xFF=None yet
 static const u32 aRunner_CurrentBase = 0x8088EF3D;
 static const u32 aRunner_Stealing = 0x8088EF66;
+static const u32 aRunner_Status = 0x8088EF3B; //0=None, 1=On the bases, 2=Out, 3=Scored, 4=Off the play, 5=Batter walked during a steal
+static const u32 aRunner_BaseAtThrow = 0x8088EF17; //currentBase when the last throw was made, 0xFF if they weren't on the bases
+static const u32 aRunner_ScoredOnDeadBall = 0x8088EF6B; //1=the game scores them on a ground rule double or ball dead
 static const u32 cRunner_Offset = 0x154;
 
 
@@ -833,7 +840,7 @@ public:
         u8 char_id;
         u8 initial_base; //0=Batter, 1=1B, 2=2B, 3=3B
         u8 out_type = 0;
-        u8 out_location = 0;
+        u8 out_location = 0; //Base where the out was made, 4=Home, 0=None (safe, caught or struck out)
         u8 result_base = 0;
         u8 steal = 0;
         u32 basepath_location = 0;
@@ -942,12 +949,14 @@ public:
 
         //Info about the batter.
         u8 type_of_swing;
+        u8 last_swing_kind = 0; //aAB_TypeOfSwing during the pitch's last swing
         std::optional<Contact> contact;
     };
 
     struct Event{
         u16 event_num;
         bool pick_off_attempt = false;
+        bool pick_off_over = false;
 
         u8 inning;
         u8 half_inning;
@@ -986,10 +995,11 @@ public:
         //Double play or more
         TrackerAdr<u8> num_outs_during_play = TrackerAdr<u8>("Num Outs During Play", aAB_NumOutsDuringPlay, 0xFF);
 
+        u16 runs_scored = 0; //Added to the batting team's score by the play
         u8 rbi;
         u8 dead_ball_reason;
         u8 result_of_atbat;
-        //BALL_RESULT_TYPE when the play ended. Unlike dead_ball_reason, this is set on every foul
+        //BALL_RESULT_TYPE when the play ended. Unlike aAB_DeadBallReason, this is set on every foul
         u8 final_ball_result = static_cast<u8>(BALL_RESULT_TYPE::IN_AIR);
 
         //Partial game. indicates this game has not been finished
@@ -1238,7 +1248,7 @@ public:
 
         void incrementBattersForPosition(){
             for (u8 roster=0; roster < cRosterSize; ++roster){
-                //Increment the number of batter outs this player has seen at this position
+                //Increment the number of batters this player has seen at this position
                 ++fielder_map[roster].batter_count_by_position[fielder_map[roster].current_pos];
                 // std::cout << " incrementBattersForPosition: " << std::to_string(fielder_map[roster].batter_count_by_position[fielder_map[roster].current_pos]);
             }
@@ -1350,10 +1360,12 @@ public:
     bool shouldSubmitGame();
 
     //RunnerInfo
+    u8 outBase(const Core::CPUThreadGuard& guard, const Runner& runner);
     std::optional<Runner> logRunnerInfo(const Core::CPUThreadGuard& guard, u8 base);
     bool anyRunnerStealing(const Core::CPUThreadGuard& guard, Event& in_event);
     bool hasEnoughStarsForStarSwing(const Core::CPUThreadGuard& guard, Event& in_event);
     void logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_runner);
+    std::optional<u8> ballDeadAward(const Core::CPUThreadGuard& guard, u8 initial_base);
 
     //TODO Redo these tuple functions
     std::optional<Fielder> logFielderWithBall(const Core::CPUThreadGuard& guard);
@@ -1368,6 +1380,15 @@ public:
         float_converter.num = in_value;
         out_float = float_converter.fnum;
         return out_float;
+    }
+
+    //A float as a JSON number, or null if it isn't one. The game can lose a fielder, whose position is then nan
+    std::string jsonNumber(u32 in_value) {
+        const float value = floatConverter(in_value);
+        if (!std::isfinite(value)) { return "null"; }
+        std::ostringstream stream;
+        stream << value;
+        return stream.str();
     }
 
     Common::HttpRequest m_http{std::chrono::minutes{3}};

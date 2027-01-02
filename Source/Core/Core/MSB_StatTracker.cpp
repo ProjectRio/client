@@ -369,12 +369,14 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 // === Monitor ===
                 //DBs
                 //If the pitcher started in the center of the mound this is a potential DB
-                //If the ball curves at any point it is no longer a DB
-                if (m_game_info.getCurrentEvent().pitch->potential_db && (PowerPC::MMU::HostRead_U8(guard, aAB_PitcherHasCtrlofPitch) == 1)) {
-                    if (floatConverter(PowerPC::MMU::HostRead_U32(guard, aAB_PitchCurveInput)) != 0) {
-                        std::cout << "No longer potential DB!\n";
-                        m_game_info.getCurrentEvent().pitch->potential_db = false;
-                    }
+                //If the pitcher curves it at any point it is no longer a DB
+                if (m_game_info.getCurrentEvent().pitch->potential_db && PowerPC::MMU::HostRead_U8(guard, aAB_AnyCurveInput) != 0) {
+                    std::cout << "No longer potential DB!\n";
+                    m_game_info.getCurrentEvent().pitch->potential_db = false;
+                }
+                //The game resets the kind of swing to slap once the swing ends, so keep it while it lasts
+                if (PowerPC::MMU::HostRead_U8(guard, aAB_AnySwing) != 0) {
+                    m_game_info.getCurrentEvent().pitch->last_swing_kind = PowerPC::MMU::HostRead_U8(guard, aAB_TypeOfSwing);
                 }
                 //While pitch is in flight, record runner activity 
                 //Log if runners are stealing
@@ -403,8 +405,10 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     m_event_state = EVENT_STATE::MONITOR_RUNNERS;
                 }
                 else if (PowerPC::MMU::HostRead_U8(guard, aAB_HitByPitch) == 1){
-                    //Log HBP
-                    logPitch(guard, m_game_info.getCurrentEvent());
+                    //Log HBP. Only on the frame of the hit, as the game still lets the batter swing afterwards
+                    if (!m_game_info.getCurrentEvent().pitch->logged) {
+                        logPitch(guard, m_game_info.getCurrentEvent());
+                    }
                     if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown)) {
                         m_game_info.getCurrentEvent().result_of_atbat = PowerPC::MMU::HostRead_U8(guard, aAB_FinalResult);
                         m_game_info.getCurrentEvent().dead_ball_reason = PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason);
@@ -443,23 +447,26 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
 
                 break;
             case (EVENT_STATE::MONITOR_RUNNERS): {
-                // The pickoff reason is only cleared when the next at-bat starts, so a pickoff for
-                // the game's last out ends its play with the end-of-game flag instead
+                // The pickoff reason is only cleared when the next at-bat starts, after the game has
+                // put the runners back on the bases they start it from. The play itself is over on the
+                // frame the game leaves live ball, the last one where the runners are as it left them.
+                // That also ends the event if there is no next at-bat
                 const bool pickoff = static_cast<SPECIAL_LIVE_BALL_REASON>(PowerPC::MMU::HostRead_U8(guard, aAB_SpecialLiveBallReason)) == SPECIAL_LIVE_BALL_REASON::PICKOFF;
-                const bool game_over_on_pickoff = pickoff && PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1;
-                if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown) && (!pickoff || game_over_on_pickoff)){
-                    // The game sets the runner's out and the end-of-game flag on the same frame
-                    if (game_over_on_pickoff){
-                        for (std::optional<Runner>* runner : {&m_game_info.getCurrentEvent().runner_1, &m_game_info.getCurrentEvent().runner_2, &m_game_info.getCurrentEvent().runner_3}){
-                            if (runner->has_value()) { logRunnerEvents(guard, &runner->value()); }
-                        }
-                    }
+                const bool live_ball = static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr)) == GAME_CONTROL_STATE::LIVE_BALL;
+                const bool game_over_on_pickoff = pickoff && m_game_info.getCurrentEvent().pick_off_over && PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1;
+                // It's cleared together with the dead ball reason, so by the time a pickoff is over its reason is gone
+                if (pickoff || !m_game_info.getCurrentEvent().pick_off_attempt)
                     m_game_info.getCurrentEvent().dead_ball_reason = PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason);
+                if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown) && (!pickoff || game_over_on_pickoff)){
                     m_game_info.getCurrentEvent().result_of_atbat = PowerPC::MMU::HostRead_U8(guard, aAB_FinalResult);
                     m_game_info.getCurrentEvent().final_ball_result = PowerPC::MMU::HostRead_U8(guard, aAB_ContactResult);
+                    //Read the score now: a replay can start on the next frame, and puts back the score from before the play
+                    m_game_info.getCurrentEvent().runs_scored = m_game_info.getCurrentEvent().half_inning ?
+                        PowerPC::MMU::HostRead_U16(guard, aHomeTeam_Score) - m_game_info.getCurrentEvent().home_score :
+                        PowerPC::MMU::HostRead_U16(guard, aAwayTeam_Score) - m_game_info.getCurrentEvent().away_score;
                     m_event_state = EVENT_STATE::PLAY_OVER;
                 }
-                else {
+                else if (!m_game_info.getCurrentEvent().pick_off_over) {
                     //Continue polling for fielder possession and bobbles until the ball is collected.
                     //Guard against pickoff events which reach MONITOR_RUNNERS without a pitch or contact.
                     if (m_game_info.getCurrentEvent().pitch.has_value() && m_game_info.getCurrentEvent().pitch->contact.has_value()){
@@ -479,18 +486,34 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     if (m_game_info.getCurrentEvent().runner_3) {
                         logRunnerEvents(guard, &m_game_info.getCurrentEvent().runner_3.value());
                     }
+                    if (pickoff) {
+                        // The game clears the steal input as a pickoff starts, and credits a stolen base to
+                        // every runner whose own base is past where they started. That leaves out bases it
+                        // gives them for a ball thrown out of play, which are in result_base, and runners who
+                        // get home after the winning run, who are off the play by the time it counts
+                        for (std::optional<Runner>* runner : {&m_game_info.getCurrentEvent().runner_1, &m_game_info.getCurrentEvent().runner_2, &m_game_info.getCurrentEvent().runner_3}){
+                            if (!runner->has_value()) { continue; }
+                            const u8 current_base = PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + ((*runner)->initial_base * cRunner_Offset));
+                            const u8 status = PowerPC::MMU::HostRead_U8(guard, aRunner_Status + ((*runner)->initial_base * cRunner_Offset));
+                            const bool stole = (*runner)->out_type == static_cast<u8>(OUT_TYPE::NONE) && current_base > (*runner)->initial_base && (status == 1 || status == 3);
+                            (*runner)->steal = stole ? 2 : 0; // Normal or None
+                        }
+                        m_game_info.getCurrentEvent().pick_off_over = !live_ball;
+                    }
                 }
                 break;
             }
             case (EVENT_STATE::PLAY_OVER):
                 if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown)){
-                    m_game_info.getCurrentEvent().rbi = PowerPC::MMU::HostRead_U8(guard, aAB_RBI);
-
                     // Clear result of AB for pickoffs. Until the next pitch the game still holds the last
                     // batter's result, so this has to come before logFinalResults, which acts on it
                     if (m_game_info.getCurrentEvent().pick_off_attempt) {
                         m_game_info.getCurrentEvent().result_of_atbat = static_cast<u8>(AT_BAT_RESULT::NONE);
                     }
+
+                    // If the at-bat goes on, the game still holds the RBI of the one before
+                    m_game_info.getCurrentEvent().rbi = m_game_info.getCurrentEvent().result_of_atbat == static_cast<u8>(AT_BAT_RESULT::NONE) ?
+                        0 : PowerPC::MMU::HostRead_U8(guard, aAB_RBI);
 
                     //runner_batter out, contact_secondary
                     logFinalResults(guard, m_game_info.getCurrentEvent());
@@ -564,7 +587,6 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     ++m_game_info.event_num;
                     //Save position as prev position
                     u8 fielding_team_id = (m_game_info.previous_state.value().half_inning == 1) ? 0 : 1;
-                    m_fielder_tracker[fielding_team_id].incrementBattersForPosition();
                     m_fielder_tracker[fielding_team_id].newBatter();
                     m_event_state = EVENT_STATE::INIT_EVENT;
                     m_game_info.update_ongoing_game = true;
@@ -918,29 +940,26 @@ void StatTracker::logPitch(const Core::CPUThreadGuard& guard, Event& in_event){
     
     // === Batter info ===
 
-    //First slap,charge,star,bunt
-    u8 swing_type = PowerPC::MMU::HostRead_U8(guard, aAB_TypeOfSwing);  // 0=Slap, 1=charge, 3=bunt
+    //0=no swing, 1=slap, 2=charge, 3=star, 4=bunt
+    u8 swing_type = in_event.pitch->last_swing_kind;
     u8 miss_type = PowerPC::MMU::HostRead_U8(guard, aAB_Miss_SwingOrBunt); // 0=NoSwing, 1=Swing, 2=Bunt
     u8 star_swing = PowerPC::MMU::HostRead_U8(guard, aAB_StarSwing);
-    u8 adjusted_swing = 0; //0=miss, 1=slap, 2=charge, 3=star, 4=bunt
-    //Adjust swing to definition
-    if (star_swing != 0 && hasEnoughStarsForStarSwing(guard, in_event)){
-        adjusted_swing = 3;
-    }
-    else if (miss_type == 2) { // non-contact bunts don't set swing type, causing the need for this extra check
-        adjusted_swing = 4;
-    }
-    else {
-        adjusted_swing = swing_type + 1;
-    }
-    if (star_swing != 0 && adjusted_swing != 3)
-        Bullpen::Trace("star swing without enough stars");
-
-    //Use adjusted swing if the batter swung, else 0. Bunts are the exception: aAB_AnySwing
-    //only reports slap/charge/star swings, so every bunt reads 0 there and must be kept.
     u8 any_swing = PowerPC::MMU::HostRead_U8(guard, aAB_AnySwing);  // 0=No swing, 1=swing
-    if (any_swing >= 1 || adjusted_swing == 4) {
-        in_event.pitch->type_of_swing = adjusted_swing;
+    //Checked first, as the batter can bunt after an early swing
+    if (PowerPC::MMU::HostRead_U8(guard, aAB_BuntStatus) == cBuntStatus_Bunted) {
+        in_event.pitch->type_of_swing = 4;
+    }
+    //aAB_AnySwing clears when the swing ends, and an early swing ends before the ball arrives.
+    //The miss stays set until the next pitch, but a late swing hasn't set it yet
+    else if (any_swing != 0 || miss_type == 1) {
+        if (star_swing != 0 && hasEnoughStarsForStarSwing(guard, in_event)) {
+            in_event.pitch->type_of_swing = 3;
+        }
+        else {
+            if (star_swing != 0)
+                Bullpen::Trace("star swing without enough stars");
+            in_event.pitch->type_of_swing = swing_type + 1;
+        }
     }
     else {
         in_event.pitch->type_of_swing = 0;
@@ -948,7 +967,7 @@ void StatTracker::logPitch(const Core::CPUThreadGuard& guard, Event& in_event){
 
     std::cout << "SWING: Swing Type=" << std::to_string(swing_type) << " Star Swing=" << std::to_string(star_swing) 
               << " Miss type=" << std::to_string(miss_type) 
-              << " AnySwing=" << std::to_string(PowerPC::MMU::HostRead_U8(guard, aAB_AnySwing)) << " Final=" << std::to_string(in_event.pitch->type_of_swing) << "\n";
+              << " AnySwing=" << std::to_string(any_swing) << " Final=" << std::to_string(in_event.pitch->type_of_swing) << "\n";
 }
 
 void StatTracker::logContactResult(const Core::CPUThreadGuard& guard, Contact* in_contact){
@@ -982,9 +1001,6 @@ void StatTracker::logContactResult(const Core::CPUThreadGuard& guard, Contact* i
 
         //Increment outs for that position for fielder
         m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].incrementOutForPosition(in_contact->collect_fielder->fielder_roster_loc, in_contact->collect_fielder->fielder_pos);
-        //Indicate if fielder had been swapped for this batterid = 
-        //fielding team is !half_inning
-        in_contact->collect_fielder->fielder_swapped_for_batter = m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].wasFielderSwappedForBatter(in_contact->collect_fielder->fielder_roster_loc);
 
         std::cout << "Was fielder swapped. Team_id=" << std::to_string(!m_game_info.getCurrentEvent().half_inning) 
                   << " Fielder Roster=" << std::to_string(in_contact->collect_fielder->fielder_roster_loc)
@@ -1061,6 +1077,8 @@ void StatTracker::logFinalResults(const Core::CPUThreadGuard& guard, Event& in_e
                 Bullpen::Trace("foul after landing");
             contact->primary_contact_result = static_cast<u8>(PRIMARY_CONTACT_RESULT::FOUL);
             contact->secondary_contact_result = static_cast<u8>(SECONDARY_CONTACT_RESULT::FOUL);
+            //The game only sets the reason if the foul ball leaves the field
+            in_event.dead_ball_reason = static_cast<u8>(DEAD_BALL_REASON::FOUL_BALL);
 
             //After a foul the game puts every runner back where they started, but logRunnerEvents logged where they ran to
             for (std::optional<Runner>* runner : {&in_event.runner_batter, &in_event.runner_1, &in_event.runner_2, &in_event.runner_3}){
@@ -1083,7 +1101,27 @@ void StatTracker::logFinalResults(const Core::CPUThreadGuard& guard, Event& in_e
         in_event.num_outs_during_play.set_value(num_outs);
     }
     std::cout << "Num outs for play=" << std::to_string(num_outs) << "\n";
+
+    //A runner who touches home reads base 4 even if the run doesn't count: the third out cancelled it (a
+    //force, a strikeout or a catch), or the winning run was already in. Rio Web counts a play's runs from
+    //base 4, so give out only as many as the game added to the score, lead runner first as the game does,
+    //and put the rest back on their base. Every runner's run counts on a home run
+    const bool game_won = PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1 &&
+        in_event.result_of_atbat != static_cast<u8>(AT_BAT_RESULT::HOME_RUN);
+    if (in_event.outs + num_outs >= 3 || game_won){
+        int runs = in_event.runs_scored;
+        for (std::optional<Runner>* runner : {&in_event.runner_3, &in_event.runner_2, &in_event.runner_1}){
+            if (runner->has_value() && (*runner)->result_base == 4 && runs-- <= 0){
+                (*runner)->result_base = (*runner)->initial_base;
+            }
+        }
+    }
+
     m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].incrementBatterOutForPosition(num_outs);
+    //The at-bat is over, even if there is no next one because the game ended
+    if (in_event.result_of_atbat != static_cast<u8>(AT_BAT_RESULT::NONE)){
+        m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].incrementBattersForPosition();
+    }
 
     //If the runner got out at first (forced), increment outs for the fielder who first touched the ball
     if (in_event.runner_batter->out_type == static_cast<u8>(OUT_TYPE::FORCE)) {
@@ -1365,10 +1403,10 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
             json_stream << "        \"Charge Type\": "        << decode("ChargePitch", pitch->charge_type, inDecode) << ",\n";
             json_stream << "        \"Star Pitch\": "         << std::to_string(pitch->star_pitch) << ",\n";
             json_stream << "        \"Pitch Speed\": "        << std::to_string(pitch->pitch_speed) << ",\n";
-            json_stream << "        \"Ball Position - Strikezone\": "   << floatConverter(pitch->ball_z_strike_vs_ball) << ",\n";
+            json_stream << "        \"Ball Position - Strikezone\": "   << jsonNumber(pitch->ball_z_strike_vs_ball) << ",\n";
             json_stream << "        \"In Strikezone\": "      << std::to_string(pitch->ball_in_strikezone) << ",\n";
-            json_stream << "        \"" << pitch->bat_contact_x_pos.name << "\": " << floatConverter(pitch->bat_contact_x_pos.get_value()) << ",\n";
-            json_stream << "        \"" << pitch->bat_contact_z_pos.name << "\": " << floatConverter(pitch->bat_contact_z_pos.get_value()) << ",\n";
+            json_stream << "        \"" << pitch->bat_contact_x_pos.name << "\": " << jsonNumber(pitch->bat_contact_x_pos.get_value()) << ",\n";
+            json_stream << "        \"" << pitch->bat_contact_z_pos.name << "\": " << jsonNumber(pitch->bat_contact_z_pos.get_value()) << ",\n";
             json_stream << "        \"DB\": "                 << std::to_string(pitch->db) << ",\n";
             json_stream << "        \"Type of Swing\": "      << decode("Swing", pitch->type_of_swing, inDecode);
             
@@ -1379,8 +1417,8 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
                 Contact* contact = &pitch->contact.value();
                 json_stream << "        \"Contact\": {\n";
                 json_stream << "          \"" << contact->type_of_contact.name << "\":" << decode("Contact", contact->type_of_contact.get_value(), inDecode) << ",\n";
-                json_stream << "          \"" << contact->charge_power_up.name << "\": " << floatConverter(contact->charge_power_up.get_value()) << ",\n";
-                json_stream << "          \"" << contact->charge_power_down.name << "\": " << floatConverter(contact->charge_power_down.get_value()) << ",\n";
+                json_stream << "          \"" << contact->charge_power_up.name << "\": " << jsonNumber(contact->charge_power_up.get_value()) << ",\n";
+                json_stream << "          \"" << contact->charge_power_down.name << "\": " << jsonNumber(contact->charge_power_down.get_value()) << ",\n";
                 json_stream << "          \"" << contact->moon_shot.name << "\": " << decode("MoonShot", contact->moon_shot.get_value(), inDecode) << ",\n";
                 json_stream << "          \"" << contact->input_direction_push_pull.name << "\": " << decode("Stick", contact->input_direction_push_pull.get_value(), inDecode) << ",\n";
                 json_stream << "          \"" << contact->input_direction_stick.name << "\": " << decode("StickVec", contact->input_direction_stick.get_value(), inDecode) << ",\n";
@@ -1390,25 +1428,25 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
                 json_stream << "          \"" << contact->vert_angle.name << "\": \"" << std::dec << contact->vert_angle.get_value() << "\",\n";
                 json_stream << "          \"" << contact->horiz_angle.name << "\": \"" << std::dec << contact->horiz_angle.get_value() << "\",\n";
 
-                json_stream << "          \"" << contact->contact_absolute.name << "\": " << floatConverter(contact->contact_absolute.get_value()) << ",\n";
-                json_stream << "          \"" << contact->contact_quality.name << "\": " << floatConverter(contact->contact_quality.get_value()) << ",\n";
+                json_stream << "          \"" << contact->contact_absolute.name << "\": " << jsonNumber(contact->contact_absolute.get_value()) << ",\n";
+                json_stream << "          \"" << contact->contact_quality.name << "\": " << jsonNumber(contact->contact_quality.get_value()) << ",\n";
                 
                 json_stream << "          \"" << contact->rng1.name << "\": \"" << std::dec << contact->rng1.get_value() << "\",\n";
                 json_stream << "          \"" << contact->rng2.name << "\": \"" << std::dec << contact->rng2.get_value() << "\",\n";
                 json_stream << "          \"" << contact->rng3.name << "\": \"" << std::dec << contact->rng3.get_value() << "\",\n";
 
-                json_stream << "          \"" << contact->ball_x_velo.name << "\": " << floatConverter(contact->ball_x_velo.get_value()) << ",\n";
-                json_stream << "          \"" << contact->ball_y_velo.name << "\": " << floatConverter(contact->ball_y_velo.get_value()) << ",\n";
-                json_stream << "          \"" << contact->ball_z_velo.name << "\": " << floatConverter(contact->ball_z_velo.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_x_velo.name << "\": " << jsonNumber(contact->ball_x_velo.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_y_velo.name << "\": " << jsonNumber(contact->ball_y_velo.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_z_velo.name << "\": " << jsonNumber(contact->ball_z_velo.get_value()) << ",\n";
 
-                json_stream << "          \"" << contact->ball_contact_x_pos.name << "\": " << floatConverter(contact->ball_contact_x_pos.get_value()) << ",\n";
-                json_stream << "          \"" << contact->ball_contact_z_pos.name << "\": " << floatConverter(contact->ball_contact_z_pos.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_contact_x_pos.name << "\": " << jsonNumber(contact->ball_contact_x_pos.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_contact_z_pos.name << "\": " << jsonNumber(contact->ball_contact_z_pos.get_value()) << ",\n";
                                 
-                json_stream << "          \"" << contact->ball_x_pos.name << "\": " << floatConverter(contact->ball_x_pos.get_value()) << ",\n";
-                json_stream << "          \"" << contact->ball_y_pos.name << "\": " << floatConverter(contact->ball_y_pos.get_value()) << ",\n";
-                json_stream << "          \"" << contact->ball_z_pos.name << "\": " << floatConverter(contact->ball_z_pos.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_x_pos.name << "\": " << jsonNumber(contact->ball_x_pos.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_y_pos.name << "\": " << jsonNumber(contact->ball_y_pos.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_z_pos.name << "\": " << jsonNumber(contact->ball_z_pos.get_value()) << ",\n";
 
-                json_stream << "          \"" << contact->ball_max_height.name << "\": " << floatConverter(contact->ball_max_height.get_value()) << ",\n";
+                json_stream << "          \"" << contact->ball_max_height.name << "\": " << jsonNumber(contact->ball_max_height.get_value()) << ",\n";
                 json_stream << "          \"" << contact->ball_hang_time.name << "\": \"" << std::dec << contact->ball_hang_time.get_value() << "\",\n";
                 json_stream << "          \"Contact Result - Primary\": "         << decode("PrimaryContactResult", contact->primary_contact_result, inDecode) << ",\n";
                 json_stream << "          \"Contact Result - Secondary\": "       << decode("SecondaryContactResult", contact->secondary_contact_result, inDecode);
@@ -1434,9 +1472,9 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
                     json_stream << "            \"Fielder Jump\": "            << std::to_string(fielder->fielder_jump) << ",\n";
                     json_stream << "            \"Fielder Swap\": "            << std::to_string(fielder->fielder_swapped_for_batter) << ",\n";
                     json_stream << "            \"Fielder Manual Selected\": " << decode("ManualSelect", fielder->fielder_manual_select_arg, inDecode) << ",\n";
-                    json_stream << "            \"Fielder Position - X\": "    << floatConverter(fielder->fielder_x_pos) << ",\n";
-                    json_stream << "            \"Fielder Position - Y\": "    << floatConverter(fielder->fielder_y_pos) << ",\n";
-                    json_stream << "            \"Fielder Position - Z\": "    << floatConverter(fielder->fielder_z_pos) << ",\n";
+                    json_stream << "            \"Fielder Position - X\": "    << jsonNumber(fielder->fielder_x_pos) << ",\n";
+                    json_stream << "            \"Fielder Position - Y\": "    << jsonNumber(fielder->fielder_y_pos) << ",\n";
+                    json_stream << "            \"Fielder Position - Z\": "    << jsonNumber(fielder->fielder_z_pos) << ",\n";
                     json_stream << "            \"Fielder Bobble\": "          << decode("Bobble", fielder->bobble, inDecode) << "\n";
                     json_stream << "          }\n";
                     /*
@@ -1452,9 +1490,9 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
                         json_stream << "            \"Fielder Character\": "       << std::to_string(first_fielder->fielder_char_id) << ",\n";
                         json_stream << "            \"Fielder Action\": "          << std::to_string(first_fielder->fielder_action) << ",\n";
                         json_stream << "            \"Fielder Swap\": "            << std::to_string(first_fielder->fielder_swapped_for_batter) << ",\n";
-                        json_stream << "            \"Fielder Position - X\": "    << floatConverter(first_fielder->fielder_x_pos) << ",\n";
-                        json_stream << "            \"Fielder Position - Y\": "    << floatConverter(first_fielder->fielder_y_pos) << ",\n";
-                        json_stream << "            \"Fielder Position - Z\": "    << floatConverter(first_fielder->fielder_z_pos) << ",\n";
+                        json_stream << "            \"Fielder Position - X\": "    << jsonNumber(first_fielder->fielder_x_pos) << ",\n";
+                        json_stream << "            \"Fielder Position - Y\": "    << jsonNumber(first_fielder->fielder_y_pos) << ",\n";
+                        json_stream << "            \"Fielder Position - Z\": "    << jsonNumber(first_fielder->fielder_z_pos) << ",\n";
                         json_stream << "            \"Fielder Bobble\": "          << std::to_string(first_fielder->bobble) << "\n";
                         json_stream << "          },\n";
                         json_stream << "          \"Second Fielder\": {\n";
@@ -1463,9 +1501,9 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
                         json_stream << "            \"Fielder Character\": "       << std::to_string(second_fielder->fielder_char_id) << ",\n";
                         json_stream << "            \"Fielder Action\": "          << std::to_string(second_fielder->fielder_action) << ",\n";
                         json_stream << "            \"Fielder Swap\": "            << std::to_string(second_fielder->fielder_swapped_for_batter) << ",\n";
-                        json_stream << "            \"Fielder Position - X\": "    << floatConverter(second_fielder->fielder_x_pos) << ",\n";
-                        json_stream << "            \"Fielder Position - Y\": "    << floatConverter(second_fielder->fielder_y_pos) << ",\n";
-                        json_stream << "            \"Fielder Position - Z\": "    << floatConverter(second_fielder->fielder_z_pos) << ",\n";
+                        json_stream << "            \"Fielder Position - X\": "    << jsonNumber(second_fielder->fielder_x_pos) << ",\n";
+                        json_stream << "            \"Fielder Position - Y\": "    << jsonNumber(second_fielder->fielder_y_pos) << ",\n";
+                        json_stream << "            \"Fielder Position - Z\": "    << jsonNumber(second_fielder->fielder_z_pos) << ",\n";
                         json_stream << "            \"Fielder Bobble\": "          << std::to_string(second_fielder->bobble) << "\n";
                         json_stream << "          }\n";
                     }
@@ -1721,10 +1759,10 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
         json_stream << "      \"Charge Type\": "        << decode("ChargePitch", pitch->charge_type, inDecode) << ",\n";
         json_stream << "      \"Star Pitch\": "         << std::to_string(pitch->star_pitch) << ",\n";
         json_stream << "      \"Pitch Speed\": "        << std::to_string(pitch->pitch_speed) << ",\n";
-        json_stream << "      \"Ball Position - Strikezone\": "   << floatConverter(pitch->ball_z_strike_vs_ball) << ",\n";
+        json_stream << "      \"Ball Position - Strikezone\": "   << jsonNumber(pitch->ball_z_strike_vs_ball) << ",\n";
         json_stream << "      \"In Strikezone\": "      << std::to_string(pitch->ball_in_strikezone) << ",\n";
-        json_stream << "        \"" << pitch->bat_contact_x_pos.name << "\": " << floatConverter(pitch->bat_contact_x_pos.get_value()) << ",\n";
-        json_stream << "        \"" << pitch->bat_contact_z_pos.name << "\": " << floatConverter(pitch->bat_contact_z_pos.get_value()) << ",\n";
+        json_stream << "        \"" << pitch->bat_contact_x_pos.name << "\": " << jsonNumber(pitch->bat_contact_x_pos.get_value()) << ",\n";
+        json_stream << "        \"" << pitch->bat_contact_z_pos.name << "\": " << jsonNumber(pitch->bat_contact_z_pos.get_value()) << ",\n";
         json_stream << "      \"DB\": "                 << std::to_string(pitch->db) << ",\n";
         json_stream << "      \"Type of Swing\": "      << decode("Swing", pitch->type_of_swing, inDecode);
         
@@ -1735,8 +1773,8 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
             Contact* contact = &pitch->contact.value();
             json_stream << "      \"Contact\": {\n";
             json_stream << "        \"" << contact->type_of_contact.name << "\":" << decode("Contact", contact->type_of_contact.get_value(), inDecode) << ",\n";
-            json_stream << "        \"" << contact->charge_power_up.name << "\": " << floatConverter(contact->charge_power_up.get_value()) << ",\n";
-            json_stream << "        \"" << contact->charge_power_down.name << "\": " << floatConverter(contact->charge_power_down.get_value()) << ",\n";
+            json_stream << "        \"" << contact->charge_power_up.name << "\": " << jsonNumber(contact->charge_power_up.get_value()) << ",\n";
+            json_stream << "        \"" << contact->charge_power_down.name << "\": " << jsonNumber(contact->charge_power_down.get_value()) << ",\n";
             json_stream << "        \"" << contact->moon_shot.name << "\": " << decode("MoonShot", contact->moon_shot.get_value(), inDecode) << ",\n";
             json_stream << "        \"" << contact->input_direction_push_pull.name << "\": " << decode("Stick", contact->input_direction_push_pull.get_value(), inDecode) << ",\n";
             json_stream << "        \"" << contact->input_direction_stick.name << "\": " << decode("StickVec", contact->input_direction_stick.get_value(), inDecode) << ",\n";
@@ -1744,21 +1782,21 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
             json_stream << "        \"" << contact->power.name << "\": \"" << std::dec << contact->power.get_value() <<"\",\n";
             json_stream << "        \"" << contact->vert_angle.name << "\": \"" << std::dec << contact->vert_angle.get_value() << "\",\n";
             json_stream << "        \"" << contact->horiz_angle.name << "\": \"" << std::dec << contact->horiz_angle.get_value() << "\",\n";
-            json_stream << "        \"" << contact->contact_absolute.name << "\": " << floatConverter(contact->contact_absolute.get_value()) << ",\n";
-            json_stream << "        \"" << contact->contact_quality.name << "\": " << floatConverter(contact->contact_quality.get_value()) << ",\n";
+            json_stream << "        \"" << contact->contact_absolute.name << "\": " << jsonNumber(contact->contact_absolute.get_value()) << ",\n";
+            json_stream << "        \"" << contact->contact_quality.name << "\": " << jsonNumber(contact->contact_quality.get_value()) << ",\n";
             json_stream << "        \"" << contact->rng1.name << "\": \"" << std::dec << contact->rng1.get_value() << "\",\n";
             json_stream << "        \"" << contact->rng2.name << "\": \"" << std::dec << contact->rng2.get_value() << "\",\n";
             json_stream << "        \"" << contact->rng3.name << "\": \"" << std::dec << contact->rng3.get_value() << "\",\n";
-            json_stream << "        \"" << contact->ball_x_velo.name << "\": " << floatConverter(contact->ball_x_velo.get_value()) << ",\n";
-            json_stream << "        \"" << contact->ball_y_velo.name << "\": " << floatConverter(contact->ball_y_velo.get_value()) << ",\n";
-            json_stream << "        \"" << contact->ball_z_velo.name << "\": " << floatConverter(contact->ball_z_velo.get_value()) << ",\n";
-            json_stream << "        \"" << contact->ball_contact_x_pos.name << "\": " << floatConverter(contact->ball_contact_x_pos.get_value()) << ",\n";
-            json_stream << "        \"" << contact->ball_contact_z_pos.name << "\": " << floatConverter(contact->ball_contact_z_pos.get_value()) << ",\n";
-            json_stream << "        \"" << contact->ball_x_pos.name << "\": " << floatConverter(contact->ball_x_pos.get_value()) << ",\n";
-            json_stream << "        \"" << contact->ball_y_pos.name << "\": " << floatConverter(contact->ball_y_pos.get_value()) << ",\n";
-            json_stream << "        \"" << contact->ball_z_pos.name << "\": " << floatConverter(contact->ball_z_pos.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_x_velo.name << "\": " << jsonNumber(contact->ball_x_velo.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_y_velo.name << "\": " << jsonNumber(contact->ball_y_velo.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_z_velo.name << "\": " << jsonNumber(contact->ball_z_velo.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_contact_x_pos.name << "\": " << jsonNumber(contact->ball_contact_x_pos.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_contact_z_pos.name << "\": " << jsonNumber(contact->ball_contact_z_pos.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_x_pos.name << "\": " << jsonNumber(contact->ball_x_pos.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_y_pos.name << "\": " << jsonNumber(contact->ball_y_pos.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_z_pos.name << "\": " << jsonNumber(contact->ball_z_pos.get_value()) << ",\n";
             json_stream << "        \"" << contact->ball_hang_time.name << "\": " << std::dec << contact->ball_hang_time.get_value() << ",\n";
-            json_stream << "        \"" << contact->ball_max_height.name << "\": " << floatConverter(contact->ball_max_height.get_value()) << ",\n";
+            json_stream << "        \"" << contact->ball_max_height.name << "\": " << jsonNumber(contact->ball_max_height.get_value()) << ",\n";
             json_stream << "        \"Contact Result - Primary\": "         << decode("PrimaryContactResult", contact->primary_contact_result, inDecode) << ",\n";
             json_stream << "        \"Contact Result - Secondary\": "       << decode("SecondaryContactResult", contact->secondary_contact_result, inDecode);
 
@@ -1783,9 +1821,9 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
                 json_stream << "          \"Fielder Jump\": "            << std::to_string(fielder->fielder_jump) << ",\n";
                 json_stream << "          \"Fielder Swap\": "            << std::to_string(fielder->fielder_swapped_for_batter) << ",\n";
                 json_stream << "          \"Fielder Manual Selected\": " << decode("ManualSelect", fielder->fielder_manual_select_arg, inDecode) << ",\n";
-                json_stream << "          \"Fielder Position - X\": "    << floatConverter(fielder->fielder_x_pos) << ",\n";
-                json_stream << "          \"Fielder Position - Y\": "    << floatConverter(fielder->fielder_y_pos) << ",\n";
-                json_stream << "          \"Fielder Position - Z\": "    << floatConverter(fielder->fielder_z_pos) << ",\n";
+                json_stream << "          \"Fielder Position - X\": "    << jsonNumber(fielder->fielder_x_pos) << ",\n";
+                json_stream << "          \"Fielder Position - Y\": "    << jsonNumber(fielder->fielder_y_pos) << ",\n";
+                json_stream << "          \"Fielder Position - Z\": "    << jsonNumber(fielder->fielder_z_pos) << ",\n";
                 json_stream << "          \"Fielder Bobble\": "          << decode("Bobble", fielder->bobble, inDecode) << "\n";
                 json_stream << "        }\n";
             }
@@ -1826,6 +1864,8 @@ std::optional<StatTracker::Fielder> StatTracker::logFielderWithBall(const Core::
             //get char id
             fielder_with_ball.fielder_roster_loc = PowerPC::MMU::HostRead_U8(guard, aFielderRosterLoc);
             fielder_with_ball.fielder_char_id = PowerPC::MMU::HostRead_U8(guard, aFielderCharId);
+            //Swapped to this position since the last batter. The fielding team is !half_inning
+            fielder_with_ball.fielder_swapped_for_batter = m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].wasFielderSwappedForBatter(fielder_with_ball.fielder_roster_loc);
             fielder_with_ball.fielder_pos = pos;
 
             fielder_with_ball.fielder_x_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosX);
@@ -1886,6 +1926,8 @@ std::optional<StatTracker::Fielder> StatTracker::logFielderBobble(const Core::CP
             //get char id
             fielder_that_bobbled.fielder_roster_loc = PowerPC::MMU::HostRead_U8(guard, aFielderRosterLoc);
             fielder_that_bobbled.fielder_char_id = PowerPC::MMU::HostRead_U8(guard, aFielderCharId);
+            //Swapped to this position since the last batter. The fielding team is !half_inning
+            fielder_that_bobbled.fielder_swapped_for_batter = m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].wasFielderSwappedForBatter(fielder_that_bobbled.fielder_roster_loc);
 
             fielder_that_bobbled.fielder_x_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosX);
             fielder_that_bobbled.fielder_y_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosY);
@@ -2173,6 +2215,26 @@ void StatTracker::onGameQuit(const Core::CPUThreadGuard& guard){
     File::WriteStringToFile(jsonPath, json);
 }
 
+// The base where a runner's out was made, 4 for home, or 0 for an out that isn't made at a base.
+// Read it on the frame of the out: the game moves all of these on afterwards
+u8 StatTracker::outBase(const Core::CPUThreadGuard& guard, const Runner& runner){
+    const auto read = [&](u32 address) { return PowerPC::MMU::HostRead_U8(guard, address + (runner.initial_base * cRunner_Offset)); };
+
+    switch (static_cast<OUT_TYPE>(runner.out_type)){
+        case OUT_TYPE::FORCE: return runner.initial_base + 1;
+        case OUT_TYPE::WHILE_TAGGING_UP: return runner.initial_base;
+        case OUT_TYPE::TAG: break;
+        default: return 0;
+    }
+
+    //A tag is at the base the fielder with the ball is on. Between bases, it's at the one the runner was running to
+    u8 base = PowerPC::MMU::HostRead_U8(guard, aFielderWithBall_Base);
+    //A batter tagged by a fielder on home plate was on the way to first
+    const bool batter_before_first = runner.initial_base == 0 && read(aRunner_CurrentBase) == 0;
+    if (base > 3 || batter_before_first) { base = read(aRunner_RunningTowards); }
+    return base == 0 ? 4 : base;
+}
+
 std::optional<StatTracker::Runner> StatTracker::logRunnerInfo(const Core::CPUThreadGuard& guard, u8 base){
     std::optional<Runner> runner;
     //See if there is a runner in this pos
@@ -2197,6 +2259,29 @@ bool StatTracker::anyRunnerStealing(const Core::CPUThreadGuard& guard, Event& in
     return (runner_1_stealing || runner_2_stealing || runner_3_stealing);
 }
 
+// The base the game gives a runner for a ball thrown out of play, if it gives them one. It scores
+// runners in handleDeadBall and places the others in running_transferRunnerToNextIndex
+std::optional<u8> StatTracker::ballDeadAward(const Core::CPUThreadGuard& guard, u8 initial_base){
+    const auto read = [&guard](u32 address, u8 runner) { return PowerPC::MMU::HostRead_U8(guard, address + (runner * cRunner_Offset)); };
+
+    //After the third out no run counts and nobody is placed
+    if (PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason) != static_cast<u8>(DEAD_BALL_REASON::BALL_DEAD) ||
+        PowerPC::MMU::HostRead_U8(guard, aAB_Outs) >= 3) { return std::nullopt; }
+
+    if (read(aRunner_ScoredOnDeadBall, initial_base) != 0) { return 4; }
+
+    //A runner who had already scored has nothing to gain. The game scores nobody after the winning
+    //run, and after ball four it leaves runners where they got to
+    const u8 base_at_throw = read(aRunner_BaseAtThrow, initial_base);
+    if (base_at_throw == 0xFF || read(aRunner_CurrentBase, initial_base) == 4 ||
+        PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1 ||
+        PowerPC::MMU::HostRead_U8(guard, aAB_StrikeoutOrWalk) == 2) { return std::nullopt; }
+
+    //When the runner from first gets third too, the batter stops at second
+    if (initial_base == 0 && base_at_throw == 1 && read(aRunner_Status, 1) == 1 && read(aRunner_BaseAtThrow, 1) == 1) { return 2; }
+    return std::min<u8>(base_at_throw + 2, 4);
+}
+
 void StatTracker::logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_runner){
     //Return if no runner
     if (in_runner->out_type != static_cast<u8>(OUT_TYPE::NONE) ) { return; }
@@ -2205,7 +2290,7 @@ void StatTracker::logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_
     in_runner->out_type = PowerPC::MMU::HostRead_U8(guard, aRunner_OutType + (in_runner->initial_base * cRunner_Offset));
     u8 dead_ball_reason = PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason);
     if (in_runner->out_type != static_cast<u8>(OUT_TYPE::NONE)) {
-        in_runner->out_location = PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset));
+        in_runner->out_location = outBase(guard, *in_runner);
         in_runner->result_base = 0xFF;
         in_runner->basepath_location = PowerPC::MMU::HostRead_U32(guard, aRunner_BasepathPercentage + (in_runner->initial_base * cRunner_Offset));
 
@@ -2216,22 +2301,13 @@ void StatTracker::logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_
         in_runner->result_base = 4;
     else if (dead_ball_reason == static_cast<u8>(DEAD_BALL_REASON::GROUND_RULE_DOUBLE))
         in_runner->result_base = std::min<u8>(in_runner->initial_base + 2, 4);
-    else if (dead_ball_reason == static_cast<u8>(DEAD_BALL_REASON::BALL_DEAD))
-        // techincally, ball dead is "base reached at time of the throw" + 2 bases.
-        // For simplicity, we are assuming the current base == base reached at time of throw, since they should be very similar.
-        in_runner->result_base = std::min<u8>(PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset)) + 2, 4);
+    else if (std::optional<u8> award = ballDeadAward(guard, in_runner->initial_base))
+        in_runner->result_base = *award;
     else {
         in_runner->result_base = PowerPC::MMU::HostRead_U8(guard, aRunner_CurrentBase + (in_runner->initial_base * cRunner_Offset));
         //A runner standing on home plate reads as base 0 until the game counts the run, which makes it 4.
         //If the run never counts (a foul, a caught fly, strike three) the runner goes back to their base
         if (in_runner->result_base == 0 && in_runner->initial_base != 0){
-            in_runner->result_base = in_runner->initial_base;
-        }
-        //When the third out is a force, a runner who touched home first still reads 4, but the game
-        //credits no run on the play (running_recordOut sets the flag, processScoreChanges returns),
-        //so the runner goes back to their base. Rio Web counts a play's runs from base 4.
-        if (in_runner->result_base == 4 && in_runner->initial_base != 0 &&
-            PowerPC::MMU::HostRead_U8(guard, aAB_ForcedOutToEndInning) != 0){
             in_runner->result_base = in_runner->initial_base;
         }
     }

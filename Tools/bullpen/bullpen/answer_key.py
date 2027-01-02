@@ -120,6 +120,16 @@ def _outs(event: dict) -> int:
     return sum(r["Out Type"] != "None" for _, r in _runners(event))
 
 
+def _took_base(runner: dict) -> bool:
+    return runner["Out Type"] == "None" and runner["Runner Result Base"] > runner["Runner Initial Base"]
+
+
+def _may_be_award(runner: dict) -> bool:
+    """Whether a runner who didn't steal is where a throw out of play would put them: two bases on."""
+    return (_took_base(runner) and runner["Steal"] == "None" and
+            runner["Runner Result Base"] == min(runner["Runner Initial Base"] + 2, HOME))
+
+
 def _left_on(event: dict) -> dict[int, int]:
     """Who stands on each base after the event, by base."""
     on = {}
@@ -133,6 +143,13 @@ def _left_on(event: dict) -> dict[int, int]:
 def _on_base(event: dict) -> dict[int, int]:
     return {r["Runner Initial Base"]: r["Runner Roster Loc"] for k, r in _runners(event)
             if k != "Runner Batter"}
+
+
+def _out_bases(runner: dict) -> range:
+    """Where the runner's out can have been made, 0 if it isn't made at a base."""
+    start = runner["Runner Initial Base"]
+    return {"Force": range(start + 1, start + 2), "Force Back": range(start, start + 1),
+            "Tag": range(max(start, 1), HOME + 1)}.get(runner["Out Type"], range(1))
 
 
 def check_event(event: dict) -> list[Problem]:
@@ -149,7 +166,10 @@ def check_event(event: dict) -> list[Problem]:
         bad("outs-runners", f"{outs} outs during the play, but {listed} runners are out")
     places = Counter(r["Runner Result Base"] for _, r in _runners(event)
                      if r["Out Type"] == "None" and 1 <= r["Runner Result Base"] <= 3)
-    if event["Outs"] + outs < 3:
+    # The game is over at the winning run, wherever the others are: a runner between bases still has the last
+    # one they touched, which the runner behind them may have reached
+    won = event["Half Inning"] == 1 and event["Home Score"] <= event["Away Score"] < event["Home Score"] + _scored(event)
+    if event["Outs"] + outs < 3 and not won:
         for base, n in places.items():
             if n > 1:
                 bad("one-per-base", f"{n} runners end on base {base}")
@@ -160,14 +180,46 @@ def check_event(event: dict) -> list[Problem]:
             bad("runner-result", f"{key} has out type {r['Out Type']} and result base {base}")
         elif not out and base < r["Runner Initial Base"]:
             bad("runner-result", f"{key} went back from {r['Runner Initial Base']} to {base}")
+        if r["Out Location"] not in _out_bases(r):
+            bad("out-location", f"{key}, who started on {r['Runner Initial Base']}, has out type {r['Out Type']} "
+                                f"at base {r['Out Location']}")
     if event["Result of AB"] == "HR" and _scored(event) != len(_runners(event)):
         bad("home-run", f"{_scored(event)} of {len(_runners(event))} runners scored")
     if event["Result of AB"] != "None" and event["RBI"] > _scored(event):
         bad("rbi", f"{event['RBI']} RBI with {_scored(event)} runs")
+    # postPlayTrackStats: only an at bat that ends earns RBI, and a double play earns none
+    if event["Result of AB"] in ("None", "Ground ball double Play") and event["RBI"]:
+        bad("rbi", f"{event['RBI']} RBI on result {event['Result of AB']}")
     batter = event["Runner Batter"]
     if "Pitch" not in event and (batter["Out Type"] != "None" or batter["Runner Result Base"] != 0):
         bad("pickoff", f"nobody pitched, but the batter has out type {batter['Out Type']} and result base "
                        f"{batter['Runner Result Base']}")
+    # A pitch thrown straight down the middle crosses the plate there. Only one that got past the batter says
+    # where it crossed (a hit one keeps the last pitch's place), and some star pitches swerve by themselves
+    pitch = event.get("Pitch", {})
+    if pitch.get("DB") == 1 and "Contact" not in pitch and not pitch.get("Star Pitch") \
+            and event["Result of AB"] != "Walk (HBP)" and abs(pitch["Ball Position - Strikezone"]) > 0.2:
+        bad("db", f"a DB crossed the plate {pitch['Ball Position - Strikezone']} from the middle")
+    if "Pitch" not in event:
+        # The game credits a stolen base to each runner who ran to a later base on a pickoff, and to nobody
+        # else (steal_pickoff_incrementSteal_runsStats). check_box_score judges what may be an award
+        for key, r in _runners(event):
+            ran = _took_base(r)
+            if key != "Runner Batter" and (r["Steal"] != "None") != ran and not _may_be_award(r):
+                bad("pickoff-steal", f"{key} went from {r['Runner Initial Base']} to {r['Runner Result Base']} "
+                                     f"with steal {r['Steal']}")
+    reason = event["Dead Ball Reason"]
+    contact = event.get("Pitch", {}).get("Contact")
+    foul = bool(contact) and contact["Contact Result - Primary"] == "Foul"
+    if foul != (reason == "Foul Ball"):
+        bad("dead-ball", f"the ball is {'' if foul else 'not '}foul, but the dead ball reason is {reason}")
+    if "Pitch" not in event and reason != "Ball Dead":
+        # Only a ball thrown out of play moves a runner two bases on a pickoff without a steal
+        for key, r in _runners(event):
+            if r["Out Type"] == "None" and r["Steal"] == "None" and key != "Runner Batter" and \
+                    r["Runner Result Base"] >= min(r["Runner Initial Base"] + 2, HOME):
+                bad("dead-ball", f"{key} went from {r['Runner Initial Base']} to {r['Runner Result Base']} on a "
+                                 f"pickoff with no steal, but the dead ball reason is {reason}")
     return problems
 
 
@@ -229,6 +281,54 @@ def check_sequence(events: list[dict], stat: dict | None = None) -> list[Problem
     return problems
 
 
+def check_swaps(events: list[dict]) -> list[Problem]:
+    """A fielder is marked as swapped when they aren't where they were as the last batter finished. The file
+    says who pitched and caught on every event, so this judges anyone who was or is in those places."""
+    problems = []
+    last: dict[int, dict] = {}      # by half: the roster at P and C when the last batter finished
+    for e in events:
+        now = {e.get("Pitcher Roster Loc"): "P", e.get("Catcher Roster Loc"): "C"}
+        before = last.get(e["Half Inning"])
+        fielder = e.get("Pitch", {}).get("Contact", {}).get("First Fielder")
+        if fielder and before is not None:
+            who, place = fielder["Fielder Roster Location"], fielder["Fielder Position"]
+            if (who in before or place in ("P", "C")) and fielder["Fielder Swap"] != int(before.get(who) != place):
+                problems.append(Problem("fielder-swap", f"{place} {who} has swap {fielder['Fielder Swap']}, but played "
+                                        f"{before.get(who, 'elsewhere')} for the last batter", e["Event Num"]))
+        if e["Result of AB"] != "None":
+            last[e["Half Inning"]] = now
+    return problems
+
+
+def _call(event: dict, following: dict | None) -> str | None:
+    """"strike" or "ball" for a pitch nobody hit, by the result or the count after it. None if neither
+    says: a hit by pitch, or a runner's out that ended the half inning."""
+    pitch = event.get("Pitch")
+    if not pitch or "Contact" in pitch:
+        return None
+    if event["Result of AB"] != "None":
+        return {"Strikeout": "strike", "Walk (BB)": "ball"}.get(event["Result of AB"])
+    if following is None or any(following[k] != event[k] for k in ("Inning", "Half Inning", "Batter Roster Loc")):
+        return None
+    if following["Strikes"] > event["Strikes"]:
+        return "strike"
+    return "ball" if following["Balls"] > event["Balls"] else None
+
+
+def check_swings(events: list[dict]) -> list[Problem]:
+    """A swing or a bunt that misses is a strike, and a pitch out of the zone is only a strike if the
+    batter offered at it. An early swing at a pitch in the zone can't be told from a called strike."""
+    problems = []
+    for e, following in zip(events, [*events[1:], None]):
+        call = _call(e, following)
+        swing = e["Pitch"]["Type of Swing"] if call else None
+        if call == "ball" and swing != "None":
+            problems.append(Problem("swing", f"{swing} at a pitch that was called a ball", e["Event Num"]))
+        if call == "strike" and swing == "None" and not e["Pitch"]["In Strikezone"]:
+            problems.append(Problem("swing", "a strike out of the zone, but no swing", e["Event Num"]))
+    return problems
+
+
 def _pitcher_side(event: dict) -> int:
     return 1 - event["Half Inning"]
 
@@ -286,6 +386,36 @@ BATTING = ("At Bats", "Hits", "RBI", "Singles ", "Doubles ", "Triples ", "Homeru
            "Successful Bunts ", "Sac Flys ", "Strikeouts ", "Walks (4 Balls) ", "Walks (Hit) ")
 
 
+def check_positions(stat: dict) -> list[Problem]:
+    """The batters and outs each fielder saw at each position against the events. Those only name the
+    pitcher and catcher, so the other seven are checked by their totals."""
+    problems = []
+    for side, team in ((0, "Away"), (1, "Home")):
+        events = [e for e in stat["Events"] if _pitcher_side(e) == side]
+        finished = [e for e in events if e["Result of AB"] != "None"]
+        outs = sum(e["Num Outs During Play"] for e in events)
+
+        def seen(name: str, want: int) -> list[Counter]:
+            """Each fielder's counts, after checking that everyone and every position saw them all."""
+            counts = [sum(map(Counter, stat["Character Game Stats"][f"{team} Roster {r}"]["Defensive Stats"][name]),
+                          Counter()) for r in range(9)]
+            wrong = {f"{team} {r}": n for r, c in enumerate(counts) if (n := sum(c.values())) != want}
+            wrong = wrong or {f"{team} {position}": n for position, n in sum(counts, Counter()).items() if n != want}
+            if wrong:
+                problems.append(Problem(f"positions/{name}", f"the events have {want}, but " +
+                                        ", ".join(f"{who} has {n}" for who, n in wrong.items())))
+            return counts
+
+        seen("Batter Outs Per Position", outs)
+        batters = seen("Batters Per Position", len(finished))
+        for position, key in (("P", "Pitcher Roster Loc"), ("C", "Catcher Roster Loc")):
+            want, mine = Counter(e[key] for e in finished), {r: c[position] for r, c in enumerate(batters) if c[position]}
+            if mine != want and sum(mine.values()) == len(finished):
+                problems.append(Problem("positions/Batters Per Position", f"{team} {position} by roster spot is "
+                                        f"{mine}, but the events have {dict(want)}"))
+    return problems
+
+
 def memory_gone(stat: dict) -> bool:
     """The console was reset, so the game's score and totals were already wiped when the tracker read
     them for the stat file: pitches were thrown, but the game counts none."""
@@ -297,6 +427,16 @@ def walked_off(stat: dict) -> bool:
     last = stat["Events"][-1] if stat["Events"] else None
     return bool(last) and stat.get("Quitter Team") == "None" and last["Half Inning"] == 1 and \
         stat["Home Score"] > stat["Away Score"]
+
+
+def check_walk_off(stat: dict) -> list[Problem]:
+    """The winning run ends the game, so a runner who gets home after it hasn't scored."""
+    if not walked_off(stat):
+        return []
+    last = stat["Events"][-1]
+    runs, home = stat["Home Score"] - last["Home Score"], _scored(last)
+    return [] if runs == home else [Problem("walk-off", f"{home} runners are recorded as scoring, but the last play "
+                                                        f"scored {runs}", last["Event Num"])]
 
 
 def check_box_score(stat: dict) -> list[Problem]:
@@ -322,6 +462,28 @@ def check_box_score(stat: dict) -> list[Problem]:
                         problems.append(Problem(f"box/{name.strip()}", f"{team} {roster} "
                                                 f"({player['CharID']}) {name.strip()}: the events add "
                                                 f"up to {mine[name]}, the game counted {total}"))
+    # The game has more rules for a steal on a pitch, so those only say how many there could be
+    stolen, awarded, on_pitches = Counter(), Counter(), Counter()
+    for e in stat["Events"]:
+        for key, r in _runners(e):
+            if key == "Runner Batter":
+                continue
+            who = (e["Half Inning"], r["Runner Roster Loc"])
+            if "Pitch" in e:
+                on_pitches[who] += r["Steal"] != "None" or ("Contact" not in e["Pitch"] and _took_base(r))
+            else:
+                stolen[who] += r["Steal"] != "None" and _took_base(r)
+                awarded[who] += _may_be_award(r)
+    for who in stolen:
+        side, roster = who
+        if not stolen[who] and not awarded[who]:
+            continue
+        player = stat["Character Game Stats"][f"{'Home' if side else 'Away'} Roster {roster}"]
+        total = player["Offensive Stats"]["Bases Stolen"]
+        if total < stolen[who] or (awarded[who] and total > stolen[who] + on_pitches[who]):
+            problems.append(Problem("box/Bases Stolen", f"{'Home' if side else 'Away'} {roster} "
+                                    f"({player['CharID']}) stole on {stolen[who]} pickoffs and at most "
+                                    f"{on_pitches[who]} pitches, the game counted {total} stolen bases"))
     return problems
 
 
@@ -331,7 +493,10 @@ def check(stat: dict, log: dict | None = None) -> list[Problem]:
     problems = [p for e in events for p in check_event(e)]
     gone = memory_gone(stat)
     problems += check_sequence(events, None if gone else stat)
-    problems += [] if gone else check_box_score(stat)
+    problems += check_swaps(events)
+    problems += check_swings(events)
+    problems += [] if gone else check_walk_off(stat) + check_box_score(stat)
+    problems += check_positions(stat)   # the tracker counts these itself, so a reset leaves them
     if log is not None:
         problems += check_game_log(stat, log)
     return problems

@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bullpen import answer_key, capture, client, compare, cover, explore, games, shrink, summary, test, upload  # noqa: E402
+from bullpen import answer_key, capture, client, compare, cover, explore, games, saved, shrink, summary, test, upload  # noqa: E402
 
 
 def game(**fields):
@@ -28,6 +28,41 @@ class UnreadableStatFile(unittest.TestCase):
     def test_says_which_line(self):
         problems = answer_key.check_text('{\n "Fielder Position - X": nan\n}')
         self.assertEqual([(p.rule, '"Fielder Position - X": nan' in p.message) for p in problems], [("json", True)])
+
+
+class LostFielder(unittest.TestCase):
+    """A number the tracker wrote as nan: the file is wrong, but the play in it can still be told."""
+    TEXT = '{"Events": [{"Result of AB": "Caught", "X": %s, "Name": "nan, inf"}]}'
+
+    def missed(self, number):
+        expect = [{"event": {"Result of AB": "Caught", "X": None, "Name": "nan, inf"}}]
+        return games.check_expectations(game(expect=expect), [write("stat", "decoded.x.json", self.TEXT % number)])
+
+    def test_the_play_is_still_seen(self):
+        for number in ("nan", "-nan(ind)", "inf", "null"):
+            self.assertEqual(self.missed(number), [], number)
+
+    def test_a_number_is_not_lost(self):
+        self.assertEqual(len(self.missed("1.5")), 1)
+
+
+class StraightDownTheMiddle(unittest.TestCase):
+    def problems(self, **pitch):
+        runner = {"Out Type": "None", "Runner Result Base": 0, "Runner Initial Base": 0, "Steal": "None",
+                  "Out Location": 0}
+        event = {"Event Num": 0, "Result of AB": "None", "RBI": 0, "Outs": 0, "Balls": 0, "Strikes": 0,
+                 "Num Outs During Play": 0, "Dead Ball Reason": "N/A", "Runner Batter": runner,
+                 "Half Inning": 0, "Away Score": 0, "Home Score": 0,
+                 "Pitch": {"DB": 1, "Star Pitch": 0, "Ball Position - Strikezone": 0.01, **pitch}}
+        return [p.rule for p in answer_key.check_event(event)]
+
+    def test_a_db_that_curved_is_wrong(self):
+        self.assertEqual(self.problems(**{"Ball Position - Strikezone": -2.1}), ["db"])
+
+    def test_these_are_not(self):
+        self.assertEqual(self.problems(), [])
+        for pitch in ({"DB": 0}, {"Star Pitch": 1}, {"Contact": {}}):
+            self.assertNotIn("db", self.problems(**{"Ball Position - Strikezone": -2.1, **pitch}))
 
 
 class KnownBugs(unittest.TestCase):
@@ -125,6 +160,44 @@ class WhatChanged(unittest.TestCase):
         behind = {p.stem for p in test.code_behind("games")}
         self.assertLessEqual({"games", "play", "batting", "fielding", "client", "answer_key", "netplay"}, behind)
         self.assertFalse({"test", "upload", "explore"} & behind)
+
+    def test_a_run_of_the_base_is_used_again_until_something_behind_it_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            for name in ("build", "disc"):
+                (tmp / name).write_text(name)
+            (tmp / "a game").mkdir()
+            game = games.Game("a game", "", [{"do": "at_bat"}], folder=tmp / "a game")
+            played = []
+
+            def play(g, binary, out_dir, label):
+                run = games.Run(g.name, label, out_dir / label / "capture", out_dir / label / "user", 3.0)
+                run.capture_dir.mkdir(parents=True, exist_ok=True)
+                (run.capture_dir / "said").write_text("played")
+                played.append(g.name)
+                run.error = error
+                return run
+
+            def record():
+                runs = saved.SavedRuns(tmp / "build", tmp / "saved")
+                run = runs.record(game, tmp / "out", "base")
+                self.assertEqual((run.capture_dir / "said").read_text(), "played")
+                return runs.reused
+            with mock.patch.object(saved.games, "record", play), \
+                    mock.patch.object(saved.games, "check_expectations", return_value=[]), \
+                    mock.patch.object(saved, "_default_iso", return_value=tmp / "disc"), \
+                    mock.patch.object(games.Run, "writes", return_value=[]):
+                error = "it didn't start"
+                self.assertEqual([record(), record()], [0, 0])      # a failed run isn't kept
+                error = None
+                self.assertEqual([record(), record()], [0, 1])
+                game.plan.append({"do": "at_bat"})
+                self.assertEqual([record(), record()], [0, 1])
+                (tmp / "build").write_text("another build")
+                self.assertEqual([record(), record()], [0, 1])
+                with mock.patch.object(saved, "_play_code", return_value=["other code"]):
+                    self.assertEqual(record(), 0)
+            self.assertEqual(len(played), 6)
 
     def test_what_passed_is_remembered_until_it_changes(self):
         with tempfile.TemporaryDirectory() as tmp:

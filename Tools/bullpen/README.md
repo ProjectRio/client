@@ -39,6 +39,9 @@ There are two halves:
 | `fork.py` | Tries many things from one moment of a game, in parallel, from snapshots |
 | `answer_key.py` | Checks a stat file against the game's own record of each at bat and against the rules, with no other build to compare to |
 | `replay.py` | Runs the stat tracker over recorded games, with no game or disc. `tracker_memory.py` lists the memory a recording keeps |
+| `lab.py` | The play lab: plays something in seconds, judges what the stat file says, compares builds, and goes on from the middle of a play |
+| `plays.py` | Plays by name to start from, and kept games as plays, with any part changed |
+| `trace.py` | Values in the game's memory frame by frame, by their names in mssb-dtk |
 | `explore.py` | Random play from both controllers, judged by the answer key. `aimed.py` has plays for what random play hardly ever reaches |
 | `shrink.py` | Makes a failing random play as small as it goes and keeps it as a game |
 | `cover.py` | Keeps the random plays that reach testing targets no kept game reaches |
@@ -74,6 +77,7 @@ There are two halves:
 | `cpu_check.py`, `captain_check.py` | Play Quick Matches with the CPU's levels, and with teams that have no captain, through to the stat file and Fast Reset |
 | `boot_check.py` | Checks Fast Reset boots against their HUD: who controls each side, the batter, the pitcher and every fielder. Also that all seven stadiums load, and runners don't come back |
 | `compare.py` | Plays the kept games on two builds and reports every difference in the stat tracker's output |
+| `saved.py`, `digests.py` | The base build's earlier runs, for `compare` to use again while nothing behind them has changed |
 | `capture.py` | Reads what `--bullpen-capture` kept: each stat file, HUD and Rio Web write, in order |
 | `jsondiff.py` | Compares two JSON outputs, key order included, with the fields that change every run masked |
 | `games.py` | The kept games in [games/](games/): their HUDs, plans and expectations |
@@ -195,6 +199,32 @@ Results go in `bullpen-test/`, with each game's files in its folder there.
 **The answer key.** The game keeps its own log of every at bat and a line score, which the tracker doesn't read. `answer_key.py` checks the stat file against both, and against the rules: outs, counts, runners and runs follow from one event to the next and add up to the box score. A few of the game's own oddities are allowed for there, each with its reason.
 
 **Replay.** The recordings hold what the tracker read on each frame, so the tracker runs over all of them in a few seconds with no disc. They can't show a change to the game, a Gecko code or the HUD loader; the games stage does. They hold game memory, so git ignores `recordings/`. The first run makes them.
+
+### The play lab
+
+For finding the play that shows a bug, before it's worth a kept game:
+
+```bash
+python -m bullpen.lab find tag third                   # plays and kept games with these words in them
+python -m bullpen.lab run grounder_to_short sac_fly    # play them, and judge them by the answer key
+python -m bullpen.lab run force_at_second --set "situation.half=top|bottom" --set "situation.outs=0|1|2"
+python -m bullpen.lab run steal --binary old=<exe> --binary new=<exe>      # what differs between builds
+python -m bullpen.lab run steal --trace runners g_Pitcher.anyCurveInput    # each value as it changes
+```
+
+`--set` changes one part of a play and leaves the rest, for the library's plays (`plays.py`) and kept games alike: `python -m bullpen.lab show <name>` prints the parts. Plays from the same situation share an emulator, and the rest of the game isn't played, so a dozen take well under a minute.
+
+`branch` plays up to a moment inside a play, then tries different things from exactly there:
+
+```bash
+python -m bullpen.lab branch grounder_to_short --set situation.runners=1,3 --at fielded+5 \
+    --try '{"throw_to": "SECOND"}' --try '{"throw_to": "HOME"}' \
+    --try '{"field": [[0, ["A"], [0, 128]], [5, []]], "run": [[0, ["Y"]], [200, []]]}' --save tries
+```
+
+`--save` writes each as a play from the start and plays it from a fresh boot to check it goes the same way. To keep one as a game, give its situation and plan to `both` in `scenarios.py`. `find` reads what happens in each kept game from `plays-index.json`; after adding games, `python -m bullpen.lab index <a comparison's folder>` writes it again.
+
+A name in the decomp only says what someone thought a value was, so watch it change before relying on it: `python -m bullpen.trace --search steal` lists the fields with a word in their name.
 
 ### Find new failures
 
@@ -590,8 +620,12 @@ a runner who reaches the fielder holding the ball is tagged out.
 **Rare plays.** `GoodFielder` can also be told to:
 - `wall_jump=True`: catch a ball at the wall by jumping off it, for a character who can;
 - `select="R"`: hold a Manual Fielder Select button after contact, with that code on;
+- `lost=15`: 15 frames after contact, the selected fielder's position turns to nan. The game does this
+  by itself about once in 3,600 random plays.
 - `wild=[1.2, 0.5, -0.2]`: throw the ball away at that velocity. Fielders don't do this by
   themselves, so it writes the ball's velocity; what follows is the game's own doing.
+  In a plan it also works on a pickoff (`"field": {"wild": ...}`) and on a steal with no swing
+  (`"field": {"throw_to": "SECOND", "wild": ...}`), where the pitcher or catcher throws it away.
 
 A step's `"bobble": true` makes the first fielder drop the ball, and `"swap": "UP"` has the pitcher
 trade places with the fielder in that direction, on the pause menu, before the pitch.
@@ -601,7 +635,8 @@ on both controllers. The fielding team's controller pitches (`"pitch"`), the bat
 (`"swing"`, batting.swing's arguments) or bunts (`"bunt"`), and a GoodFielder fields (`"field"`,
 its arguments, with `"hold": "runner 3 home"` to wait for a runner before throwing; runner 0 is the batter). It works in either half, with a slap or a charge:
 a charge holds A from the windup, so `batting.pitch(..., on_windup=)` starts it before the pitch
-returns at the release. Builds with Boot To
+returns at the release. `"batter": [[30, ["A"]], [32, []]]` gives the batter's inputs frame by frame from
+the windup instead, for a swing that's too early to hit anything. Builds with Boot To
 Match from ProjectRio-Modding e2d0cf6 on have the HUD's outs on the board from the load, so the
 first pitch after a Fast Reset boot can come at once. Older builds put the outs on 180 frames
 after the start and skip them if a pitch comes first: on those, give the first pitch
@@ -665,7 +700,8 @@ It exits 1 on an unexpected difference. It also exits 1 on a game whose expectat
 - **Intended changes.** A change manifest, `--changes <file>`, lists the changes the work means to make (below). `--allow "<output>:<path>"` accepts one change without a manifest, e.g. `--allow "*:Format Version"` for a key added at the top of every output, or `--allow "stat/decoded.*:Events/*/Pitch/Spin"`.
 - **Check the check.** `--binary base=<build> --repeat 2` plays each game twice on one build: any difference means the runs aren't deterministic. A build with a deliberate change (a reordered key, a changed value) must fail.
 - `--only <game>` plays just that game. `--recheck` compares the captures already in `--out` again, without playing.
-- **The base build.** (`python -m bullpen.test --base <build>` runs this comparison along with the tests.) Build the commit before the change and copy the binary aside (on Windows, next to `Sys` in `Binary\x64`), then build the change. Both builds need this capture code, so the base must include Bullpen.
+- **Saved runs.** The base's runs are kept in `bullpen-saved/`, for the last three builds used, and used again while nothing that went into them has changed: the build, the disc, its shipped Gecko codes, pyrio, Bullpen's code that plays games and the game's own inputs. So a second comparison with the same base plays about half as much. The new build is always played, and every check runs on both. The report says how many were reused, and `--fresh-base` plays them all.
+- **The base build.** (`python -m bullpen.test --base <build>` runs this comparison along with the tests.) Build the commit before the change and copy the binary aside (on Windows, to `DolphinNoGUI-base.exe` next to `Sys` in `Binary\x64`: Windows Firewall asks about every new name), then build the change. Both builds need this capture code, so the base must include Bullpen.
 
 ### Change manifests
 

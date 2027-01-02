@@ -1,0 +1,17 @@
+{
+  "name": "Swapped fielders on ground balls and bobbles",
+  "why": "The tracker looked up whether a fielder had been swapped only when the ball was caught in the air. A fielder who picked up a ball off the ground, or bobbled one, was always recorded as not swapped. It now looks it up for every fielder it records.",
+  "must_change": [
+    {
+      "game": "fielder_swap_grounder",
+      "path": "*:*First Fielder/Fielder Swap",
+      "kinds": [
+        "changed"
+      ],
+      "why": "the fielders swapped in for the batter pick the ball up or bobble it"
+    }
+  ],
+  "release_notes": [
+    "- `Fielder Swap` is now also set when the swapped-in fielder picks up or bobbles the ball. Before, only a ball caught in the air could set it. It still means the fielder has moved to a different position since the last batter finished, so it's 0 again for the next batter."
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "about": "a walk ties the game, then the winning run steals home on a pickoff",
+  "plan": [
+    {
+      "do": "at_bat",
+      "pitch": "curve",
+      "curve": "left"
+    },
+    {
+      "do": "at_bat",
+      "pickoff": "THIRD",
+      "steal": true,
+      "field": {
+        "inputs": []
+      }
+    }
+  ],
+  "pen": {
+    "no_replays": true
+  },
+  "expect": [
+    {
+      "event": {
+        "Result of AB": "Walk (BB)",
+        "RBI": 1
+      }
+    },
+    {
+      "check": "walk_off"
+    }
+  ],
+  "categories": [
+    "baserunning",
+    "game-flow"
+  ],
+  "made_by": {}
+}
