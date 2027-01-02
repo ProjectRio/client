@@ -17,10 +17,10 @@ bool BootCore(std::unique_ptr<BootParameters> parameters, const WindowSystemInfo
 // Remembers whether a Mario Superstar Baseball disc is an original copy. If a game mode is on and
 // it isn't, returns the reason that it can't boot. BootCore calls this too, and shows the reason.
 //
-// With a game mode on, this hashes the disc unless BootParameters::Disc::rio_game_hash is set to a
-// hash that isn't a saved one. Without a game mode it never hashes, because nothing is blocked or
-// uploaded, and tools like Bullpen boot the game many times without the GUI. The stat file's hashes
-// are then empty, unless the caller set the hash.
+// With a game mode on, this hashes the disc unless BootParameters::Disc::rio_game_hash is set.
+// Without a game mode it never hashes, because nothing is blocked or uploaded, and tools like
+// Bullpen boot the game many times without the GUI. The stat file's hashes are then empty, unless
+// the caller set the hash.
 std::optional<std::string> GetRioGameBootError(BootParameters* boot);
 
 // Synchronise Dolphin's configuration with the SYSCONF (which may have changed during emulation),

@@ -116,24 +116,28 @@ TEST_F(RioGameCheck, RiivolutionPatchesCountAsModified)
   EXPECT_FALSE(Core::GetRunningGameHash().has_value());
 }
 
-TEST_F(RioGameCheck, SavedHashIsUsedWithoutGameMode)
+TEST_F(RioGameCheck, KnownHashIsKeptWithoutGameMode)
 {
   BootParameters boot = MakeBoot(FakeDisc{}.Build(), OriginalRioGameHash());
-  std::get<BootParameters::Disc>(boot.parameters).rio_game_hash_is_saved = true;
   EXPECT_EQ(BootManager::GetRioGameBootError(&boot), std::nullopt);
   ASSERT_TRUE(Core::GetRunningGameHash().has_value());
   EXPECT_EQ(Core::GetRunningGameHash()->game_hash, OriginalRioGameHash().game_hash);
-  // So that a game mode picked now doesn't count
+
+  // A game mode that's picked afterwards doesn't count
+  TurnOnGameMode();
   EXPECT_FALSE(Core::IsRunningOriginalGame());
 }
 
-TEST_F(RioGameCheck, SavedHashIsNotTrustedWithGameMode)
+// The disc isn't hashed again when its hash is known, because that's slow on a hard drive
+TEST_F(RioGameCheck, KnownHashIsUsedWithGameMode)
 {
   TurnOnGameMode();
-  // The disc is modified, but the saved hash says it isn't
-  BootParameters boot = MakeBoot(FakeDisc{}.Build(), OriginalRioGameHash());
-  std::get<BootParameters::Disc>(boot.parameters).rio_game_hash_is_saved = true;
+  DiscIO::RioGameHash modified = OriginalRioGameHash();
+  modified.game_hash[0] ^= 1;
+  BootParameters boot = MakeBoot(FakeDisc{}.Build(), modified);
   ExpectError(&boot, "is modified");
+  EXPECT_EQ(std::get<BootParameters::Disc>(boot.parameters).rio_game_hash->game_hash,
+            modified.game_hash);
   EXPECT_FALSE(Core::IsRunningOriginalGame());
 }
 

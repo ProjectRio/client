@@ -141,6 +141,8 @@ private:
   // Returns false if the game shouldn't start. The host has been told why, if they need to be.
   bool CheckPlayersHaveGame();
   void OnRioGamesChanged();
+  // Leaves a lobby with a game mode if this player's copies of the game are still being checked
+  void LeaveIfStillChecking();
   void DisplayMessage(const QString& msg, const std::string& color,
                       int duration = OSD::Duration::NORMAL);
   void ResetExternalIP();

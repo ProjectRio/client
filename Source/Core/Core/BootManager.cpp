@@ -69,12 +69,8 @@ std::optional<std::string> GetRioGameBootError(BootParameters* boot)
   const bool is_netplay = NetPlay::IsNetPlayRunning();
   const bool has_game_mode = Core::GetActiveTagSet(is_netplay).has_value();
 
-  // Faking a file's modified time can fool a saved hash
-  if (has_game_mode && (!disc->rio_game_hash || disc->rio_game_hash_is_saved))
-  {
+  if (has_game_mode && !disc->rio_game_hash)
     disc->rio_game_hash = DiscIO::CalculateRioGameHash(*disc->volume);
-    disc->rio_game_hash_is_saved = false;
-  }
 
   // Riivolution patches can change the game's memory as well as its files, so the hash of the disc
   // doesn't describe the game when there are any
@@ -82,7 +78,7 @@ std::optional<std::string> GetRioGameBootError(BootParameters* boot)
   const bool is_complete = disc->rio_game_hash &&
                            disc->rio_game_hash->status == DiscIO::RioGameHash::HashStatus::Complete;
   if (is_complete && !has_patches)
-    Core::SetRunningGameHash(disc->rio_game_hash, !disc->rio_game_hash_is_saved);
+    Core::SetRunningGameHash(disc->rio_game_hash, has_game_mode);
 
   if (!has_game_mode || Core::IsRunningOriginalGame())
     return std::nullopt;

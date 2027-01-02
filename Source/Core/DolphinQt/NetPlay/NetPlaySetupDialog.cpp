@@ -958,6 +958,19 @@ void NetPlaySetupDialog::acceptBrowser()
 
   NetPlaySession& session = m_sessions[index];
 
+  // The game can't start with a game mode until everyone's copy has been checked
+  int tagset_id = 0;
+  if (TryParse(Config::LobbyNameVector(session.name)[2], &tagset_id) && tagset_id != 0 &&
+      m_game_list_model.GetBestRioGameState() == UICommon::RioGameHashCache::State::Unknown)
+  {
+    ModalMessageBox::critical(
+        this, tr("Error"),
+        tr("This lobby has a game mode, and your copy of Mario Superstar Baseball is still being "
+           "checked, so you can't join yet.\n\nThis can take a few minutes on a hard drive, but only "
+           "has to be done once. Try again when it's done."));
+    return;
+  }
+
   std::string server_id = session.server_id;
 
   if (m_sessions[index].has_password)

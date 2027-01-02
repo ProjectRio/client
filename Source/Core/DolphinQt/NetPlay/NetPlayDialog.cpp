@@ -770,6 +770,31 @@ void NetPlayDialog::OnGameMode(std::string mode, std::string description,
   DisplayMessage(tr("Game Mode: %1").arg(QString::fromStdString(mode)), "darkgoldenrod");
   DisplayMessage(tr("%1").arg(QString::fromStdString(description)), "goldenrod");
   DisplayMessage(tr("Tags:%1").arg(QString::fromStdString(tags_string)), "goldenrod");
+
+  // Queued, because this is called from the netplay thread
+  QueueOnObject(this, [this] { LeaveIfStillChecking(); });
+}
+
+void NetPlayDialog::LeaveIfStillChecking()
+{
+  // The lobby browser checks this before joining. With a host code, the game mode is only known
+  // after joining. The host's copy was checked before they could pick a game mode.
+  {
+    const auto client = Settings::Instance().GetNetPlayClient();
+    if (!client || !client->IsGameModeActive() || Settings::Instance().GetNetPlayServer() ||
+        m_game_list_model.GetBestRioGameState() != UICommon::RioGameHashCache::State::Unknown)
+    {
+      return;
+    }
+  }
+
+  // Leave before showing the message, so that the host isn't left waiting until it's closed
+  QDialog::reject();
+  ModalMessageBox::critical(
+      nullptr, tr("Error"),
+      tr("This lobby has a game mode, and your copy of Mario Superstar Baseball is still being "
+         "checked, so you can't join yet.\n\nThis can take a few minutes on a hard drive, but only "
+         "has to be done once. Try again when it's done."));
 }
 
 void NetPlayDialog::OnIndexAdded(bool success, const std::string error)

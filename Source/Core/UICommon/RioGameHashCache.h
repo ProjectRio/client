@@ -24,8 +24,9 @@ namespace UICommon
 // Finds out in the background which copies of Mario Superstar Baseball are modified, and saves the
 // results so that a copy is only hashed again when it changes.
 //
-// A saved result can be fooled by faking a file's modified time, so this is only for telling the
-// user about their copies. The check when booting always hashes the game.
+// The check when booting uses the saved results too, because hashing the game is slow on a hard
+// drive. Faking a file's size and modified time can fool them. That's accepted: this is to keep
+// modified copies out of the stats, not to stop someone who's determined to cheat.
 class RioGameHashCache
 {
 public:

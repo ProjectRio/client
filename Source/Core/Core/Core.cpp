@@ -181,7 +181,7 @@ static std::mutex s_boot_mutex;
 static bool s_cancel_boot = false;
 static std::mutex s_running_game_hash_mutex;
 static std::optional<DiscIO::RioGameHash> s_running_game_hash;
-static bool s_running_game_was_checked = false;
+static bool s_running_game_had_game_mode = false;
 const std::map<std::string, GameName> mGameMap = {{"GYQE01", GameName::MarioBaseball},
                                                   {"GFTE01", GameName::ToadstoolTour}};
 
@@ -1842,10 +1842,10 @@ std::vector<int> GetTagSetGeckoVersionIds()
   return GetActiveTagSet(NetPlay::IsNetPlayRunning()).value().gecko_code_version_ids();
 }
 
-void SetRunningGameHash(std::optional<DiscIO::RioGameHash> hash, bool checked_on_boot)
+void SetRunningGameHash(std::optional<DiscIO::RioGameHash> hash, bool had_game_mode)
 {
   std::lock_guard lk(s_running_game_hash_mutex);
-  s_running_game_was_checked = checked_on_boot;
+  s_running_game_had_game_mode = had_game_mode;
   s_running_game_hash = std::move(hash);
 }
 
@@ -1858,7 +1858,7 @@ std::optional<DiscIO::RioGameHash> GetRunningGameHash()
 bool IsRunningOriginalGame()
 {
   std::lock_guard lk(s_running_game_hash_mutex);
-  return s_running_game_was_checked && s_running_game_hash && s_running_game_hash->IsVanilla();
+  return s_running_game_had_game_mode && s_running_game_hash && s_running_game_hash->IsVanilla();
 }
 
 bool GameSupportsTagSets()
